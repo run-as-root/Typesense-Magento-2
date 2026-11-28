@@ -631,7 +631,10 @@ final class ProductDataBuilderTest extends TestCase
         self::assertSame('Treppensackkarre Sackkarre Karre bis 200 kg', $document['name_decompounded']);
     }
 
-    /** @param string|string[]|false $optionText */
+    /**
+     * @param string|string[]|false $optionText
+     * @dataProvider skipAttributeProvider
+     */
     #[DataProvider('skipAttributeProvider')]
     public function test_builder_passes_skip_attribute_value_of_the_product(
         string $frontendInput,

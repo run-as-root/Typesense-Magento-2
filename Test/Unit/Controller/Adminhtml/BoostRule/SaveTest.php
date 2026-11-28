@@ -257,6 +257,7 @@ final class SaveTest extends TestCase
         $this->sut->execute();
     }
 
+    /** @dataProvider invalidWeightProvider */
     #[DataProvider('invalidWeightProvider')]
     public function test_save_rejects_weight_that_is_not_a_non_zero_integer(mixed $weight): void
     {

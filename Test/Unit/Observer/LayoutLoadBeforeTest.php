@@ -107,7 +107,10 @@ final class LayoutLoadBeforeTest extends TestCase
         ];
     }
 
-    /** @param string[] $expectedHandles */
+    /**
+     * @param string[] $expectedHandles
+     * @dataProvider autocompleteProvider
+     */
     #[DataProvider('autocompleteProvider')]
     public function test_autocomplete_handle_added_only_when_enabled(
         bool $moduleEnabled,

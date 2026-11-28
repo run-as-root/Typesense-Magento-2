@@ -22,6 +22,7 @@ final class MviewXmlTest extends TestCase
         ];
     }
 
+    /** @dataProvider productSubscriptions */
     #[DataProvider('productSubscriptions')]
     public function test_product_view_subscribes_to_table(string $table, string $entityColumn): void
     {

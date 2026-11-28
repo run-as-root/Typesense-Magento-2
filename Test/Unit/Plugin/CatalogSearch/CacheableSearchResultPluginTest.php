@@ -71,6 +71,7 @@ final class CacheableSearchResultPluginTest extends TestCase
         self::assertSame($page, $result);
     }
 
+    /** @dataProvider fallThroughProvider */
     #[DataProvider('fallThroughProvider')]
     public function test_search_controller_falls_through_when_disabled_or_query_empty(
         bool $moduleEnabled,
@@ -139,6 +140,7 @@ final class CacheableSearchResultPluginTest extends TestCase
         self::assertSame($page, $this->sut->aroundExecute($this->controller, static fn () => 'core result'));
     }
 
+    /** @dataProvider unknownParamProvider */
     #[DataProvider('unknownParamProvider')]
     public function test_unknown_params_fall_through_to_the_uncached_core_page(array $params): void
     {

@@ -113,6 +113,7 @@ final class SkipProductCollectionPluginTest extends TestCase
         self::assertSame($empty, $this->block->getLoadedProductCollection());
     }
 
+    /** @dataProvider disabledInstantSearchProvider */
     #[DataProvider('disabledInstantSearchProvider')]
     public function test_search_page_keeps_product_collection_without_instant_search(
         bool $moduleEnabled,
