@@ -83,6 +83,7 @@ class CategoryVirtualRuleRepository implements CategoryVirtualRuleRepositoryInte
             ->addFilter('store_id', $storeId)
             ->create();
 
+        /** @var CategoryVirtualRuleInterface[] $items */
         $items = array_values($this->getList($searchCriteria)->getItems());
 
         return $items[0] ?? null;
@@ -95,6 +96,9 @@ class CategoryVirtualRuleRepository implements CategoryVirtualRuleRepositoryInte
             ->addFilter('store_id', $storeId)
             ->create();
 
-        return array_values($this->getList($searchCriteria)->getItems());
+        /** @var CategoryVirtualRuleInterface[] $rules */
+        $rules = array_values($this->getList($searchCriteria)->getItems());
+
+        return $rules;
     }
 }

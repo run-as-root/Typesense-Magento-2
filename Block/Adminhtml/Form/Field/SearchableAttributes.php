@@ -44,10 +44,16 @@ class SearchableAttributes extends AbstractFieldArray
     /** @throws LocalizedException */
     private function getAttributeColumn(): SearchableAttributeColumn
     {
-        return $this->attributeColumn ??= $this->getLayout()->createBlock(
-            SearchableAttributeColumn::class,
-            '',
-            ['data' => ['is_render_to_js_template' => true]],
-        );
+        if ($this->attributeColumn === null) {
+            /** @var SearchableAttributeColumn $column */
+            $column = $this->getLayout()->createBlock(
+                SearchableAttributeColumn::class,
+                '',
+                ['data' => ['is_render_to_js_template' => true]],
+            );
+            $this->attributeColumn = $column;
+        }
+
+        return $this->attributeColumn;
     }
 }
