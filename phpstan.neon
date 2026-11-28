@@ -3,9 +3,13 @@ parameters:
     paths:
         - .
     excludePaths:
-        - Test/*
-        - vendor/*
-        - view/*
+        analyse:
+            # CI's setup-magento installs Magento into _ghamagento/ inside the checkout.
+            - _ghamagento/*
+        analyseAndScan:
+            - Test/*
+            - vendor/*
+            - view/*
     reportUnmatchedIgnoredErrors: false
     ignoreErrors:
         - '#Class Magento\\#'
