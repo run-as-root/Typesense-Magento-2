@@ -479,10 +479,7 @@ final class IndexerOrchestratorTest extends TestCase
 
     private function useSelfMaintainedIndexer(): EntityIndexerInterface&SelfMaintainedEntityInterface&MockObject
     {
-        $indexer = $this->createMockForIntersectionOfInterfaces([
-            EntityIndexerInterface::class,
-            SelfMaintainedEntityInterface::class,
-        ]);
+        $indexer = $this->createMock(SelfMaintainedEntityIndexer::class);
         $this->indexer = $indexer;
         $this->sut = $this->buildSut();
 
@@ -491,10 +488,7 @@ final class IndexerOrchestratorTest extends TestCase
 
     private function useIndexerWithCollectionSettings(): void
     {
-        $indexer = $this->createMockForIntersectionOfInterfaces([
-            EntityIndexerInterface::class,
-            CollectionSettingsProviderInterface::class,
-        ]);
+        $indexer = $this->createMock(CollectionSettingsEntityIndexer::class);
         $indexer->method('getSchemaFields')->willReturn([['name' => 'children', 'type' => 'object[]']]);
         $indexer->method('getCollectionSettings')->willReturn(['enable_nested_fields' => true]);
         $indexer->method('buildDocuments')->willReturn([['id' => '5']]);
@@ -730,4 +724,16 @@ final class IndexerOrchestratorTest extends TestCase
         );
         $this->sut = $this->buildSut();
     }
+}
+
+/**
+ * createMockForIntersectionOfInterfaces() needs PHPUnit 10+, but Magento 2.4.7 ships PHPUnit 9.6,
+ * so the intersections are declared as interfaces of their own.
+ */
+interface SelfMaintainedEntityIndexer extends EntityIndexerInterface, SelfMaintainedEntityInterface
+{
+}
+
+interface CollectionSettingsEntityIndexer extends EntityIndexerInterface, CollectionSettingsProviderInterface
+{
 }

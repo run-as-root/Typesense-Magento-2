@@ -49,6 +49,7 @@ final class AnalyticsQueryKeyTest extends TestCase
         ];
     }
 
+    /** @dataProvider documentIds */
     #[DataProvider('documentIds')]
     public function test_document_id_matches_the_id_typesense_analytics_assigns(string $query, string $expected): void
     {

@@ -44,6 +44,7 @@ final class SuggestionTermFilterTest extends TestCase
         ];
     }
 
+    /** @dataProvider terms */
     #[DataProvider('terms')]
     public function test_only_plain_short_unblocked_terms_are_allowed(string $term, bool $allowed): void
     {

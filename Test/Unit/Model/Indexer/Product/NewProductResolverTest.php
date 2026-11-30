@@ -23,6 +23,7 @@ final class NewProductResolverTest extends TestCase
         $this->sut = new NewProductResolver($this->timezone);
     }
 
+    /** @dataProvider newsWindows */
     #[DataProvider('newsWindows')]
     public function test_is_new_true_only_inside_news_date_window(?string $from, ?string $to, bool $expected): void
     {

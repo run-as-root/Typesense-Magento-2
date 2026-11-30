@@ -67,7 +67,7 @@ class Product extends CatalogRuleProduct
     private readonly TypeSenseConfigInterface $typeSenseConfig;
 
     /**
-     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
+     * @SuppressWarnings("PHPMD.ExcessiveParameterList")
      */
     public function __construct(
         Context $context,

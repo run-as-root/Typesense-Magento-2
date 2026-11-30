@@ -21,7 +21,10 @@ final class CompoundTailExtractorTest extends TestCase
         self::$sut = new CompoundTailExtractor(new SplitterProvider());
     }
 
-    /** @param list<string> $expected */
+    /**
+     * @param list<string> $expected
+     * @dataProvider wordProvider
+     */
     #[DataProvider('wordProvider')]
     public function test_get_tails(string $word, array $expected): void
     {
@@ -67,6 +70,7 @@ final class CompoundTailExtractorTest extends TestCase
     /**
      * @param list<string> $catalogWords
      * @param list<string> $expected
+     * @dataProvider catalogWordsProvider
      */
     #[DataProvider('catalogWordsProvider')]
     public function test_weak_split_is_accepted_when_the_tail_is_a_catalog_word(
@@ -93,7 +97,10 @@ final class CompoundTailExtractorTest extends TestCase
         ];
     }
 
-    /** @param list<string> $expected */
+    /**
+     * @param list<string> $expected
+     * @dataProvider edgeWordProvider
+     */
     #[DataProvider('edgeWordProvider')]
     public function test_short_digit_hyphen_and_umlaut_words_do_not_throw(string $word, array $expected): void
     {

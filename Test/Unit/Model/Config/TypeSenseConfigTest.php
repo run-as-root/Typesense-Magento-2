@@ -343,6 +343,7 @@ final class TypeSenseConfigTest extends TestCase
         self::assertSame(4, $this->sut->getBoostTextMatchBuckets(2));
     }
 
+    /** @dataProvider invalidBucketsProvider */
     #[DataProvider('invalidBucketsProvider')]
     public function test_boost_text_match_buckets_falls_back_to_ten(?string $value): void
     {

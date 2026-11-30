@@ -275,6 +275,7 @@ final class OptimizerConverterTest extends TestCase
     /**
      * @param array<string, mixed> $ruleOverrides
      * @param array<string, int> $containers
+     * @dataProvider unconvertibleOptimizers
      */
     #[DataProvider('unconvertibleOptimizers')]
     public function test_unconvertible_optimizer_is_skipped_with_reason(

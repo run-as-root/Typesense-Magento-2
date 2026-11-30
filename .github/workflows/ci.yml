@@ -21,16 +21,16 @@ jobs:
     outputs:
       matrix: ${{ steps.supported-version.outputs.matrix }}
     steps:
-      - uses: graycoreio/github-actions-magento2/supported-version@v6.0.0
+      - uses: graycoreio/github-actions-magento2/supported-version@v9.1.0
         id: supported-version
         with:
           kind: custom
-          custom_versions: "magento/project-community-edition:2.4.7-p9,magento/project-community-edition:2.4.8-p4"
+          custom_versions: "magento/project-community-edition:2.4.7-p10,magento/project-community-edition:2.4.8-p5"
           include_services: true
 
   check-extension:
     needs: compute_matrix
-    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@v6.0.0
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@v9.1.0
     with:
       matrix: ${{ needs.compute_matrix.outputs.matrix }}
       fail-fast: false
@@ -40,20 +40,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: graycoreio/github-actions-magento2/setup-magento@v6.0.0
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.1.0
         id: setup
         with:
           php-version: "8.3"
           mode: extension
+          magento_version: magento/project-community-edition:2.4.8-p5
       - name: Install extension
         working-directory: ${{ steps.setup.outputs.path }}
+        env:
+          # setup-magento installs Magento into _ghamagento/ inside the checkout: copy the
+          # extension instead of symlinking it, so vendor/ does not loop back into Magento.
+          COMPOSER_MIRROR_PATH_REPOS: 1
         run: |
           composer config repositories.local path $GITHUB_WORKSPACE
           composer config repositories.german-compound-splitter vcs https://github.com/run-as-root/german-compound-splitter
           composer require run-as-root/magento2-typesense:@dev --no-interaction
+      # The PHPStan bundled with the Magento project is too old for this code base's PHP 8.3 syntax.
+      # Analyse the copy Composer installed: it is the one the autoloader resolves, so PHPStan sees
+      # each class once (analysing the checkout next to it reports every method body as empty).
       - name: Run PHPStan
         working-directory: ${{ steps.setup.outputs.path }}
-        run: vendor/bin/phpstan analyse -c $GITHUB_WORKSPACE/phpstan.neon
+        run: |
+          curl -sSL -o phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.1.33/phpstan.phar
+          php phpstan.phar analyse -c vendor/run-as-root/magento2-typesense/phpstan.neon --autoload-file vendor/autoload.php --no-progress
 
   js-unit:
     runs-on: ubuntu-latest

@@ -51,6 +51,7 @@ jobs:
 
       - name: Dump Magento logs on failure
         if: failure()
+        timeout-minutes: 3
         working-directory: tests/e2e/docker
         run: |
           docker compose exec -T magento cat /var/www/html/var/log/exception.log 2>/dev/null | tail -100 || true
