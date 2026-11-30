@@ -192,7 +192,7 @@ final class CategoryDataBuilderTest extends TestCase
 
         $collection->expects(self::once())
             ->method('addAttributeToFilter')
-            ->with('is_active', 1);
+            ->with('is_active', ['eq' => 1]);
 
         $this->sut->getCategoryCollection([], 1);
     }

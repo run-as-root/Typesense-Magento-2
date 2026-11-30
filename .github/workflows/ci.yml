@@ -57,11 +57,13 @@ jobs:
           composer config repositories.german-compound-splitter vcs https://github.com/run-as-root/german-compound-splitter
           composer require run-as-root/magento2-typesense:@dev --no-interaction
       # The PHPStan bundled with the Magento project is too old for this code base's PHP 8.3 syntax.
+      # Analyse the copy Composer installed: it is the one the autoloader resolves, so PHPStan sees
+      # each class once (analysing the checkout next to it reports every method body as empty).
       - name: Run PHPStan
         working-directory: ${{ steps.setup.outputs.path }}
         run: |
           curl -sSL -o phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.1.33/phpstan.phar
-          php phpstan.phar analyse -c $GITHUB_WORKSPACE/phpstan.neon --autoload-file vendor/autoload.php --no-progress
+          php phpstan.phar analyse -c vendor/run-as-root/magento2-typesense/phpstan.neon --autoload-file vendor/autoload.php --no-progress
 
   js-unit:
     runs-on: ubuntu-latest

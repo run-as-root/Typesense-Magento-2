@@ -392,7 +392,7 @@ final class ProductDataBuilderTest extends TestCase
 
         $this->sut->getProductCollection([], 1);
 
-        self::assertSame(Status::STATUS_ENABLED, $filters['status'] ?? null);
+        self::assertSame(['eq' => Status::STATUS_ENABLED], $filters['status'] ?? null);
     }
 
     public function test_product_collection_includes_catalog_only_visibility(): void
