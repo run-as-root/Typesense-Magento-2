@@ -85,12 +85,17 @@ bin/magento config:set run_as_root_typesense/merchandising/category_merchandiser
 bin/magento config:set run_as_root_typesense/merchandising/query_merchandiser_enabled 1
 
 echo "=== Disabling TFA and admin captcha ==="
-bin/magento module:disable Magento_AdminAdobeImsTwoFactorAuth Magento_TwoFactorAuth || true
+# Without this, admin URLs need a secret key and the tests' direct links land on the Magento dashboard.
+bin/magento config:set admin/security/use_form_key 0
+bin/magento config:set admin/captcha/enable 0
+# One unknown module name makes module:disable fail as a whole, so only pass the modules that exist.
+# Mage-OS 4: MageOS_PasskeyAuth depends on Magento_TwoFactorAuth and has to go with it.
+TFA_MODULES=$(bin/magento module:status | grep -oE '^(MageOS_PasskeyAuth|Magento_AdminAdobeImsTwoFactorAuth|Magento_TwoFactorAuth)$' | tr '\n' ' ' || true)
+if [ -n "$TFA_MODULES" ]; then
+  # shellcheck disable=SC2086
+  bin/magento module:disable $TFA_MODULES
+fi
 bin/magento setup:upgrade
-
-echo "=== Setting file permissions ==="
-chown -R www-data:www-data /var/www/html/var /var/www/html/generated /var/www/html/pub/static /var/www/html/app/etc 2>/dev/null || true
-chmod -R 777 /var/www/html/var /var/www/html/generated /var/www/html/pub/static 2>/dev/null || true
 
 echo "=== Deploying static content ==="
 bin/magento setup:static-content:deploy -f
@@ -100,6 +105,11 @@ bin/magento cache:flush
 
 echo "=== Indexing into TypeSense ==="
 bin/magento typesense:reindex
+
+# Last, because the CLI commands above run as root and create root-owned generated code and caches.
+echo "=== Setting file permissions ==="
+chown -R www-data:www-data /var/www/html/var /var/www/html/generated /var/www/html/pub/static /var/www/html/app/etc 2>/dev/null || true
+chmod -R 777 /var/www/html/var /var/www/html/generated /var/www/html/pub/static 2>/dev/null || true
 
 echo "=== Setup complete ==="
 bin/magento typesense:health

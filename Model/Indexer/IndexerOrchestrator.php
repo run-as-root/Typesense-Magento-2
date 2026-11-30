@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Model\Indexer;
 
 use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 use Magento\Store\Model\App\Emulation;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\AliasManagerInterface;
@@ -33,6 +34,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         private readonly LoggerInterface $logger,
         private readonly Emulation $emulation,
         private readonly SchemaChangeHandler $schemaChangeHandler,
+        private readonly State $appState,
     ) {
     }
 
@@ -126,6 +128,21 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             return false;
         }
 
+        // Store emulation alone keeps the caller's area code. Under another area (setup:upgrade runs recurring
+        // reindexes as "crontab") the storefront theme cannot be resolved and loading its translations throws.
+        return (bool) $this->appState->emulateAreaCode(
+            Area::AREA_FRONTEND,
+            fn (): bool => $this->reindexStoreEmulated($indexer, $entityType, $storeCode, $storeId, $entityIds),
+        );
+    }
+
+    private function reindexStoreEmulated(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        array $entityIds,
+    ): bool {
         // Documents are generated lazily, so building, importing and deleting must all happen inside emulation.
         $this->emulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
         try {

@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
 ### Added
 
 - Filters per category (README, "Filters per category"): the category edit page's new **TypeSense Filters** section sets, per filter, Auto, Always hidden or Always shown for that category's page; hidden filters are left out of the category listing's facets (never the Category facet; the search page is unaffected). Stored globally in the new table `run_as_root_typesense_category_facet` (`CategoryFacetDisplay`), loaded into the form by a plugin on the category data provider and saved by an observer on `catalog_category_save_after`. `typesense:import:elasticsuite --filters` imports ElasticSuite's per-category "always hidden" / "always displayed" settings; ElasticSuite's coverage rule for "auto" filters is not implemented. `ListingConfigViewModel` and `ImportElasticsuiteCommand` take new constructor arguments. Upgrade note: run `setup:upgrade` (new table).
@@ -42,6 +44,9 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- `setup:upgrade` no longer aborts with "Required parameter 'theme_dir' was not passed" when a reindex runs during setup (for example the sample data's recurring reindex): documents are now built in the frontend area, whatever area the caller runs in.
+- The module installs on Mage-OS 4, which ships `openai-php/client` 0.22: the constraint is now `>=0.19 <0.23`.
+- Category and product collections filter `is_active` / `status` with an explicit `eq` condition.
 - Listing URLs with Magento's page parameter (`?p=2`, used by old links, sitemaps and Magento's pager) open that page instead of page 1: `parseUrlState()` reads `p` as `page` when no `page` parameter is present, and the URL is rewritten with `page`. The cacheable search page accepts `p` as a listing parameter.
 - A full reindex that changes a collection's schema (a new or changed field, e.g. the sortable `name`, a new sort or searchable field, or a new category position field) now cleans the full page cache and forgets `CollectionFieldProvider`'s cached field list of that collection, so cached category and search pages stop sending `query_by`/`sort_by` built for the old schema. The schema of the new collection is compared with the previously live one (a first build or a newly created collection counts as changed); the cache is cleaned once per `reindex()` call, also when a later store view fails, the same way saving a boosting rule does. `ZeroDowntimeService::finishReindex()` returns whether the schema changed; `IndexerOrchestrator` takes the new `SchemaChangeHandler`.
 - A zero-downtime reindex no longer swaps the alias to a collection the synonyms or merchandising overrides could not be re-created on: the failure was only logged, so synonyms and curations silently disappeared from the live search. `ZeroDowntimeService::finishReindex()` now runs every applier, and when one fails while a live collection exists it throws `ApplierFailedException` before the swap; the old collection stays live, the orchestrator deletes the new one and rethrows, so `typesense:reindex` exits non-zero and the cron logs the error. The first build of a collection (no alias yet) still goes live and only logs the failure. Restores the Ceymox order of copying synonyms before switching the alias.

@@ -83,6 +83,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->logger,
             $this->emulation,
             $this->schemaChangeHandler,
+            $this->createAppState(),
         );
     }
 
@@ -396,6 +397,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->logger,
             $this->emulation,
             $this->schemaChangeHandler,
+            $this->createAppState(),
         );
 
         $this->indexer->expects(self::once())->method('buildDocuments');
@@ -521,6 +523,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->logger,
             $this->emulation,
             $this->schemaChangeHandler,
+            $this->createAppState(),
         );
     }
 
@@ -571,6 +574,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->logger,
             $this->emulation,
             $this->schemaChangeHandler,
+            $this->createAppState(),
         );
 
         $this->indexer->expects(self::once())->method('buildDocuments');
@@ -692,6 +696,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->logger,
             $this->emulation,
             $this->schemaChangeHandler,
+            $this->createAppState(),
         );
 
         $category->expects(self::once())->method('buildDocuments');
@@ -723,6 +728,16 @@ final class IndexerOrchestratorTest extends TestCase
             static fn (string $entityType, string $storeCode): string => "rar_{$entityType}_{$storeCode}",
         );
         $this->sut = $this->buildSut();
+    }
+
+    private function createAppState(): \Magento\Framework\App\State
+    {
+        $appState = $this->createMock(\Magento\Framework\App\State::class);
+        $appState->method('emulateAreaCode')->willReturnCallback(
+            static fn (string $areaCode, callable $callback, array $params = []) => $callback(...$params),
+        );
+
+        return $appState;
     }
 }
 
