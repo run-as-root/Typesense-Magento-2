@@ -34,7 +34,7 @@ Open-source [Typesense](https://typesense.org) search integration for Magento 2 
 
 - Full-text search powered by Typesense with typo tolerance and instant results
 - Zero-downtime reindexing using collection versioning and atomic alias swaps
-- Multi-entity indexing: products, categories, CMS pages, search suggestions, orders, customers, store, and system config
+- Multi-entity indexing: products, categories, CMS pages and search suggestions
 - Hyva-compatible autocomplete (CSP-safe Alpine.js) with multi-index results, the top hit's cross-sells and popular searches
 - Instant search page replacing the default Magento catalog search
 - Category page powered by Typesense with client-side filtering and sorting
@@ -113,7 +113,7 @@ Navigate to **Stores > Configuration > TypeSense > TypeSense Search**.
 
 #### Search-only key scope
 
-The search-only key is sent to every visitor's browser, so it must allow only `documents:search` on the storefront collections: `product`, `category`, `cms_page` and `suggestion`. When their indexing is enabled, the module also indexes customers, orders, stores and system config into the same Typesense server; a key with `"collections": ["*"]` would let anyone read those.
+The search-only key is sent to every visitor's browser, so it must allow only `documents:search` on the storefront collections: `product`, `category`, `cms_page` and `suggestion`. A key with `"collections": ["*"]` would let anyone read every other collection on the same Typesense server.
 
 Create the key with the admin key (replace `rar` with your Index Prefix):
 
@@ -138,7 +138,6 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Index Products | Yes | Enable product indexing. Every flag applies per store view to full reindexes (cron, queue, CLI) and mview updates |
 | Index Categories | Yes | Enable category indexing |
 | Index CMS Pages | Yes | Enable CMS page indexing |
-| Enable Customer / Order / Store / System Configuration Indexing | No | `indexing/{customer,order,store,system_config}_enabled`. Optional admin-data collections ([Additional Indexers](#additional-indexers)). Customers and orders carry names, e-mail and postal addresses: keep them off unless the assistant needs them |
 | Enable Search Suggestions | Yes | Suggestion collection and analytics rule per store view ([Search Suggestions](#search-suggestions)) |
 | Suggestion Limit | 1000 | How many of the most frequent queries a store's suggestion collection keeps (analytics rule `limit`); also the seed maximum |
 | Suggestion Minimum Count | 3 | Count a query needs before it is shown in suggestions and popular searches |
@@ -292,10 +291,10 @@ Options appear in the order they are configured (store-view scope).
 
 | Command | Description |
 |---|---|
-| `bin/magento typesense:reindex [--entity=TYPE]` | Reindex all or a specific entity type into Typesense. Storefront types: `product`, `category`, `cms_page`, `suggestion`; admin search types: `customer`, `order`, `store`, `system_config`. Without `--entity` every type enabled under Indexing is reindexed; customer, order, store and system config are off by default (see [Search-only key scope](#search-only-key-scope)). A disabled type is reported as skipped |
+| `bin/magento typesense:reindex [--entity=TYPE]` | Reindex all or a specific entity type into Typesense. Types: `product`, `category`, `cms_page`, `suggestion`. Without `--entity` every type enabled under Indexing is reindexed. A disabled type is reported as skipped |
 | `bin/magento typesense:collection:list` | List all Typesense collections with document count and alias mappings |
 | `bin/magento typesense:collection:delete <name> --force` | Delete a named Typesense collection |
-| `bin/magento typesense:collection:delete --entity=TYPE --force` | Delete the aliases and all collections (versioned and plain) of an entity type in every store view; refused while the type is still enabled in a store view |
+| `bin/magento typesense:collection:delete --entity=TYPE --force` | Delete the aliases and all collections (versioned and plain) of an entity type in every store view; also works for the retired types `customer`, `order`, `store` and `system_config`; refused while the type is still enabled in a store view |
 | `bin/magento typesense:health` | Check the health status of the Typesense server |
 | `bin/magento typesense:import:elasticsuite [--synonyms] [--boosts] [--positions] [--filters] [--dry-run] [--store=CODE]` | Import ElasticSuite thesauri, optimizers, category positions and per-category filter settings, see [Migrating from ElasticSuite](#migrating-from-elasticsuite) |
 | `bin/magento typesense:suggestions:seed [--limit=N] [--store=CODE]` | Import the most popular Magento search terms into the suggestion collections; terms already present keep their count, so it can run again, see [Search Suggestions](#search-suggestions) |
@@ -306,7 +305,7 @@ Options appear in the order they are configured (store-view scope).
 # Full reindex of all enabled entity types
 bin/magento typesense:reindex
 
-# Remove the customer collections built before customer indexing was disabled
+# Remove the customer collections left over from 0.4.0 or earlier (also: order, store, system_config)
 bin/magento typesense:collection:delete --entity=customer --force
 
 # Reindex only products
@@ -343,10 +342,6 @@ The indexer pipeline is split into three layers:
 | Categories | `<prefix>_category_v<n>` | `typesense_category` |
 | CMS Pages | `<prefix>_cms_page_v<n>` | `typesense_cms_page` |
 | Suggestions | `<prefix>_suggestion_<store code>` (not versioned, written by Typesense) | `typesense_suggestion` |
-| Orders | `<prefix>_order_v<n>` | `typesense_order` |
-| Customers | `<prefix>_customer_v<n>` | `typesense_customer` |
-| Store | `<prefix>_store_v<n>` | `typesense_store` |
-| System Config | `<prefix>_system_config_v<n>` | `typesense_system_config` |
 
 Collections are suffixed with a version number (e.g., `rar_product_v2`) so that the live collection pointed to by the alias is never written to during a reindex.
 
@@ -744,19 +739,6 @@ When enabled with an OpenAI API key, search results include an AI-generated answ
 ### Product Recommendations
 
 When enabled, a "You May Also Like" slider appears on every product detail page. Uses Typesense vector similarity search to find semantically similar products based on the current product's embedding — no manual curation needed. Requires Conversational Search to be enabled (for embeddings). The number of recommended products is configurable in admin.
-
----
-
-## Additional Indexers
-
-The module can index four additional entity types into Typesense beyond the storefront search collections, for example for your own admin tooling. Nothing in the module reads them. Each is off by default and enabled under **Indexing** (Enable Customer / Order / Store / System Configuration Indexing). To remove collections of a type you disabled, run `bin/magento typesense:collection:delete --entity=<type> --force`.
-
-| Entity | Purpose |
-|---|---|
-| Orders | Revenue, fulfillment, and basket analytics |
-| Customers | Segmentation, LTV, and churn analysis |
-| Store | Store configuration context |
-| System Config | Non-sensitive configuration entries |
 
 ---
 

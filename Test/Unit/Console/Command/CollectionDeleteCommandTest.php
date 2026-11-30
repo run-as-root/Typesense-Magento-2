@@ -90,14 +90,31 @@ final class CollectionDeleteCommandTest extends TestCase
 
     public function test_entity_option_deletes_every_collection_of_a_disabled_entity_type(): void
     {
-        $this->indexerPool->method('hasIndexer')->with('customer')->willReturn(true);
-        $this->storeResolver->method('getStores')->with('customer')->willReturn([]);
+        $this->indexerPool->method('hasIndexer')->with('cms_page')->willReturn(true);
+        $this->storeResolver->method('getStores')->with('cms_page')->willReturn([]);
+
+        $this->purger->expects(self::once())
+            ->method('purge')
+            ->with('cms_page')
+            ->willReturn(['prinz_cms_page_de (alias)', 'prinz_cms_page_de_v3']);
+        $this->collectionManager->expects(self::never())->method('deleteCollection');
+
+        $tester = new CommandTester($this->command);
+        $exitCode = $tester->execute(['--entity' => 'cms_page', '--force' => true]);
+
+        self::assertSame(0, $exitCode);
+        self::assertStringContainsString('prinz_cms_page_de_v3', $tester->getDisplay());
+    }
+
+    public function test_entity_option_deletes_the_collections_of_a_retired_entity_type(): void
+    {
+        $this->indexerPool->method('hasIndexer')->willReturn(false);
+        $this->storeResolver->expects(self::never())->method('getStores');
 
         $this->purger->expects(self::once())
             ->method('purge')
             ->with('customer')
             ->willReturn(['prinz_customer_de (alias)', 'prinz_customer_de_v3']);
-        $this->collectionManager->expects(self::never())->method('deleteCollection');
 
         $tester = new CommandTester($this->command);
         $exitCode = $tester->execute(['--entity' => 'customer', '--force' => true]);

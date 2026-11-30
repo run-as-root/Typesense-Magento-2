@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Removed
+
+- **Customer, order, store and system configuration indexing** (breaking): these four entity types only fed the admin AI assistant removed in 0.4.0. Their indexers (`typesense_customer`, `typesense_order`, `typesense_store`, `typesense_system_config`), the four "Enable … Indexing" settings and `Api\{Customer,Order,Store,SystemConfig}SchemaProviderInterface` are gone. Collections built earlier stay in Typesense until you delete them: `bin/magento typesense:collection:delete --entity=customer --force` (likewise `order`, `store`, `system_config`) still works for these retired types.
+
 ## [0.4.0] - 2026-11-30
 
 ### Removed

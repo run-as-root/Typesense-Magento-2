@@ -21,6 +21,9 @@ class CollectionDeleteCommand extends Command
     private const OPTION_FORCE = 'force';
     private const OPTION_ENTITY = 'entity';
 
+    /** Entity types the module indexed up to 0.4.0; their collections can still be deleted, nothing recreates them. */
+    private const RETIRED_ENTITY_TYPES = ['customer', 'order', 'store', 'system_config'];
+
     public function __construct(
         private readonly CollectionManagerInterface $collectionManager,
         private readonly EntityCollectionPurger $purger,
@@ -96,7 +99,8 @@ class CollectionDeleteCommand extends Command
 
     private function purgeEntityType(string $entityType, bool $force, OutputInterface $output): int
     {
-        if (!$this->indexerPool->hasIndexer($entityType)) {
+        $retired = in_array($entityType, self::RETIRED_ENTITY_TYPES, true);
+        if (!$retired && !$this->indexerPool->hasIndexer($entityType)) {
             $output->writeln(sprintf('<error>Unknown entity type "%s".</error>', $entityType));
 
             return Cli::RETURN_FAILURE;
@@ -112,7 +116,7 @@ class CollectionDeleteCommand extends Command
         }
 
         // The next reindex or entity save would recreate the collections.
-        if ($this->storeResolver->getStores($entityType) !== []) {
+        if (!$retired && $this->storeResolver->getStores($entityType) !== []) {
             $output->writeln(sprintf(
                 '<error>%1$s is still indexed in at least one store view. Disable'
                 . ' run_as_root_typesense/indexing/%1$s_enabled first.</error>',
