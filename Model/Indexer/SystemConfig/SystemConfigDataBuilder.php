@@ -48,7 +48,7 @@ class SystemConfigDataBuilder
             }
 
             $parts = explode('/', $path, 3);
-            $section = $parts[0] ?? '';
+            $section = $parts[0];
             $group = $parts[1] ?? '';
             $field = $parts[2] ?? '';
 

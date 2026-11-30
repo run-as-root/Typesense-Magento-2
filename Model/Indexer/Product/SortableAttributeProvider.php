@@ -159,7 +159,7 @@ class SortableAttributeProvider
     {
         if (!array_key_exists($code, $this->attributes)) {
             $attribute = $this->eavConfig->getAttribute(Product::ENTITY, $code);
-            $this->attributes[$code] = $attribute instanceof AbstractAttribute && $attribute->getId() ? $attribute : null;
+            $this->attributes[$code] = $attribute->getId() ? $attribute : null;
         }
 
         return $this->attributes[$code];

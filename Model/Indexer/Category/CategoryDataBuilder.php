@@ -79,7 +79,7 @@ class CategoryDataBuilder
         $collection = $this->collectionFactory->create();
         $collection->setStoreId($storeId);
         $collection->addAttributeToSelect('*');
-        $collection->addAttributeToFilter('is_active', 1);
+        $collection->addAttributeToFilter('is_active', ['eq' => 1]);
         $collection->addFieldToFilter('path', ['like' => sprintf('1/%d/%%', $this->getRootCategoryId($storeId))]);
         $collection->addFieldToFilter('level', ['gteq' => 2]);
 

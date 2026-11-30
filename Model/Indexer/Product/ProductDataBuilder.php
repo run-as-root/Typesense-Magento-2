@@ -166,7 +166,7 @@ class ProductDataBuilder
         $collection->setStoreId($storeId);
         $collection->addAttributeToSelect('*');
         $collection->addUrlRewrite();
-        $collection->addAttributeToFilter('status', Status::STATUS_ENABLED);
+        $collection->addAttributeToFilter('status', ['eq' => Status::STATUS_ENABLED]);
         $collection->addWebsiteFilter((int) $this->storeManager->getStore($storeId)->getWebsiteId());
         // Catalog-only products are indexed too so category listings can show them; search filters them out.
         // Not setVisibility(): on a store collection it joins catalog_category_product_index, so a stale

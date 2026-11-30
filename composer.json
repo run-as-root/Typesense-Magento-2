@@ -14,7 +14,7 @@
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5",
-        "phpstan/phpstan": "^1.10"
+        "phpstan/phpstan": "^2.1"
     },
     "autoload": {
         "files": ["registration.php"],
@@ -29,5 +29,18 @@
     },
     "scripts": {
         "test": "phpunit --testsuite Unit --testdox"
+    },
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://mirror.mage-os.org/",
+            "only": ["magento/*"]
+        }
+    ],
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "magento/composer-dependency-version-audit-plugin": false
+        }
     }
 }
