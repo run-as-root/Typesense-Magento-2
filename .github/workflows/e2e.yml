@@ -47,6 +47,7 @@ jobs:
           ADMIN_URL: http://localhost:8080/admin/
           ADMIN_USER: admin
           ADMIN_PASSWORD: Admin12345!
+          TYPESENSE_SEARCH_URL: http://localhost:8108
         run: npx playwright test
 
       - name: Dump Magento logs on failure

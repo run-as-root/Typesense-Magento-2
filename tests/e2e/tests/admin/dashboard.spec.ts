@@ -16,10 +16,10 @@ test.describe('Admin Dashboard', () => {
     await expect(dashboard.collectionsTable).toBeVisible();
   });
 
-  test('test connection button shows success', async ({ page }) => {
+  test('test connection button shows success', async () => {
     await dashboard.testConnection();
-    const successIndicator = page.locator('.ts-connection-success, :has-text("Connected")').first();
-    await expect(successIndicator).toBeVisible({ timeout: 10_000 });
+    await expect(dashboard.testConnectionResult).not.toBeEmpty({ timeout: 10_000 });
+    await expect(dashboard.testConnectionResult).not.toContainText(/fail|error/i);
   });
 
   test('setup checklist shows items as checked', async () => {
@@ -30,7 +30,7 @@ test.describe('Admin Dashboard', () => {
   });
 
   test('collections table lists indexed collections', async () => {
-    await expect(dashboard.collectionsTable.locator('text=product')).toBeVisible();
+    await expect(dashboard.collectionsTable).toContainText('product');
   });
 
   test('quick action links navigate correctly', async ({ page }) => {

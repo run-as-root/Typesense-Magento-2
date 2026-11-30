@@ -9,8 +9,8 @@ export class CollectionsPage {
   constructor(page: Page) {
     this.page = page;
     this.container = page.locator('.ts-collections');
-    this.collectionRows = page.locator('.ts-collection-row');
-    this.emptyState = page.locator('.ts-empty');
+    this.collectionRows = page.locator('table.data-grid tbody tr');
+    this.emptyState = page.locator('.message-notice');
   }
 
   async goto() {
@@ -20,7 +20,8 @@ export class CollectionsPage {
   }
 
   getRow(collectionName: string) {
-    return this.page.locator('.ts-collection-row').filter({ hasText: collectionName });
+    // A zero-downtime reindex keeps the previous version, so several rows can match.
+    return this.collectionRows.filter({ hasText: collectionName }).first();
   }
 
   async viewCollection(name: string) {

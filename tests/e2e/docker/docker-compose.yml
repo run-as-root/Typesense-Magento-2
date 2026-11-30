@@ -57,6 +57,9 @@ services:
   typesense:
     image: typesense/typesense:28.0
     command: --data-dir=/data --api-key=typesense_dev_key --enable-cors
+    # Reachable from the host: the storefront's browser-side search and the E2E specs call it directly.
+    ports:
+      - "8108:8108"
     volumes:
       - typesense-data:/data
 

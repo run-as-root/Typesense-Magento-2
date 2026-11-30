@@ -10,17 +10,22 @@ export class DashboardPage {
   readonly checklistItems: Locator;
   readonly collectionsTable: Locator;
   readonly quickActions: Locator;
+  readonly testConnectionResult: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.container = page.locator('.ts-dashboard');
     this.statusBar = page.locator('.ts-status-bar');
-    this.testConnectionButton = page.locator('#ts-test-connection');
-    this.connectionCard = page.locator('.ts-card').filter({ hasText: 'Connection' });
-    this.checklistCard = page.locator('.ts-card').filter({ hasText: 'Checklist' });
+    this.testConnectionButton = page.locator('#typesense-test-connection');
+    this.testConnectionResult = page.locator('#typesense-test-connection-result');
+    // Match on the card header: other cards mention "Connection" in their body too.
+    const card = (title: string) =>
+      page.locator('.ts-card').filter({ has: page.locator('.ts-card-header', { hasText: title }) });
+    this.connectionCard = card('Connection');
+    this.checklistCard = card('Checklist');
     this.checklistItems = page.locator('.ts-checklist li');
-    this.collectionsTable = page.locator('.ts-card').filter({ hasText: 'Collections' });
-    this.quickActions = page.locator('.ts-card').filter({ hasText: 'Quick Actions' });
+    this.collectionsTable = page.locator('.ts-collections-table');
+    this.quickActions = card('Quick Actions');
   }
 
   async goto() {
@@ -31,6 +36,5 @@ export class DashboardPage {
 
   async testConnection() {
     await this.testConnectionButton.click();
-    await this.page.waitForTimeout(2000);
   }
 }

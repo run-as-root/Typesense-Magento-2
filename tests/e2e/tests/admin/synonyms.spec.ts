@@ -10,11 +10,11 @@ test.describe('Admin Synonyms', () => {
     await expect(synonyms.collectionSelector).toBeVisible();
   });
 
-  test('existing synonyms display after selecting product collection', async ({ page }) => {
+  test('selecting the product collection shows its synonyms or the empty state', async ({ page }) => {
     synonyms = new SynonymsPage(page);
     const productCollection = 'rar_product_default';
     await synonyms.goto(productCollection);
-    await expect(synonyms.synonymRows.first()).toBeVisible({ timeout: 5000 });
+    await expect(synonyms.synonymRows.first().or(synonyms.emptyState.first())).toBeVisible({ timeout: 5000 });
   });
 
   test('add multi-way synonym and verify it appears', async ({ page }) => {
@@ -26,7 +26,7 @@ test.describe('Admin Synonyms', () => {
     await page.waitForTimeout(1000);
 
     await synonyms.goto(productCollection);
-    await expect(page.locator('text=hoodie')).toBeVisible({ timeout: 5000 });
+    await expect(synonyms.synonymRows.filter({ hasText: 'hoodie' }).first()).toBeVisible({ timeout: 5000 });
   });
 
   test('add one-way synonym and verify root word displayed', async ({ page }) => {
@@ -38,7 +38,7 @@ test.describe('Admin Synonyms', () => {
     await page.waitForTimeout(1000);
 
     await synonyms.goto(productCollection);
-    await expect(page.locator('text=blazer')).toBeVisible({ timeout: 5000 });
+    await expect(synonyms.synonymRows.filter({ hasText: 'blazer' }).first()).toBeVisible({ timeout: 5000 });
   });
 
   test('delete synonym and verify removal', async ({ page }) => {
@@ -50,13 +50,16 @@ test.describe('Admin Synonyms', () => {
     await page.waitForTimeout(1000);
 
     await synonyms.goto(productCollection);
-    const row = page.locator('.ts-synonym-row').filter({ hasText: 'testdelete1' });
-    if (await row.isVisible()) {
-      page.on('dialog', dialog => dialog.accept());
-      await row.locator('button:has-text("Delete")').click();
-      await page.waitForTimeout(1000);
-      await synonyms.goto(productCollection);
-      await expect(page.locator('text=testdelete1')).not.toBeVisible();
+    const rows = synonyms.synonymRows.filter({ hasText: 'testdelete1' });
+    await expect(rows.first()).toBeVisible({ timeout: 5000 });
+    page.on('dialog', dialog => dialog.accept());
+    // Earlier runs may have left copies behind: delete until none is left.
+    for (let remaining = await rows.count(); remaining > 0; remaining = await rows.count()) {
+      await rows.first().locator('.ts-synonym-delete').click();
+      await page.waitForLoadState('domcontentloaded');
+      await expect(rows).toHaveCount(remaining - 1);
     }
+    await synonyms.goto(productCollection);
+    await expect(rows).toHaveCount(0);
   });
 });

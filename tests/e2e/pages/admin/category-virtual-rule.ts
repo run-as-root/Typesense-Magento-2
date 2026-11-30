@@ -144,6 +144,11 @@ export class CategoryVirtualRulePage {
     await this.saveButton.click();
     const response = await responsePromise;
 
-    return response.json();
+    const body = await response.text();
+    try {
+      return JSON.parse(body);
+    } catch {
+      throw new Error(`Save returned HTTP ${response.status()} with a non-JSON body: ${body.slice(0, 500)}`);
+    }
   }
 }

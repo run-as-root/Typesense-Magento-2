@@ -10,7 +10,8 @@ export class ConfigPage {
   async goto() {
     // No leading slash: see playwright.config.ts's ADMIN_URL comment — a leading slash would
     // resolve against the origin, discarding the "/backend/" prefix and 404ing on the storefront.
-    await this.page.goto('system_config/edit/section/run_as_root_typesense/', { waitUntil: 'domcontentloaded' });
+    // "admin" is the route's front name inside the admin area, not part of ADMIN_URL.
+    await this.page.goto('admin/system_config/edit/section/run_as_root_typesense/', { waitUntil: 'domcontentloaded' });
   }
 
   group(id: string) {
@@ -26,16 +27,20 @@ export class ConfigPage {
   }
 
   async openGroup(id: string) {
+    // Magento remembers per admin user which groups are open and marks an open one on its header.
     const header = this.groupHeader(id);
-    const body = this.group(id);
-    if (!(await body.isVisible())) {
+    const isOpen = await header.evaluate((element) => element.classList.contains('open'));
+    if (!isOpen) {
       await header.click();
-      await this.page.waitForTimeout(500);
     }
+    await this.group(id).waitFor({ state: 'visible' });
   }
 
   async save() {
-    await this.page.locator('#save').click();
-    await this.page.waitForLoadState('domcontentloaded');
+    // Saving posts the form and redirects back: wait for that navigation, not for the current page.
+    await Promise.all([
+      this.page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+      this.page.locator('#save').click(),
+    ]);
   }
 }

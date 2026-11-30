@@ -9,13 +9,15 @@ test.describe('Admin Configuration', () => {
     await config.goto();
   });
 
-  test('config page loads with all groups', async ({ page }) => {
-    await expect(page.locator('text=General Settings')).toBeVisible();
-    await expect(page.locator('text=Indexing')).toBeVisible();
-    await expect(page.locator('text=Instant Search')).toBeVisible();
-    await expect(page.locator('text=Autocomplete')).toBeVisible();
-    await expect(page.locator('text=Conversational Search')).toBeVisible();
-    await expect(page.locator('text=Product Recommendations')).toBeVisible();
+  test('config page loads with all groups', async () => {
+    await expect(config.groupHeader('general')).toHaveText(/General Settings/);
+    await expect(config.groupHeader('indexing')).toHaveText(/Indexing/);
+    await expect(config.groupHeader('search')).toHaveText(/Search/);
+    await expect(config.groupHeader('instant_search')).toHaveText(/Instant Search/);
+    await expect(config.groupHeader('autocomplete')).toHaveText(/Autocomplete/);
+    await expect(config.groupHeader('merchandising')).toHaveText(/Merchandising/);
+    await expect(config.groupHeader('conversational_search')).toHaveText(/Conversational Search/);
+    await expect(config.groupHeader('recommendations')).toHaveText(/Product Recommendations/);
   });
 
   test('general settings group has expected fields', async () => {
@@ -44,22 +46,32 @@ test.describe('Admin Configuration', () => {
   test('recommendations group has enable toggle and limit', async () => {
     await config.openGroup('recommendations');
     await expect(config.field('recommendations', 'enabled')).toBeVisible();
-    await expect(config.field('recommendations', 'limit')).toBeVisible();
+    // The limit only shows while recommendations are enabled.
+    await expect(config.field('recommendations', 'limit')).toBeAttached();
   });
 
   test('saving config persists values', async ({ page }) => {
-    await config.openGroup('recommendations');
-    const limitField = config.field('recommendations', 'limit');
-    await limitField.fill('12');
+    await config.openGroup('indexing');
+    const batchSize = config.field('indexing', 'batch_size');
+    const original = await batchSize.inputValue();
+    const changed = original === '150' ? '160' : '150';
+
+    // A value inherited from the default scope is disabled until "Use system value" is unticked.
+    const inherit = page.locator('#run_as_root_typesense_indexing_batch_size_inherit');
+    if ((await inherit.count()) > 0 && (await inherit.isChecked())) {
+      await inherit.uncheck();
+    }
+    await batchSize.fill(changed);
     await config.save();
 
     await expect(page.locator('.message-success')).toBeVisible({ timeout: 10_000 });
 
     await config.goto();
-    await config.openGroup('recommendations');
-    await expect(limitField).toHaveValue('12');
+    await config.openGroup('indexing');
+    await expect(batchSize).toHaveValue(changed);
 
-    await limitField.fill('8');
+    await batchSize.fill(original);
     await config.save();
+    await expect(page.locator('.message-success')).toBeVisible({ timeout: 10_000 });
   });
 });

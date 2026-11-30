@@ -28,7 +28,7 @@ const CONDITION_OPERATOR = '==';
 
 const TYPESENSE_SEARCH_URL = process.env.TYPESENSE_SEARCH_URL || 'https://typesense.mage-os-typesense.test';
 const TYPESENSE_SEARCH_API_KEY = process.env.TYPESENSE_SEARCH_API_KEY || 'typesense_dev_key';
-const TYPESENSE_PRODUCT_COLLECTION = process.env.TYPESENSE_PRODUCT_COLLECTION || 'rar_product_default_v63';
+const TYPESENSE_PRODUCT_COLLECTION = process.env.TYPESENSE_PRODUCT_COLLECTION || 'rar_product_default';
 
 /** Picks any real, currently-indexed product to drive the virtual-rule condition/assertion. */
 async function resolveSampleProduct(): Promise<{ sku: string; name: string }> {
@@ -96,6 +96,9 @@ test.describe('Admin Category Virtual Rule', () => {
   });
 
   test('frontend: virtual category listing shows only products matching the rule', async ({ page }) => {
+    // The storefront listing is a Hyvä (Alpine) component, like the "frontend" project's specs.
+    test.skip(!!process.env.CI && !process.env.HYVA_AVAILABLE, 'needs a Hyvä storefront');
+
     const product = await resolveSampleProduct();
     await virtualRule.enableVirtual();
     await virtualRule.addCondition(CONDITION_ATTRIBUTE, CONDITION_OPERATOR, product.sku);
@@ -106,9 +109,9 @@ test.describe('Admin Category Virtual Rule', () => {
     const categoryPage = new CategoryPage(page);
     await categoryPage.goto(CATEGORY_URL);
 
-    const cards = await categoryPage.getProductCards();
-    await expect(cards.first()).toBeVisible({ timeout: 10_000 });
-    expect(await cards.count()).toBe(1);
-    await expect(cards.first().locator('h3')).toHaveText(product.name);
+    const tiles = categoryPage.tiles;
+    await expect(tiles.first()).toBeVisible({ timeout: 10_000 });
+    await expect(tiles).toHaveCount(1);
+    await expect(tiles.first()).toContainText(product.name);
   });
 });

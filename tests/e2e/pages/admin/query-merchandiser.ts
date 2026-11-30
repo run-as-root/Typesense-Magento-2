@@ -11,7 +11,7 @@ export class QueryMerchandiserPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.dataGrid = page.locator('.admin__data-grid-outer-wrap, [data-role="grid"]');
+    this.dataGrid = page.locator('.admin__data-grid-outer-wrap[data-bind*="typesense_query_merchandiser_listing"]');
     this.addButton = page.locator('button:has-text("Add New"), #add');
     this.queryInput = page.locator('[name="query"]');
     this.searchProductInput = page.locator('[data-role="product-search"], input[placeholder*="product"]');

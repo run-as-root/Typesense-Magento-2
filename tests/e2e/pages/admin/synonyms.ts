@@ -12,12 +12,12 @@ export class SynonymsPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.collectionSelector = page.locator('.ts-collection-bar select');
+    this.collectionSelector = page.locator('#collection-select');
     this.synonymRows = page.locator('.ts-synonym-row');
     this.typeSelector = page.locator('#synonym-type, [name="type"]');
     this.synonymsInput = page.locator('#synonym-words, [name="synonyms"]');
     this.rootInput = page.locator('#synonym-root, [name="root"]');
-    this.submitButton = page.locator('button:has-text("Add Synonym"), button:has-text("Save")');
+    this.submitButton = page.locator('#add-synonym-form button[type="submit"]');
     this.emptyState = page.locator('.ts-empty');
   }
 
@@ -36,7 +36,7 @@ export class SynonymsPage {
   }
 
   async addMultiWaySynonym(words: string) {
-    await this.typeSelector.selectOption('multi-way');
+    await this.typeSelector.selectOption('multi');
     await this.synonymsInput.fill(words);
     await this.submitButton.click();
     await this.page.waitForTimeout(1000);
