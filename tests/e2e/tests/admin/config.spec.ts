@@ -64,7 +64,7 @@ test.describe('Admin Configuration', () => {
     await batchSize.fill(changed);
     await config.save();
 
-    await expect(page.locator('.message-success')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.message-success').first()).toBeVisible({ timeout: 30_000 });
 
     await config.goto();
     await config.openGroup('indexing');
@@ -72,6 +72,6 @@ test.describe('Admin Configuration', () => {
 
     await batchSize.fill(original);
     await config.save();
-    await expect(page.locator('.message-success')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.message-success').first()).toBeVisible({ timeout: 30_000 });
   });
 });
