@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Jumping to an in-page anchor on a listing page (e.g. a `#foot` link in a category's intro text) no longer re-runs the search: browsers fire `popstate` for fragment navigation too, which put the product grid back into its loading state. The listing now only re-queries when the listing state in the query string changed; back/forward between filter, sort and page states still reloads.
+
 ## [0.5.0] - 2026-11-30
 
 ### Removed
