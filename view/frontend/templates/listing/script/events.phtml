@@ -74,10 +74,17 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
 
         return {
             onPopState() {
-                if (this.isReady) {
-                    this.state = core().parseUrlState(window.location.search, this.config);
-                    this.fetchResults('popstate');
+                if (!this.isReady) {
+                    return;
                 }
+                const listing = core();
+                const state = listing.parseUrlState(window.location.search, this.config);
+                // Jumping to an in-page anchor fires popstate too; only a changed listing state is a navigation.
+                if (listing.serializeUrlState(state, this.config) === listing.serializeUrlState(this.state, this.config)) {
+                    return;
+                }
+                this.state = state;
+                this.fetchResults('popstate');
             },
             onFilterChange() {
                 this.applyFilterChange(this.$event.detail);

@@ -154,6 +154,37 @@ test('hostile URL state is cleaned on load and the page is clamped with a replac
     assert.equal(listing.hits[1]._loading, 'lazy');
 });
 
+test('jumping to an in-page anchor does not reload the listing', async () => {
+    const env = createEnvironment('?color=Red');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+    const requests = env.requests.length;
+
+    env.context.location.hash = '#foot';
+    listing.onPopState();
+    await settle();
+
+    assert.equal(env.requests.length, requests);
+});
+
+test('going back to another listing state reloads the listing', async () => {
+    const env = createEnvironment('?color=Red');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+    const requests = env.requests.length;
+
+    env.context.location.search = '?color=Red&page=2';
+    listing.onPopState();
+    await settle();
+
+    assert.equal(env.requests.length, requests + 1);
+    assert.equal(listing.state.page, 2);
+});
+
 test('SEO text is hidden by inline style after page 1 and its display restored on page 1', async () => {
     const env = createEnvironment('?page=2');
     env.responder = results(30, [hit(1)]);
