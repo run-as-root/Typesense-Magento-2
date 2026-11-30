@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Removed
+
+- **Admin AI Assistant** (breaking): the admin chat, its 24 analytics tools, the `admin_assistant` configuration group, the `RunAsRoot_TypeSense::ai_assistant` ACL resource and the `openai-php/client` dependency are gone. Conversational search on the storefront is unaffected. Stored `run_as_root_typesense/admin_assistant/*` configuration values are no longer read. Customer and order collections no longer get an `embedding` field; reindex them if you use these collections.
+- **Category merchandiser editor** (breaking): the "TypeSense Merchandising" section of the category edit page, its controllers and the "Enable Category Merchandiser" setting are gone. The `run_as_root_typesense_category_merchandising` table and its sync to Typesense stay: existing pin and hide rows keep applying, and the ElasticSuite import still writes blacklisted products there. The query merchandiser is unchanged.
+- `TypeSenseConfigInterface::isCategoryMerchandiserEnabled()`, `isAdminAssistantEnabled()`, `getAdminAssistantSystemPrompt()`, `getAdminAssistantOpenAiModel()` and `getAdminAssistantConversationTtl()`.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

@@ -7,7 +7,7 @@
 ![Mage-OS](https://img.shields.io/badge/Mage--OS-2.2+-purple)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-Open-source [Typesense](https://typesense.org) search integration for Magento 2 / Mage-OS with visual merchandising, zero-downtime reindexing, and Hyva-native frontend components.
+Open-source [Typesense](https://typesense.org) search integration for Magento 2 / Mage-OS with merchandising, zero-downtime reindexing, and Hyva-native frontend components.
 
 ---
 
@@ -21,9 +21,6 @@ Open-source [Typesense](https://typesense.org) search integration for Magento 2 
 
 ### Collection Browser
 ![Collection Browser](docs/images/admin-collections.png)
-
-### Visual Category Merchandiser
-![Visual Category Merchandiser](docs/images/admin-category-merchandiser.png)
 
 ### Synonym Management
 ![Synonym Management](docs/images/admin-synonyms.png)
@@ -41,7 +38,6 @@ Open-source [Typesense](https://typesense.org) search integration for Magento 2 
 - Hyva-compatible autocomplete (CSP-safe Alpine.js) with multi-index results, the top hit's cross-sells and popular searches
 - Instant search page replacing the default Magento catalog search
 - Category page powered by Typesense with client-side filtering and sorting
-- Visual category merchandiser on the category edit page (Algolia-style sortable product table)
 - Virtual categories with rule-based product membership, resolved at query time with no reindex required
 - Admin query merchandiser for keyword-level product promotion/demotion
 - Boosting rules that raise or lower products matching admin-built conditions in the relevance order
@@ -52,7 +48,6 @@ Open-source [Typesense](https://typesense.org) search integration for Magento 2 
 - Cron-based and message-queue-based background reindexing
 - Conversational search (RAG) with AI-generated answers powered by OpenAI + Typesense embeddings
 - Product recommendations on the product detail page using vector similarity search
-- Admin AI Assistant with 24 agentic analytics tools (customer segmentation, inventory forecasting, cohort analysis, and more)
 - CSP whitelist for Typesense API endpoints
 - Configurable per store view
 
@@ -118,7 +113,7 @@ Navigate to **Stores > Configuration > TypeSense > TypeSense Search**.
 
 #### Search-only key scope
 
-The search-only key is sent to every visitor's browser, so it must allow only `documents:search` on the storefront collections: `product`, `category`, `cms_page` and `suggestion`. When enabled for the admin assistant, the module also indexes customers, orders, stores and system config into the same Typesense server; a key with `"collections": ["*"]` would let anyone read those.
+The search-only key is sent to every visitor's browser, so it must allow only `documents:search` on the storefront collections: `product`, `category`, `cms_page` and `suggestion`. When their indexing is enabled, the module also indexes customers, orders, stores and system config into the same Typesense server; a key with `"collections": ["*"]` would let anyone read those.
 
 Create the key with the admin key (replace `rar` with your Index Prefix):
 
@@ -143,7 +138,7 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Index Products | Yes | Enable product indexing. Every flag applies per store view to full reindexes (cron, queue, CLI) and mview updates |
 | Index Categories | Yes | Enable category indexing |
 | Index CMS Pages | Yes | Enable CMS page indexing |
-| Enable Customer / Order / Store / System Configuration Indexing | No | `indexing/{customer,order,store,system_config}_enabled`. Admin assistant collections ([Additional Indexers](#additional-indexers)). Customers and orders carry names, e-mail and postal addresses: keep them off unless the assistant needs them |
+| Enable Customer / Order / Store / System Configuration Indexing | No | `indexing/{customer,order,store,system_config}_enabled`. Optional admin-data collections ([Additional Indexers](#additional-indexers)). Customers and orders carry names, e-mail and postal addresses: keep them off unless the assistant needs them |
 | Enable Search Suggestions | Yes | Suggestion collection and analytics rule per store view ([Search Suggestions](#search-suggestions)) |
 | Suggestion Limit | 1000 | How many of the most frequent queries a store's suggestion collection keeps (analytics rule `limit`); also the seed maximum |
 | Suggestion Minimum Count | 3 | Count a query needs before it is shown in suggestions and popular searches |
@@ -245,17 +240,6 @@ Store-view scope. These drive the search page, autocomplete product results and 
 | Number of Products | 8 | Maximum recommended products to display |
 
 > **Note:** Product Recommendations require Conversational Search to be enabled, as they use the same product embeddings for vector similarity search. The admin UI enforces this: the Product Recommendations fields are hidden until Conversational Search is turned on, keeping the admin state aligned with the backend gate (`isRecommendationsEnabled()`).
-
-### Admin AI Assistant Settings
-
-| Setting | Default | Description |
-|---|---|---|
-| Enable Admin AI Assistant | No | Activate the agentic AI chat in the admin panel |
-| System Prompt | — | Instructions for the AI assistant's tone, behavior, and data model context |
-| OpenAI Model | gpt-4o | Model used for function calling and answer generation (inherits from Conversational Search if empty) |
-| Conversation TTL | 86400 | How long conversation history is retained (seconds) |
-
-> **Note:** The Admin AI Assistant requires Conversational Search to be enabled with a valid OpenAI API key. The assistant uses the same API key configured under Conversational Search.
 
 ---
 
@@ -401,7 +385,7 @@ The documents are written by Typesense on every analytics flush: `{"id": "<wyhas
 
 **Seed.** `bin/magento typesense:suggestions:seed [--limit=N] [--store=CODE]` carries existing search history over: per store view it reads the top N rows of `search_query` (`num_results > 0`, `is_active = 1`, by popularity, one `LIMIT` query; N defaults to and is capped at Suggestion Limit) and creates `{id, q, count: popularity}` documents under the id Typesense analytics use themselves (wyhash v5 of the normalized query as an unsigned decimal, as in Typesense's `QueryAnalytics::serialize_as_docs`). Later analytics counts therefore add to the seeded document instead of duplicating it. Documents are created with `action=create`: terms already present keep their count, so the seed is idempotent. Seeded counts are Magento's lifetime popularity, so they outrank new terms until those catch up.
 
-**What is counted.** Only the query a shopper typed: the header search's product search and the search page's main search on page load. Every other search sends `enable_analytics: false`, including `q=*` listings, facet and direct-match copies of a search, paging/sorting/filtering (which re-send the counted term), cross-sells, no-results products, recommendations, the suggestion and popular-search lookups and the admin and AI assistant searches. Typesense finalizes a visitor's query after a 4-second pause, so "b", "bi", "bir", "birne" count once as "birne". `expand_query` then replaces a prefix the visitor stopped at by the token the top hit matched in the first `query_by` field ("bir" → "birne"); when the matched tokens don't map onto every typed token it keeps the query as typed (e.g. with SKU as the first Searchable Attribute, prefixes stayed as typed in testing). A matched token that doesn't start with the typed one (stemming, typo correction) can leave an empty `q`; the storefront skips such documents.
+**What is counted.** Only the query a shopper typed: the header search's product search and the search page's main search on page load. Every other search sends `enable_analytics: false`, including `q=*` listings, facet and direct-match copies of a search, paging/sorting/filtering (which re-send the counted term), cross-sells, no-results products, recommendations, the suggestion and popular-search lookups and the admin searches and the AI answer search. Typesense finalizes a visitor's query after a 4-second pause, so "b", "bi", "bir", "birne" count once as "birne". `expand_query` then replaces a prefix the visitor stopped at by the token the top hit matched in the first `query_by` field ("bir" → "birne"); when the matched tokens don't map onto every typed token it keeps the query as typed (e.g. with SKU as the first Searchable Attribute, prefixes stayed as typed in testing). A matched token that doesn't start with the typed one (stemming, typo correction) can leave an empty `q`; the storefront skips such documents.
 
 **Visitor id.** Typesense aggregates those keystrokes per user, identified by the client IP unless a user id is sent, and behind a reverse proxy every visitor would share one IP. The storefront sends a random id (`crypto.randomUUID()`, kept in `localStorage` under `typesense-visitor-id`, no personal data; one id per page view when storage is blocked) as the multi_search URL parameter `x-typesense-user-id`. Typesense reads the user id only from that URL parameter or the `X-TYPESENSE-USER-ID` header, never from inside a search; the URL parameter needs no change to a proxy's CORS `Access-Control-Allow-Headers` and is no part of Typesense's cache key. The id only improves the prefix aggregation and is **not a trust boundary**: browsers search Typesense directly with the public search-only key, so any client can choose any id (or none) and send any query; the checks below are what protects the suggestions.
 
@@ -423,18 +407,6 @@ What remains: a flood of valid, product-matching terms can still reorder the pop
 ## Merchandising
 
 All merchandising is powered by [Typesense Curation](https://typesense.org/docs/guide/curations.html) override rules synced from the Magento admin.
-
-### Visual Category Merchandiser
-
-The category merchandiser is embedded directly on the **Catalog > Categories** edit page — no separate admin screen needed.
-
-On any category's edit page, scroll to the **TypeSense Merchandising** section to find an Algolia-style sortable product table. You can:
-
-- Drag and drop products to pin them to specific positions
-- Promote products to the top of the category listing
-- Demote or hide specific products
-
-Changes are saved alongside the category and sync to Typesense curation rules on save.
 
 ### Virtual Category (Rule-Based Categories)
 
@@ -525,11 +497,11 @@ ElasticSuite sorts a category by its own merchandiser positions (`smile_virtualc
 | Position of a product assigned to the category ("All Store Views" rows) | `catalog_category_product.position` |
 | Position of a product an anchor category only inherits from a subcategory | The product is assigned to the category with that position (Magento can only position assigned products; for an anchor category the listing does not change) |
 | Assigned products without a position (or with position 0) | Moved behind the highest imported position, in their Magento order, so the positioned ones come first as in ElasticSuite |
-| Blacklisted product (`is_blacklisted`) | "Hide" row of the category merchandiser for every store view the row applies to, synced to Typesense |
+| Blacklisted product (`is_blacklisted`) | "Hide" row in `run_as_root_typesense_category_merchandising` for every store view the row applies to, synced to Typesense as a curation rule (the module has no editor for these rows) |
 
 Not imported (reported): positions a store view keeps for itself (category attribute `use_store_positions` set on that store view), since Magento positions are global, and rows of products the category does not list. `--store` imports only that store view's hidden products; positions are global, so run `--positions` without `--store`. Run a full product reindex afterwards.
 
-Why Magento positions rather than pins of the category merchandiser: merchandiser pins are Typesense curation, which keeps the pinned products on top for every sort order and only while no filter is selected. ElasticSuite positions are a sort order, which Magento positions plus the `category_position_<id>` sort reproduce.
+Why Magento positions rather than Typesense curation pins: pins are Typesense curation, which keeps the pinned products on top for every sort order and only while no filter is selected. ElasticSuite positions are a sort order, which Magento positions plus the `category_position_<id>` sort reproduce.
 
 ### Category filter settings
 
@@ -775,41 +747,9 @@ When enabled, a "You May Also Like" slider appears on every product detail page.
 
 ---
 
-## Admin AI Assistant
+## Additional Indexers
 
-The Admin AI Assistant is an agentic analytics tool built into the Magento admin panel. It uses OpenAI function calling to intelligently query your store data — deciding which tools to invoke, executing them, and synthesizing the results into a conversational answer.
-
-### How It Works
-
-1. You type a question in the admin chat panel (e.g., "What are my best-selling products this quarter?")
-2. The assistant sends your question plus tool definitions to OpenAI
-3. OpenAI decides which tools to call (e.g., `product_velocity`, `compare_periods`)
-4. PHP executes the tools and sends results back to OpenAI
-5. The loop repeats (up to 10 iterations) until a final answer is generated
-
-### Available Tools (24)
-
-| Category | Tools |
-|---|---|
-| **Data Access** | `execute_sql` (read-only sandbox), `describe_database`, `search_typesense` |
-| **Time Intelligence** | `compare_periods`, `trend_analysis` |
-| **Customer Intelligence** | `customer_segmentation` (RFM), `cohort_analysis`, `customer_lifetime_value`, `customer_churn_risk`, `customer_concentration_risk`, `customer_purchase_journey` |
-| **Product Intelligence** | `frequently_bought_together`, `inventory_forecast`, `product_velocity`, `profit_analysis` |
-| **Marketing & Attribution** | `discount_effectiveness`, `revenue_attribution`, `funnel_analysis` |
-| **Operational** | `geographic_performance`, `time_pattern_analysis`, `shipping_performance`, `returns_analysis`, `basket_analysis`, `detect_anomalies` |
-
-### Security
-
-- SQL execution is sandboxed: SELECT-only, blocked sensitive tables/columns, 100-row limit, 5-second timeout
-- Rate limited: 100 requests/hour per admin user
-- All queries are audit-logged with context
-- System prompt and tool call internals are filtered from responses
-- Agent loop has a 60-second wall-clock timeout
-- ACL-protected: requires `RunAsRoot_TypeSense::ai_assistant` permission
-
-### Additional Indexers
-
-The assistant can index four additional entity types into Typesense beyond the standard search collections. Each is off by default and enabled under **Indexing** (Enable Customer / Order / Store / System Configuration Indexing); the `search_typesense` tool answers with an error for a type that is not indexed, and the SQL tools work either way. To remove collections of a type you disabled, run `bin/magento typesense:collection:delete --entity=<type> --force`.
+The module can index four additional entity types into Typesense beyond the storefront search collections, for example for your own admin tooling. Nothing in the module reads them. Each is off by default and enabled under **Indexing** (Enable Customer / Order / Store / System Configuration Indexing). To remove collections of a type you disabled, run `bin/magento typesense:collection:delete --entity=<type> --force`.
 
 | Entity | Purpose |
 |---|---|

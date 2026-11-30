@@ -20,9 +20,7 @@ use RunAsRoot\TypeSense\Model\VirtualRule\Condition\ConditionsRuleFactory;
  * {Combine,Product} classes from Task 12, plus the "is_virtual" toggle and "virtual category root"
  * picker for a single category+store.
  *
- * Deliberately modeled after Merchandiser.php's isEnabled()/getStoreId()/getCategoryId() shape
- * (same three methods, same request params) rather than the merchandiser's own AJAX-grid template
- * pattern: the condition tree below is Magento's real server-rendered rule builder HTML, not a
+ * Exposes isEnabled()/getStoreId()/getCategoryId() and renders no AJAX grid: the condition tree below is Magento's real server-rendered rule builder HTML, not a
  * client-rendered grid, so there is no equivalent "load products from Typesense as JSON" step here
  * — getConditionsHtml() renders synchronously, the way Magento_CatalogRule's own Conditions tab
  * does inside Magento\Rule\Block\Conditions::render().
@@ -71,7 +69,7 @@ class VirtualRule extends Template
      * The category edit page's default landing scope is "All Store Views" (no "store" request
      * param at all, i.e. admin scope 0). Every virtual rule row is persisted under a real store id
      * — Controller\Adminhtml\CategoryVirtualRule\Save falls back to the default store view whenever
-     * it receives store_id=0 (mirroring CategoryMerchandiser\Load's identical fallback) — so this
+     * it receives store_id=0 — so this
      * must resolve admin scope the same way, or every method below that keys off getStoreId()
      * (getRule(), isVirtual(), getVirtualCategoryRootId(), getVirtualCategoryRootName(),
      * getConditionsHtml()) silently looks up store_id=0, finds no row, and renders the fieldset as

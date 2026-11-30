@@ -22,7 +22,7 @@ use RunAsRoot\TypeSense\Model\VirtualRule\VirtualRuleCacheInvalidator;
  * Persists the virtual-rule state Block\Adminhtml\Category\VirtualRule's template posts (flat
  * is_virtual/virtual_category_root_id/category_id/store_id fields plus Magento_Rule's own nested
  * rule[conditions][...] tree — see that block's docblock for why this is a real server-rendered
- * rule builder rather than a JSON-load/JSON-save AJAX grid like CategoryMerchandiser's tab).
+ * rule builder rather than a JSON-load/JSON-save AJAX grid).
  *
  * Responsibilities, in order:
  * 1. Turn the posted rule[conditions] tree into the same conditions_serialized JSON shape
@@ -73,7 +73,7 @@ class Save extends Action implements HttpPostActionInterface
 
         $storeId = (int) $this->getRequest()->getParam('store_id', 0);
 
-        // Admin scope (0) → use default store, matching CategoryMerchandiser\Save's convention.
+        // Admin scope (0) → use default store.
         if ($storeId === 0) {
             $storeId = (int) $this->storeManager->getDefaultStoreView()->getId();
         }

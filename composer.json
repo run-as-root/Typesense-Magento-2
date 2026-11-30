@@ -3,11 +3,10 @@
     "description": "Open-source Typesense search integration for Magento 2 / Mage-OS with visual merchandising",
     "type": "magento2-module",
     "license": "MIT",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "require": {
         "php": "^8.3",
         "typesense/typesense-php": "^6.0",
-        "openai-php/client": ">=0.19 <0.23",
         "run-as-root/german-compound-splitter": "^1.0",
         "magento/module-inventory-sales-api": "^1.2",
         "magento/module-inventory-configuration-api": "^1.2"

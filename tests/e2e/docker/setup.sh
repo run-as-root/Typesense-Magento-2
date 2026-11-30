@@ -81,7 +81,6 @@ bin/magento config:set run_as_root_typesense/autocomplete/enabled 1
 bin/magento config:set run_as_root_typesense/indexing/additional_attributes color,size,material,activity,gender,climate
 bin/magento config:set run_as_root_typesense/instant_search/facet_filters color,size,material,activity,gender,climate
 bin/magento config:set run_as_root_typesense/instant_search/sort_options relevance,price_asc,price_desc,newest
-bin/magento config:set run_as_root_typesense/merchandising/category_merchandiser_enabled 1
 bin/magento config:set run_as_root_typesense/merchandising/query_merchandiser_enabled 1
 
 echo "=== Disabling TFA and admin captcha ==="

@@ -173,8 +173,6 @@ interface TypeSenseConfigInterface
 
     public function getAutocompletePopularSearchCount(?int $storeId = null): int;
 
-    public function isCategoryMerchandiserEnabled(?int $storeId = null): bool;
-
     public function isQueryMerchandiserEnabled(?int $storeId = null): bool;
 
     /** @return string[] */
@@ -219,11 +217,4 @@ interface TypeSenseConfigInterface
 
     public function getRecommendationsLimit(?int $storeId = null): int;
 
-    public function isAdminAssistantEnabled(?int $storeId = null): bool;
-
-    public function getAdminAssistantSystemPrompt(?int $storeId = null): string;
-
-    public function getAdminAssistantOpenAiModel(?int $storeId = null): string;
-
-    public function getAdminAssistantConversationTtl(?int $storeId = null): int;
 }

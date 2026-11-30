@@ -4,26 +4,20 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Order;
 
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Order\OrderSchemaProvider;
 
 final class OrderSchemaProviderTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
     private OrderSchemaProvider $sut;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->sut = new OrderSchemaProvider($this->config);
+        $this->sut = new OrderSchemaProvider();
     }
 
     public function test_get_fields_returns_core_fields(): void
     {
-        $this->config->method('isAdminAssistantEnabled')->willReturn(false);
-
         $fields = $this->sut->getFields();
 
         $fieldNames = array_column($fields, 'name');
@@ -57,53 +51,8 @@ final class OrderSchemaProviderTest extends TestCase
         self::assertContains('store_id', $fieldNames);
     }
 
-    public function test_get_fields_omits_embedding_when_admin_assistant_disabled(): void
-    {
-        $this->config->method('isAdminAssistantEnabled')->willReturn(false);
-
-        $fields = $this->sut->getFields();
-        $fieldNames = array_column($fields, 'name');
-
-        self::assertNotContains('embedding', $fieldNames);
-    }
-
-    public function test_get_fields_includes_embedding_when_admin_assistant_enabled(): void
-    {
-        $this->config->method('isAdminAssistantEnabled')->willReturn(true);
-
-        $fields = $this->sut->getFields();
-        $fieldNames = array_column($fields, 'name');
-
-        self::assertContains('embedding', $fieldNames);
-    }
-
-    public function test_embedding_field_has_correct_model_config(): void
-    {
-        $this->config->method('isAdminAssistantEnabled')->willReturn(true);
-
-        $fields = $this->sut->getFields();
-
-        $embeddingField = null;
-        foreach ($fields as $field) {
-            if ($field['name'] === 'embedding') {
-                $embeddingField = $field;
-                break;
-            }
-        }
-
-        self::assertNotNull($embeddingField);
-        self::assertSame('float[]', $embeddingField['type']);
-        self::assertSame('ts/all-MiniLM-L12-v2', $embeddingField['embed']['model_config']['model_name']);
-        self::assertContains('increment_id', $embeddingField['embed']['from']);
-        self::assertContains('customer_name', $embeddingField['embed']['from']);
-        self::assertContains('item_names', $embeddingField['embed']['from']);
-        self::assertContains('status', $embeddingField['embed']['from']);
-    }
-
     public function test_facet_fields_have_facet_true(): void
     {
-        $this->config->method('isAdminAssistantEnabled')->willReturn(false);
-
         $fields = $this->sut->getFields();
 
         $facetFields = array_filter($fields, static fn(array $f): bool => ($f['facet'] ?? false) === true);

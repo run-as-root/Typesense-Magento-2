@@ -29,24 +29,24 @@
              view_id="typesense_order"
              class="RunAsRoot\TypeSense\Model\Indexer\Order\OrderIndexer">
         <title translate="true">TypeSense Order Index</title>
-        <description translate="true">Rebuilds TypeSense order search index for admin assistant</description>
+        <description translate="true">Rebuilds TypeSense order search index</description>
     </indexer>
     <indexer id="typesense_customer"
              view_id="typesense_customer"
              class="RunAsRoot\TypeSense\Model\Indexer\Customer\CustomerIndexer">
         <title translate="true">TypeSense Customer Index</title>
-        <description translate="true">Rebuilds TypeSense customer index for admin assistant</description>
+        <description translate="true">Rebuilds TypeSense customer index</description>
     </indexer>
     <indexer id="typesense_store"
              view_id="typesense_store"
              class="RunAsRoot\TypeSense\Model\Indexer\Store\StoreIndexer">
         <title translate="true">TypeSense Store Index</title>
-        <description translate="true">Rebuilds TypeSense store index for admin assistant</description>
+        <description translate="true">Rebuilds TypeSense store index</description>
     </indexer>
     <indexer id="typesense_system_config"
              view_id="typesense_system_config"
              class="RunAsRoot\TypeSense\Model\Indexer\SystemConfig\SystemConfigIndexer">
         <title translate="true">TypeSense System Config Index</title>
-        <description translate="true">Rebuilds TypeSense system configuration index for admin assistant</description>
+        <description translate="true">Rebuilds TypeSense system configuration index</description>
     </indexer>
 </config>

@@ -22,12 +22,11 @@ use RunAsRoot\TypeSense\Api\Data\CategoryVirtualRuleInterface;
  * Block\Adminhtml\Category\VirtualRule reads to render the tab: isVirtual(),
  * getVirtualCategoryRootId(), getVirtualCategoryRootName(), and the decoded conditions tree.
  *
- * Unlike CategoryMerchandiser's Load, the category edit page itself never calls this endpoint: the
+ * The category edit page itself never calls this endpoint: the
  * virtual-rule tab is Magento's real server-rendered rule builder (see the block's docblock), so
  * its state is already embedded in the ui_component htmlContent field on every category
  * edit/tab-switch request. This controller exists for API-style consumers that need the current
- * rule without re-fetching and re-parsing the whole category edit form's HTML — e.g. e2e tests —
- * and for parity with the merchandiser tab's Load/Save pair.
+ * rule without re-fetching and re-parsing the whole category edit form's HTML — e.g. e2e tests.
  */
 class Load extends Action implements HttpGetActionInterface
 {

@@ -5,19 +5,13 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Model\Indexer\Order;
 
 use RunAsRoot\TypeSense\Api\OrderSchemaProviderInterface;
-use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 
 class OrderSchemaProvider implements OrderSchemaProviderInterface
 {
-    public function __construct(
-        private readonly TypeSenseConfigInterface $config,
-    ) {
-    }
-
     /** @return array<int, array<string, mixed>> */
     public function getFields(): array
     {
-        $fields = [
+        return [
             ['name' => 'id', 'type' => 'string'],
             ['name' => 'order_id', 'type' => 'int32'],
             ['name' => 'increment_id', 'type' => 'string'],
@@ -46,20 +40,5 @@ class OrderSchemaProvider implements OrderSchemaProviderInterface
             ['name' => 'updated_at', 'type' => 'int64'],
             ['name' => 'store_id', 'type' => 'int32', 'facet' => true],
         ];
-
-        if ($this->config->isAdminAssistantEnabled()) {
-            $fields[] = [
-                'name' => 'embedding',
-                'type' => 'float[]',
-                'embed' => [
-                    'from' => ['increment_id', 'customer_name', 'item_names', 'shipping_country', 'status'],
-                    'model_config' => [
-                        'model_name' => 'ts/all-MiniLM-L12-v2',
-                    ],
-                ],
-            ];
-        }
-
-        return $fields;
     }
 }
