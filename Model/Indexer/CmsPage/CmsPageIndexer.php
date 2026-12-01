@@ -6,18 +6,18 @@ namespace RunAsRoot\TypeSense\Model\Indexer\CmsPage;
 
 use Magento\Framework\Indexer\ActionInterface;
 use Magento\Framework\Mview\ActionInterface as MviewActionInterface;
-use RunAsRoot\TypeSense\Model\Indexer\IndexerOrchestrator;
+use RunAsRoot\TypeSense\Model\Indexer\ReindexDispatcher;
 
 class CmsPageIndexer implements ActionInterface, MviewActionInterface
 {
     public function __construct(
-        private readonly IndexerOrchestrator $orchestrator,
+        private readonly ReindexDispatcher $dispatcher,
     ) {
     }
 
     public function executeFull(): void
     {
-        $this->orchestrator->reindex('cms_page');
+        $this->dispatcher->dispatch('cms_page');
     }
 
     public function executeList(array $ids): void
@@ -27,7 +27,7 @@ class CmsPageIndexer implements ActionInterface, MviewActionInterface
 
     public function executeRow($id): void
     {
-        $this->orchestrator->reindex('cms_page', [(int) $id]);
+        $this->dispatcher->dispatch('cms_page', [(int) $id]);
     }
 
     public function execute($ids): void
@@ -40,11 +40,11 @@ class CmsPageIndexer implements ActionInterface, MviewActionInterface
      */
     private function reindexIds(array $ids): void
     {
-        // An empty list must not reach the orchestrator, where it means a full reindex.
+        // An empty list must not be dispatched, where it means a full reindex.
         if ($ids === []) {
             return;
         }
 
-        $this->orchestrator->reindex('cms_page', array_map('intval', $ids));
+        $this->dispatcher->dispatch('cms_page', array_map('intval', $ids));
     }
 }

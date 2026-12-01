@@ -178,7 +178,7 @@
                        sortOrder="90" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Use Message Queue</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>When enabled, full reindex jobs are dispatched to the message queue (RabbitMQ or MySQL) and processed asynchronously in the background.</comment>
+                    <comment>When enabled, the Magento indexers only queue their work (bin/magento indexer:reindex typesense_*, the admin, "Update on Save" and the "Update by Schedule" changes); the typesenseReindexConsumer consumer does it, so it must run (cron consumers runner or supervisor). bin/magento typesense:reindex and the nightly cron job always reindex directly.</comment>
                 </field>
             </group>
 
