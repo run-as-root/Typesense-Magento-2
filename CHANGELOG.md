@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file.
 
 - "Use Message Queue" now does what its comment says: with it on, every Magento indexer reindex is queued for `typesenseReindexConsumer` — `bin/magento indexer:reindex typesense_*` (full), the admin reindex, "Update on Save" and the "Update by Schedule" changes of products, categories, CMS pages and suggestions. Before, only partial product updates were queued and everything else reindexed in the calling process. New `ReindexDispatcher` (the four indexers take it instead of the orchestrator); `typesense:reindex`, the nightly cron job and the consumer still reindex directly.
 - Jumping to an in-page anchor on a listing page (e.g. a `#foot` link in a category's intro text) no longer re-runs the search: browsers fire `popstate` for fragment navigation too, which put the product grid back into its loading state. The listing now only re-queries when the listing state in the query string changed; back/forward between filter, sort and page states still reloads.
+- On MariaDB `bin/magento setup:db:status` reported a pending schema change after every `setup:upgrade`, which fails deployments that gate on it. The `includes`, `excludes` and `banner_config` columns of `run_as_root_typesense_query_merchandising` were declared as `json`, which MariaDB stores as `longtext` and Magento then reads back as a different type. They are now declared as `longtext`. Upgrade note: run `setup:upgrade` once; it converts the three columns and keeps their content, on MariaDB and on MySQL.
 
 ## [0.5.0] - 2026-11-30
 
