@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Model\Indexer\Suggestion;
 
 use Magento\Framework\Indexer\ActionInterface;
-use RunAsRoot\TypeSense\Model\Indexer\IndexerOrchestrator;
+use RunAsRoot\TypeSense\Model\Indexer\ReindexDispatcher;
 
 /**
  * A full reindex creates missing suggestion collections and analytics rules. Typesense writes the documents
@@ -14,13 +14,13 @@ use RunAsRoot\TypeSense\Model\Indexer\IndexerOrchestrator;
 class SuggestionIndexer implements ActionInterface
 {
     public function __construct(
-        private readonly IndexerOrchestrator $orchestrator,
+        private readonly ReindexDispatcher $dispatcher,
     ) {
     }
 
     public function executeFull(): void
     {
-        $this->orchestrator->reindex('suggestion');
+        $this->dispatcher->dispatch('suggestion');
     }
 
     public function executeList(array $ids): void

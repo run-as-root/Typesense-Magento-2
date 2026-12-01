@@ -148,7 +148,7 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Zero-Downtime Reindex | Yes | Use alias swap strategy for live reindexing |
 | Enable Cron Reindex | No | Schedule automatic reindexing |
 | Cron Schedule | `0 2 * * *` | Cron expression for scheduled reindex |
-| Enable Queue Reindex | No | Use message queue for async reindexing |
+| Use Message Queue | No | The Magento indexers only queue their work: `bin/magento indexer:reindex typesense_*`, the admin reindex, "Update on Save" and the "Update by Schedule" changes publish to `typesense.reindex` and return; the `typesenseReindexConsumer` consumer (cron consumers runner or a supervisor process) reindexes. `bin/magento typesense:reindex` and the nightly cron job always reindex directly |
 
 ### Search Settings
 

@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- "Use Message Queue" now does what its comment says: with it on, every Magento indexer reindex is queued for `typesenseReindexConsumer` — `bin/magento indexer:reindex typesense_*` (full), the admin reindex, "Update on Save" and the "Update by Schedule" changes of products, categories, CMS pages and suggestions. Before, only partial product updates were queued and everything else reindexed in the calling process. New `ReindexDispatcher` (the four indexers take it instead of the orchestrator); `typesense:reindex`, the nightly cron job and the consumer still reindex directly.
 - Jumping to an in-page anchor on a listing page (e.g. a `#foot` link in a category's intro text) no longer re-runs the search: browsers fire `popstate` for fragment navigation too, which put the product grid back into its loading state. The listing now only re-queries when the listing state in the query string changed; back/forward between filter, sort and page states still reloads.
 
 ## [0.5.0] - 2026-11-30
