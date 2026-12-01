@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-01
+
 ### Fixed
 
 - "Use Message Queue" now does what its comment says: with it on, every Magento indexer reindex is queued for `typesenseReindexConsumer` — `bin/magento indexer:reindex typesense_*` (full), the admin reindex, "Update on Save" and the "Update by Schedule" changes of products, categories, CMS pages and suggestions. Before, only partial product updates were queued and everything else reindexed in the calling process. New `ReindexDispatcher` (the four indexers take it instead of the orchestrator); `typesense:reindex`, the nightly cron job and the consumer still reindex directly.
