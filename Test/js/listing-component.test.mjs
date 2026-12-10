@@ -37,7 +37,7 @@ function hit(id, extra = {}) {
     return { document: Object.assign({ id: String(id), name: 'P' + id, sku: 'S' + id, final_price: 10, in_stock: true }, extra) };
 }
 
-function createEnvironment(search = '') {
+function createEnvironment(search = '', files = scriptFiles) {
     const env = { events: [], history: [], parsed: [], seo: { style: { display: 'flex' } }, responder: null, requests: [], storage: {} };
     const context = {
         console: { error() {}, warn() {}, log: console.log }, URLSearchParams, JSON, Math, Number, String, Object,
@@ -78,7 +78,7 @@ function createEnvironment(search = '') {
     context.window = context;
     vm.createContext(context);
     vm.runInContext(readFileSync(moduleRoot + 'view/frontend/web/js/listing-core.js', 'utf8'), context);
-    for (const file of scriptFiles) {
+    for (const file of files) {
         vm.runInContext(inlineScripts(file), context);
     }
     context.runAsRootTypesense.getClient = async () => ({
@@ -110,6 +110,20 @@ test('tile picks up extension methods', () => {
 });
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 10));
+
+test('listing and tile work without the extension registry', async () => {
+    const env = createEnvironment('', scriptFiles.filter(file => file !== '../extensions.phtml'));
+    env.responder = body => ({ results: body.searches.map((s, i) => (i === 0 ? { found: 1, hits: [hit(1)] } : { facet_counts: [] })) });
+    const listing = env.listing();
+    listing.init();
+    await settle();
+
+    assert.equal(env.context.runAsRootTypesense.applyExtensions, undefined);
+    assert.equal(listing.hits.length, 1);
+    assert.equal(listing.hits[0].document.id, '1');
+    assert.equal(typeof env.context.initTypesenseTile().doc, 'function');
+});
+
 const results = (found, hits) => body => ({ results: body.searches.map((s, i) => (i === 0 ? { found, hits } : { facet_counts: [] })) });
 
 test('an exception before the request still stops loading and shows the error state', async () => {

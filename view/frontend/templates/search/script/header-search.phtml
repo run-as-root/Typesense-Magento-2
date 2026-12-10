@@ -44,7 +44,11 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             return sequencer;
         };
 
-        return window.runAsRootTypesense.applyExtensions('headerSearch', {
+        // A theme may remove the extension registry (extensions.phtml); the component then runs unextended.
+        const applyExtensions = (window.runAsRootTypesense && window.runAsRootTypesense.applyExtensions)
+            || ((component, base) => base);
+
+        return applyExtensions('headerSearch', {
             config: {},
             query: '',
             searchedTerm: '',

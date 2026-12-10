@@ -33,7 +33,7 @@ const response = (term) => ({
     ],
 });
 
-function createEnvironment(overrides = {}) {
+function createEnvironment(overrides = {}, { withRegistry = true } = {}) {
     const config = Object.assign({}, baseConfig, overrides);
     const env = { events: [], timers: [], requests: [], params: [], responder: null, storage: {} };
     const input = {
@@ -64,7 +64,9 @@ function createEnvironment(overrides = {}) {
     context.window = context;
     vm.createContext(context);
     vm.runInContext(readFileSync(moduleRoot + 'view/frontend/web/js/listing-core.js', 'utf8'), context);
-    vm.runInContext(inlineScripts('extensions.phtml'), context);
+    if (withRegistry) {
+        vm.runInContext(inlineScripts('extensions.phtml'), context);
+    }
     vm.runInContext(inlineScripts('search/script/header-search.phtml'), context);
     context.runAsRootTypesense.getClient = async () => ({
         multiSearch: {
@@ -485,4 +487,15 @@ test('fires autocomplete-results with documents', async () => {
     env.type(search, 'zzz');
     await search.search();
     assert.equal(tracked(env, 'typesense:autocomplete-results').length, 1, 'no event without product rows');
+});
+
+test('header search works without the extension registry', async () => {
+    const env = createEnvironment({}, { withRegistry: false });
+    env.responder = () => response('gin');
+    const search = env.search();
+    env.type(search, 'gin');
+    await search.search();
+
+    assert.equal(env.context.runAsRootTypesense.applyExtensions, undefined);
+    assert.equal(search.sections.products.length, 1);
 });
