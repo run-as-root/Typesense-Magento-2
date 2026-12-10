@@ -6,6 +6,16 @@
  */
 
 declare(strict_types=1);
+
+use Hyva\Theme\Model\ViewModelRegistry;
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\View\Element\Template;
+
+/** @var Template $block */
+/** @var ViewModelRegistry $viewModels */
+
+/** @var HyvaCsp $hyvaCsp */
+$hyvaCsp = $viewModels->require(HyvaCsp::class);
 ?>
 <script>
     window.runAsRootTypesense = window.runAsRootTypesense || {};
@@ -27,3 +37,4 @@ declare(strict_types=1);
         return base;
     };
 </script>
+<?php $hyvaCsp->registerInlineScript() ?>
