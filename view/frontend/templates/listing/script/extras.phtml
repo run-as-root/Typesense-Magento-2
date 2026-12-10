@@ -55,6 +55,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                     const result = (response.results || [])[0];
                     if (sequencers().suggested.isCurrent(id)) {
                         this.suggestedHits = listing.prepareHits(result && result.hits, 0);
+                        this.trackSuggested(listing);
                     }
                 } catch (error) {
                     if (sequencers().suggested.isCurrent(id)) {
@@ -65,6 +66,20 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                         this.isLoadingSuggested = false;
                     }
                 }
+            },
+
+            trackSuggested(listing) {
+                if (this.suggestedHits.length === 0) {
+                    return;
+                }
+                const listName = 'no_results_suggestions';
+                window.dispatchEvent(new CustomEvent('typesense:no-results-suggestions', {
+                    detail: {
+                        items: listing.toGa4Items(this.suggestedHits, 0, listName, this.config.showPrices !== false),
+                        documents: this.suggestedHits.map(hit => hit.document),
+                        listName,
+                    },
+                }));
             },
 
             // Conversational search (off unless enabled in the admin) adds an answer above the keyword results.

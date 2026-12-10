@@ -9,8 +9,11 @@ use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory as ProductCollectionFactory;
+use Magento\Framework\DataObject;
+use Magento\Framework\Event\ManagerInterface;
 use Magento\GroupedProduct\Model\Product\Type\Grouped;
 use Magento\Store\Model\StoreManagerInterface;
+use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Decompound\NameDecompounder;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CompositeChildrenDataResolver;
@@ -20,6 +23,18 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolverInterface;
 
 class ProductDataBuilder
 {
+    public const string EVENT_CATEGORY_DATA = 'run_as_root_typesense_product_category_data';
+    public const string EVENT_COLLECTION_LOAD_BEFORE = 'run_as_root_typesense_product_collection_load_before';
+    public const string EVENT_DOCUMENT_BUILD_AFTER = 'run_as_root_typesense_product_document_build_after';
+
+    private const array CATEGORY_DATA_KEYS = [
+        'categories',
+        'category_ids',
+        'categories.lvl0',
+        'categories.lvl1',
+        'categories.lvl2',
+    ];
+
     public function __construct(
         private readonly AttributeResolverInterface $attributeResolver,
         private readonly PriceCalculatorInterface $priceCalculator,
@@ -38,6 +53,8 @@ class ProductDataBuilder
         private readonly CompositeChildrenDataResolver $compositeChildrenResolver,
         private readonly CrossSellResolver $crossSellResolver,
         private readonly SortableAttributeProvider $sortableAttributes,
+        private readonly ManagerInterface $eventManager,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -86,7 +103,7 @@ class ProductDataBuilder
         }
 
         $productId = (int) $product->getId();
-        $categoryData = $this->categoryResolver->getCategoryData($product);
+        $categoryData = $this->getCategoryData($product, $storeId);
 
         $document = [
             'id' => (string) $productId,
@@ -126,14 +143,6 @@ class ProductDataBuilder
             $document['short_description'] = strip_tags((string) $shortDescription);
         }
 
-        if ($this->config->isGermanDecompoundingEnabled($storeId)) {
-            $document[NameDecompounder::FIELD] = $this->nameDecompounder->decompound(
-                $document['name'],
-                $this->getSkipWordsSource($product, $storeId),
-                $storeId,
-            );
-        }
-
         $document['sales_count'] = $this->salesCountResolver->getSalesCount($productId);
         $document['rating_summary'] = $this->reviewResolver->getRatingSummary($productId, $storeId);
         $document['review_count'] = $this->reviewResolver->getReviewCount($productId, $storeId);
@@ -152,7 +161,79 @@ class ProductDataBuilder
 
         $document += $this->sortableAttributes->buildSortFields($ownAttributes, $attributes, $storeId);
 
-        return $document + $attributes;
+        $document += $attributes;
+
+        $transport = new DataObject(['document' => $document]);
+        $this->eventManager->dispatch(
+            self::EVENT_DOCUMENT_BUILD_AFTER,
+            ['product' => $product, 'store_id' => $storeId, 'transport' => $transport],
+        );
+        $changedDocument = $transport->getData('document');
+        if (!is_array($changedDocument)) {
+            $this->logger->warning(sprintf(
+                'Typesense document of product %d set by an observer must be an array, got %s; it was ignored.',
+                $productId,
+                get_debug_type($changedDocument),
+            ));
+            $changedDocument = $document;
+        }
+        $document = ['id' => (string) $productId] + $changedDocument;
+
+        // An observer may have removed or replaced the name; without a usable one there is nothing to decompound.
+        $name = $document['name'] ?? null;
+        if (is_string($name) && $name !== '' && $this->config->isGermanDecompoundingEnabled($storeId)) {
+            $document[NameDecompounder::FIELD] = $this->nameDecompounder->decompound(
+                $name,
+                $this->getSkipWordsSource($product, $storeId),
+                $storeId,
+            );
+        }
+
+        return $document;
+    }
+
+    /**
+     * The category data of the product after observers changed it, or the resolver's data when an observer left
+     * it without one of the category keys as an array.
+     *
+     * @return array<string, mixed>
+     */
+    private function getCategoryData(Product $product, int $storeId): array
+    {
+        $categoryData = $this->categoryResolver->getCategoryData($product);
+        $transport = new DataObject(['category_data' => $categoryData]);
+        $this->eventManager->dispatch(
+            self::EVENT_CATEGORY_DATA,
+            ['product' => $product, 'store_id' => $storeId, 'transport' => $transport],
+        );
+
+        $changedData = $transport->getData('category_data');
+        if ($this->hasCategoryKeys($changedData)) {
+            return $changedData;
+        }
+
+        $this->logger->warning(sprintf(
+            'Typesense category data of product %d changed by an observer lacks one of %s as an array; it was ignored.',
+            (int) $product->getId(),
+            implode(', ', self::CATEGORY_DATA_KEYS),
+        ));
+
+        return $categoryData;
+    }
+
+    private function hasCategoryKeys(mixed $categoryData): bool
+    {
+        if (!is_array($categoryData)) {
+            return false;
+        }
+
+        foreach (self::CATEGORY_DATA_KEYS as $key) {
+            if (!is_array($categoryData[$key] ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -180,6 +261,11 @@ class ProductDataBuilder
         if ($entityIds !== []) {
             $collection->addFieldToFilter('entity_id', ['in' => $entityIds]);
         }
+
+        $this->eventManager->dispatch(
+            self::EVENT_COLLECTION_LOAD_BEFORE,
+            ['collection' => $collection, 'store_id' => $storeId, 'entity_ids' => $entityIds],
+        );
 
         return $collection;
     }

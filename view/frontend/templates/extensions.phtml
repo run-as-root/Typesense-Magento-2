@@ -1,0 +1,50 @@
+<?php
+/**
+ * Registry for component extensions. Other modules queue `{ component, extend }` entries on
+ * `window.runAsRootTypesenseExtensions` from any inline script; the tile, listing and header search components merge the
+ * methods returned by `extend(base)` into themselves when Alpine initialises them.
+ */
+
+declare(strict_types=1);
+
+use Hyva\Theme\Model\ViewModelRegistry;
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\View\Element\Template;
+
+/** @var Template $block */
+/** @var ViewModelRegistry $viewModels */
+
+/** @var HyvaCsp $hyvaCsp */
+$hyvaCsp = $viewModels->require(HyvaCsp::class);
+?>
+<script>
+    window.runAsRootTypesense = window.runAsRootTypesense || {};
+    window.runAsRootTypesense.applyExtensions = (component, base) => {
+        const queue = window.runAsRootTypesenseExtensions;
+
+        if (!Array.isArray(queue)) {
+            return base;
+        }
+
+        for (const entry of queue) {
+            if (!entry || entry.component !== component || typeof entry.extend !== 'function') {
+                continue;
+            }
+
+            // One broken extension must not take the component down: it is reported and skipped.
+            try {
+                const members = entry.extend(base);
+                if (members === null || typeof members !== 'object') {
+                    continue;
+                }
+
+                Object.defineProperties(base, Object.getOwnPropertyDescriptors(members));
+            } catch (error) {
+                console.error('Typesense extension of the ' + component + ' component failed and was skipped', error);
+            }
+        }
+
+        return base;
+    };
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

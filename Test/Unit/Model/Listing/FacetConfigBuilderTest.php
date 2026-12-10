@@ -143,4 +143,19 @@ final class FacetConfigBuilderTest extends TestCase
 
         return $attribute;
     }
+
+    public function test_extra_facet_field_label(): void
+    {
+        $this->config->method('getFacetFilters')->willReturn(['is_on_sale']);
+        $this->config->method('getFacetTypes')->willReturn([]);
+        $this->schemaProvider->method('getFields')->willReturn([
+            ['name' => 'is_on_sale', 'type' => 'bool', 'facet' => true],
+        ]);
+        $missing = $this->createMock(Attribute::class);
+        $missing->method('getId')->willReturn(null);
+        $this->eavConfig->method('getAttribute')->willReturn($missing);
+        $sut = new FacetConfigBuilder($this->config, $this->schemaProvider, $this->eavConfig, ['is_on_sale' => 'On Sale']);
+
+        self::assertSame('On Sale', $sut->build(1)[0]['label']);
+    }
 }

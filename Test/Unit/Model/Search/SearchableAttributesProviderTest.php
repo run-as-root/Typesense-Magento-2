@@ -116,4 +116,21 @@ final class SearchableAttributesProviderTest extends TestCase
 
         self::assertSame('Child Products', $this->sut->getOptions()['children_text']);
     }
+
+    public function test_extra_field_is_an_option(): void
+    {
+        $this->config->method('getAdditionalAttributes')->willReturn([]);
+        $sut = new SearchableAttributesProvider($this->config, $this->attributeRepository, ['product_name' => 'Short Name']);
+
+        self::assertSame('Short Name', $sut->getOptions()['product_name']);
+    }
+
+    public function test_extra_field_with_weight_is_queried(): void
+    {
+        $this->config->method('getAdditionalAttributes')->willReturn([]);
+        $this->config->method('getSearchableAttributes')->willReturn([['attribute' => 'product_name', 'weight' => 10]]);
+        $sut = new SearchableAttributesProvider($this->config, $this->attributeRepository, ['product_name' => 'Short Name']);
+
+        self::assertSame(10, $sut->getWeightedFields()['product_name']);
+    }
 }

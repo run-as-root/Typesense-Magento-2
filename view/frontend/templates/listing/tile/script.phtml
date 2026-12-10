@@ -42,7 +42,11 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
         // short_description is indexed without tags but with HTML entities; decoded to text, never inserted as HTML.
         let parsedDescription = { source: '', text: '' };
 
-        return {
+        // A theme may remove the extension registry (extensions.phtml); the component then runs unextended.
+        const applyExtensions = (window.runAsRootTypesense && window.runAsRootTypesense.applyExtensions)
+            || ((component, base) => base);
+
+        return applyExtensions('tile', {
             ...typesenseTileRequests(),
             isAddingToCart: false,
             isAddingToWishlist: false,
@@ -355,7 +359,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             cartButtonClasses() {
                 return this.isAddingToCart ? 'is-busy cursor-wait opacity-60' : '';
             },
-        };
+        });
     }
 
     window.addEventListener('alpine:init', () => Alpine.data('typesenseTile', initTypesenseTile), { once: true });

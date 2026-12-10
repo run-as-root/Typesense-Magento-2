@@ -46,6 +46,7 @@ Open-source [Typesense](https://typesense.org) search integration for Magento 2 
 - Category listings in the merchandised order (Magento category positions)
 - CLI commands for reindexing, collection management, health checks and the ElasticSuite migration
 - Cron-based and message-queue-based background reindexing
+- Extension points (events, DI arguments, frontend component extensions) for adding fields and storefront behaviour — see [docs/extending.md](docs/extending.md)
 - Conversational search (RAG) with AI-generated answers powered by OpenAI + Typesense embeddings
 - Product recommendations on the product detail page using vector similarity search
 - CSP whitelist for Typesense API endpoints
@@ -656,7 +657,7 @@ Other components:
 
 #### Optional document fields
 
-The tile API reads these fields when they exist and falls back to the defaults above when they do not. The module does not index them; a project adds them with after plugins:
+The tile API reads these fields when they exist and falls back to the defaults above when they do not. The module does not index them; a project adds them with observers of the events in [docs/extending.md](docs/extending.md):
 
 | Field | Type | Use |
 |---|---|---|
@@ -666,10 +667,10 @@ The tile API reads these fields when they exist and falls back to the defaults a
 | `children[].base_price` | `string` | Preformatted base price per child, e.g. "EUR 20.00 / l" (`childBasePrice()`) |
 | `children[].stock_text` | `string` | Out-of-stock text of a child (`childStockText()`) |
 
-- `RunAsRoot\TypeSense\Model\Indexer\Product\ProductDataBuilder::build()` (after plugin): add the values to the returned document (it returns `null` for products that are not indexed, leave that as it is). `children` entries are plain arrays, so `base_price`/`stock_text` are added to each entry.
-- `RunAsRoot\TypeSense\Model\Indexer\Product\ProductSchemaProvider::getFields()` (after plugin on `ProductSchemaProviderInterface`): declare top-level fields such as `['name' => 'labels', 'type' => 'string[]', 'optional' => true]` and `['name' => 'stock_text', 'type' => 'string', 'optional' => true, 'index' => false]` (add `'facet' => true` to filter by labels). Fields inside `children` need no declaration: `children` is an unindexed `object[]`. Leave out a field that is already declared (e.g. an additional attribute of the same code), since Typesense rejects duplicate field names.
+- `run_as_root_typesense_product_document_build_after`: add the values to the `document` of the event's `transport` (the event only fires for products that are indexed). `children` entries are plain arrays, so `base_price`/`stock_text` are added to each entry.
+- `run_as_root_typesense_product_schema_fields`: append top-level fields to the `fields` of the event's `transport` such as `['name' => 'labels', 'type' => 'string[]', 'optional' => true]` and `['name' => 'stock_text', 'type' => 'string', 'optional' => true, 'index' => false]` (add `'facet' => true` to filter by labels). Fields inside `children` need no declaration: `children` is an unindexed `object[]`. A field that is already declared (e.g. an additional attribute of the same code) is dropped with a warning, since Typesense rejects duplicate field names.
 
-The module leaves the declaration to the plugin that writes the values, so the schema only holds fields that are actually indexed. Schema changes need a full product reindex.
+The module leaves the declaration to the observer that writes the values, so the schema only holds fields that are actually indexed. Schema changes need a full product reindex.
 
 #### JSON config
 
@@ -702,7 +703,9 @@ The listing and the header search dispatch these `CustomEvent`s on `window`. Lis
 |---|---|---|
 | `typesense:results` | After every rendered result | `{context, listName, page, stateKey, items, documents}`; `items` are GA4 items (`item_id` = SKU, `item_name`, `price` when shown and > 0, `index`, `item_list_name`), `stateKey` the serialized URL state |
 | `typesense:select-item` | Shopper clicks a tile link | `{item, index, listName, document}` |
-| `typesense:suggestion-click` | Shopper clicks a header-search row | `{type, term, name, url, index, item?}`; `type` is `product`, `crosssell`, `category`, `page`, `suggestion`, `popular` or `see_all` (the "See all" link; `name` is the term), `item` only for products and cross-sells |
+| `typesense:suggestion-click` | Shopper clicks a header-search row | `{type, term, name, url, index, item?, document?}`; `type` is `product`, `crosssell`, `category`, `page`, `suggestion`, `popular` or `see_all` (the "See all" link; `name` is the term), `item` and `document` (the Typesense document, only the requested `productFields`) only for products and cross-sells |
+| `typesense:autocomplete-results` | A header search shows products | `{term, items, documents}`; `items` are GA4 items, `documents` the Typesense documents in the same order (only the requested `productFields`) |
+| `typesense:no-results-suggestions` | A listing without results shows its suggested products | `{items, documents, listName}`; `listName` is `no_results_suggestions` |
 | `typesense:sort-change` | Shopper changes the sort | `{context, listName, sort, previous}` |
 | `typesense:filter-change` | Shopper adds or removes filters | `{context, listName, added, removed}` with `{field, value}` entries (price as `min-max`) |
 

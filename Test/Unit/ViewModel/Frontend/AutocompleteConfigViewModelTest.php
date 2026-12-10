@@ -187,6 +187,25 @@ final class AutocompleteConfigViewModelTest extends TestCase
         );
     }
 
+    public function test_extra_product_fields_are_appended_without_duplicates(): void
+    {
+        $this->collectionNameResolver->method('resolve')->willReturn('collection');
+        $sut = new AutocompleteConfigViewModel(
+            $this->config,
+            $this->storeManager,
+            $this->collectionNameResolver,
+            $this->requestParamsBuilder,
+            $this->searchParametersProvider,
+            $this->searchHelper,
+            $this->schemaProvider,
+            ['uvp_price', 'sku', 'uvp_price'],
+        );
+
+        $expected = ['id', 'name', 'sku', 'url', 'image_url', 'final_price', 'price', 'uvp_price'];
+        self::assertSame($expected, $sut->getProductFields());
+        self::assertSame($expected, $sut->getConfig()['productFields']);
+    }
+
     public function test_product_fields_follow_get_product_fields(): void
     {
         $this->collectionNameResolver->method('resolve')->willReturn('collection');

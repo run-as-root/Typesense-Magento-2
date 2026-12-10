@@ -34,7 +34,11 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
         // Inline display values of the SEO text elements hidden on pages after the first.
         const hiddenSeoText = new Map();
 
-        return {
+        // A theme may remove the extension registry (extensions.phtml); the component then runs unextended.
+        const applyExtensions = (window.runAsRootTypesense && window.runAsRootTypesense.applyExtensions)
+            || ((component, base) => base);
+
+        return applyExtensions('listing', {
             ...typesenseListingEvents(),
             ...typesenseListingGetters(),
             ...typesenseListingExtras(),
@@ -265,7 +269,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                     error: this.error,
                 })) }));
             },
-        };
+        });
     }
 
     window.addEventListener('alpine:init', () => Alpine.data('typesenseListing', initTypesenseListing), { once: true });

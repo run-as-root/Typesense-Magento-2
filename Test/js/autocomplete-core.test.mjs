@@ -215,7 +215,7 @@ test('suggestionClickDetail describes the clicked row for tracking', () => {
     const [row] = core.autocompleteResults([{ found: 1, hits: [product(1)] }], plan.sources, 'gin', config).rows;
 
     assert.deepEqual(core.suggestionClickDetail(row, 'gin'), {
-        type: 'product', term: 'gin', name: 'Gin 1', url: '/gin-1.html', index: 0, item: row.item,
+        type: 'product', term: 'gin', name: 'Gin 1', url: '/gin-1.html', index: 0, item: row.item, document: row.document,
     });
     assert.deepEqual(
         core.suggestionClickDetail({ type: 'category', name: 'Gin', url: '/gin.html', index: 2, item: null }, 'gin'),
@@ -317,7 +317,8 @@ test('autocomplete product searches return only the fields the rows and GA4 item
     const config = acConfig({ categoryCollection: null, pageCollection: null, suggestionCollection: null });
     const full = { id: '1', name: 'Gin', sku: ['S1'], url: '/gin.html', image_url: '/gin.jpg', final_price: 20, price: 20, description: 'long', children: [{ id: 2 }] };
     const trimmed = Object.fromEntries(Object.entries(full).filter(([key]) => fields.includes(key)));
-    const rowsOf = doc => core.autocompleteResults([{ found: 1, hits: [{ document: doc }] }], { products: 0, direct: null, suggestions: null, categories: null, pages: null }, 'gin', config).rows;
+    const rowsOf = doc => core.autocompleteResults([{ found: 1, hits: [{ document: doc }] }], { products: 0, direct: null, suggestions: null, categories: null, pages: null }, 'gin', config).rows
+        .map(({ document, ...row }) => row);
 
     assert.deepEqual(rowsOf(trimmed), rowsOf(full));
     assert.equal(fields.includes('children'), false);

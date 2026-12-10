@@ -33,7 +33,7 @@ const response = (term) => ({
     ],
 });
 
-function createEnvironment(overrides = {}) {
+function createEnvironment(overrides = {}, { withRegistry = true } = {}) {
     const config = Object.assign({}, baseConfig, overrides);
     const env = { events: [], timers: [], requests: [], params: [], responder: null, storage: {} };
     const input = {
@@ -64,6 +64,9 @@ function createEnvironment(overrides = {}) {
     context.window = context;
     vm.createContext(context);
     vm.runInContext(readFileSync(moduleRoot + 'view/frontend/web/js/listing-core.js', 'utf8'), context);
+    if (withRegistry) {
+        vm.runInContext(inlineScripts('extensions.phtml'), context);
+    }
     vm.runInContext(inlineScripts('search/script/header-search.phtml'), context);
     context.runAsRootTypesense.getClient = async () => ({
         multiSearch: {
@@ -240,6 +243,7 @@ test('arrow keys move the active option, Enter follows it and Escape closes only
     assert.deepEqual(tracked(env, 'typesense:suggestion-click'), [{
         type: 'product', term: 'gin', name: 'gin Gin', url: '/gin.html', index: 0,
         item: { item_id: 'S1', item_name: 'gin Gin', price: 20, index: 0, item_list_name: 'search_suggestions' },
+        document: { id: '1', name: 'gin Gin', sku: 'S1', url: '/gin.html', final_price: 20 },
     }]);
 
     const escape = env.key(search, 'Escape');
@@ -360,6 +364,7 @@ test('the top hit\'s cross-sells load after its hits are shown and fill up with 
     assert.deepEqual(tracked(env, 'typesense:suggestion-click'), [{
         type: 'crosssell', term: 'gin', name: 'Gin 5', url: '/gin-5.html', index: 0,
         item: { item_id: 'S5', item_name: 'Gin 5', price: 20, index: 0, item_list_name: 'search_suggestions' },
+        document: { id: '5', name: 'Gin 5', sku: 'S5', url: '/gin-5.html', final_price: 20, type: ['Liqueur'] },
     }]);
 
     env.type(search, 'gins');
@@ -457,4 +462,40 @@ test('the header search templates bind only CSP-safe property and method referen
             .filter(expression => !/^[a-zA-Z_$][\w$.]*( in [a-zA-Z_$][\w$.]*)?$/.test(expression));
         assert.deepEqual(expressions, [], file);
     }
+});
+
+test('fires autocomplete-results with documents', async () => {
+    const env = createEnvironment();
+    env.responder = () => ({
+        results: [
+            { found: 2, hits: [{ document: { id: '1', name: 'Gin A', sku: 'S1', url: '/a.html', final_price: 20 } }, { document: { id: '2', name: 'Gin B', sku: 'S2', url: '/b.html', final_price: 30 } }] },
+            { hits: [] },
+            { hits: [] },
+        ],
+    });
+    const search = env.search();
+    env.type(search, 'gin');
+    await search.search();
+
+    const events = tracked(env, 'typesense:autocomplete-results');
+    assert.equal(events.length, 1);
+    assert.equal(events[0].term, 'gin');
+    assert.equal(events[0].documents.length, 2);
+    assert.deepEqual(events[0].items.map(item => item.item_id), ['S1', 'S2']);
+
+    env.responder = () => ({ results: [{ found: 0, hits: [] }, { hits: [] }, { hits: [] }] });
+    env.type(search, 'zzz');
+    await search.search();
+    assert.equal(tracked(env, 'typesense:autocomplete-results').length, 1, 'no event without product rows');
+});
+
+test('header search works without the extension registry', async () => {
+    const env = createEnvironment({}, { withRegistry: false });
+    env.responder = () => response('gin');
+    const search = env.search();
+    env.type(search, 'gin');
+    await search.search();
+
+    assert.equal(env.context.runAsRootTypesense.applyExtensions, undefined);
+    assert.equal(search.sections.products.length, 1);
 });

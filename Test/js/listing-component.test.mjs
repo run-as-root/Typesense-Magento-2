@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const moduleRoot = fileURLToPath(new URL('../../', import.meta.url));
 const templates = moduleRoot + 'view/frontend/templates/listing/';
-const scriptFiles = ['script/events.phtml', 'script/getters.phtml', 'script/extras.phtml', 'script.phtml',
+const scriptFiles = ['../extensions.phtml', 'script/events.phtml', 'script/getters.phtml', 'script/extras.phtml', 'script.phtml',
     'tile/script/requests.phtml', 'tile/script.phtml'];
 
 function inlineScripts(file) {
@@ -37,7 +37,7 @@ function hit(id, extra = {}) {
     return { document: Object.assign({ id: String(id), name: 'P' + id, sku: 'S' + id, final_price: 10, in_stock: true }, extra) };
 }
 
-function createEnvironment(search = '') {
+function createEnvironment(search = '', files = scriptFiles) {
     const env = { events: [], history: [], parsed: [], seo: { style: { display: 'flex' } }, responder: null, requests: [], storage: {} };
     const context = {
         console: { error() {}, warn() {}, log: console.log }, URLSearchParams, JSON, Math, Number, String, Object,
@@ -78,7 +78,7 @@ function createEnvironment(search = '') {
     context.window = context;
     vm.createContext(context);
     vm.runInContext(readFileSync(moduleRoot + 'view/frontend/web/js/listing-core.js', 'utf8'), context);
-    for (const file of scriptFiles) {
+    for (const file of files) {
         vm.runInContext(inlineScripts(file), context);
     }
     context.runAsRootTypesense.getClient = async () => ({
@@ -102,7 +102,28 @@ function createEnvironment(search = '') {
     return env;
 }
 
+test('tile picks up extension methods', () => {
+    const env = createEnvironment();
+    env.context.runAsRootTypesenseExtensions = [{ component: 'tile', extend: () => ({ energyLabelUrl() { return '/label'; } }) }];
+
+    assert.equal(env.context.initTypesenseTile().energyLabelUrl(), '/label');
+});
+
 const settle = () => new Promise(resolve => setTimeout(resolve, 10));
+
+test('listing and tile work without the extension registry', async () => {
+    const env = createEnvironment('', scriptFiles.filter(file => file !== '../extensions.phtml'));
+    env.responder = body => ({ results: body.searches.map((s, i) => (i === 0 ? { found: 1, hits: [hit(1)] } : { facet_counts: [] })) });
+    const listing = env.listing();
+    listing.init();
+    await settle();
+
+    assert.equal(env.context.runAsRootTypesense.applyExtensions, undefined);
+    assert.equal(listing.hits.length, 1);
+    assert.equal(listing.hits[0].document.id, '1');
+    assert.equal(typeof env.context.initTypesenseTile().doc, 'function');
+});
+
 const results = (found, hits) => body => ({ results: body.searches.map((s, i) => (i === 0 ? { found, hits } : { facet_counts: [] })) });
 
 test('an exception before the request still stops loading and shows the error state', async () => {
@@ -697,4 +718,32 @@ test('item numbers cover the current page and are 0 without results', async () =
     listing.setPage(1);
     await settle();
     assert.deepEqual([listing.firstItemNumber(), listing.lastItemNumber()], [0, 0]);
+});
+
+test('fires no-results-suggestions', async () => {
+    const env = createEnvironment('?q=xyz');
+    env.responder = body => ({
+        results: body.searches.map(search => (String(search.filter_by).startsWith('category_ids:=7')
+            ? { found: 3, hits: [hit(1), hit(2), hit(3)] }
+            : { found: 0, hits: [], facet_counts: [] })),
+    });
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7 });
+    listing.init();
+    await settle();
+
+    const events = tracked(env, 'typesense:no-results-suggestions');
+    assert.equal(events.length, 1);
+    assert.equal(events[0].documents.length, 3);
+    assert.equal(events[0].items.length, 3);
+    assert.equal(events[0].listName, 'no_results_suggestions');
+});
+
+test('no-results-suggestions is not fired when the suggested list is empty', async () => {
+    const env = createEnvironment('?q=xyz');
+    env.responder = body => ({ results: body.searches.map(() => ({ found: 0, hits: [], facet_counts: [] })) });
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7 });
+    listing.init();
+    await settle();
+
+    assert.equal(tracked(env, 'typesense:no-results-suggestions').length, 0);
 });

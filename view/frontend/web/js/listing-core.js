@@ -1260,6 +1260,7 @@
             meta,
             hasMeta: meta !== '',
             item: toGa4Items([hit], index, AUTOCOMPLETE_LIST_NAME, config.showPrices !== false)[0],
+            document: doc,
         });
     }
 
@@ -1433,6 +1434,9 @@
         const detail = { type: row.type, term: String(term), name: row.name, url: row.url, index: row.index };
         if (row.item) {
             detail.item = row.item;
+        }
+        if (row.document) {
+            detail.document = row.document;
         }
 
         return detail;

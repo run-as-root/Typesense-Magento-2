@@ -44,7 +44,11 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             return sequencer;
         };
 
-        return {
+        // A theme may remove the extension registry (extensions.phtml); the component then runs unextended.
+        const applyExtensions = (window.runAsRootTypesense && window.runAsRootTypesense.applyExtensions)
+            || ((component, base) => base);
+
+        return applyExtensions('headerSearch', {
             config: {},
             query: '',
             searchedTerm: '',
@@ -128,6 +132,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                     this.searchedTerm = term;
                     this.activeIndex = -1;
                     this.isOpen = this.$root.contains(document.activeElement);
+                    this.trackResults(term);
                     this.loadCrossSells(listing, result, id);
                 } catch (error) {
                     if (!requests.isCurrent(id)) {
@@ -258,6 +263,15 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             activeRow() {
                 return this.rows[this.activeIndex] || null;
             },
+            trackResults(term) {
+                const productRows = this.sections.products;
+                if (productRows.length === 0) {
+                    return;
+                }
+                window.dispatchEvent(new CustomEvent('typesense:autocomplete-results', {
+                    detail: { term, items: productRows.map(row => row.item), documents: productRows.map(row => row.document) },
+                }));
+            },
             trackRow(row) {
                 window.dispatchEvent(new CustomEvent('typesense:suggestion-click', {
                     detail: core().suggestionClickDetail(row, this.searchedTerm),
@@ -357,7 +371,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             noResultsText() {
                 return hyva.str(strings.noResults, this.searchedTerm);
             },
-        };
+        });
     }
 
     window.addEventListener('alpine:init', () => Alpine.data('typesenseHeaderSearch', initTypesenseHeaderSearch), { once: true });

@@ -11,12 +11,15 @@ use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory as ProductCollectionFactory;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
+use Magento\Framework\DataObject;
+use Magento\Framework\Event\ManagerInterface;
 use Magento\GroupedProduct\Model\Product\Type\Grouped;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\AttributeResolverInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\CategoryResolverInterface;
@@ -58,6 +61,8 @@ final class ProductDataBuilderTest extends TestCase
     private CompositeChildrenDataResolver&MockObject $compositeChildrenResolver;
     private CrossSellResolver&MockObject $crossSellResolver;
     private SortableAttributeProvider&MockObject $sortableAttributes;
+    private ManagerInterface&MockObject $eventManager;
+    private LoggerInterface&MockObject $logger;
     private ProductDataBuilder $sut;
 
     protected function setUp(): void
@@ -94,6 +99,8 @@ final class ProductDataBuilderTest extends TestCase
         $this->compositeChildrenResolver = $this->createMock(CompositeChildrenDataResolver::class);
         $this->crossSellResolver = $this->createMock(CrossSellResolver::class);
         $this->sortableAttributes = $this->createMock(SortableAttributeProvider::class);
+        $this->eventManager = $this->createMock(ManagerInterface::class);
+        $this->logger = $this->createMock(LoggerInterface::class);
 
         $this->sut = $this->buildSut();
     }
@@ -305,6 +312,200 @@ final class ProductDataBuilderTest extends TestCase
         self::assertTrue($document['is_new']);
     }
 
+    public function test_build_dispatches_document_event_with_product_store_and_document(): void
+    {
+        $product = $this->createProductMock(sku: 'SKU-1');
+        $this->stubEmptyProductData($product);
+        $documentEvents = [];
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use (&$documentEvents): void {
+                if ($eventName === ProductDataBuilder::EVENT_DOCUMENT_BUILD_AFTER) {
+                    $documentEvents[] = $data;
+                }
+            },
+        );
+
+        $this->sut->build($product, 1);
+
+        self::assertCount(1, $documentEvents);
+        self::assertSame($product, $documentEvents[0]['product']);
+        self::assertSame(1, $documentEvents[0]['store_id']);
+        self::assertInstanceOf(DataObject::class, $documentEvents[0]['transport']);
+        self::assertSame('SKU-1', $documentEvents[0]['transport']->getData('document')['sku']);
+    }
+
+    public function test_build_uses_category_data_changed_by_observer(): void
+    {
+        $product = $this->createProductMock();
+        $this->stubEmptyProductData($product);
+        $this->categoryResolver = $this->createMock(CategoryResolverInterface::class);
+        $this->categoryResolver->method('getCategoryData')->willReturn([
+            'categories' => ['A', 'B'], 'category_ids' => [3, 7],
+            'categories.lvl0' => ['A'], 'categories.lvl1' => [], 'categories.lvl2' => [],
+        ]);
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data): void {
+                if ($eventName !== ProductDataBuilder::EVENT_CATEGORY_DATA) {
+                    return;
+                }
+                $categoryData = $data['transport']->getData('category_data');
+                $categoryData['category_ids'] = [3];
+                $data['transport']->setData('category_data', $categoryData);
+            },
+        );
+
+        $result = $this->buildSut()->build($product, 1);
+
+        self::assertNotContains(7, $result['category_ids']);
+        self::assertContains(3, $result['category_ids']);
+    }
+
+    public function test_build_keeps_the_document_when_observer_sets_no_array(): void
+    {
+        $product = $this->createProductMock(id: 42);
+        $this->stubEmptyProductData($product);
+        $this->stubObserverDocument(static fn (array $document): mixed => null);
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('42'));
+
+        $result = $this->sut->build($product, 1);
+
+        self::assertSame('42', $result['id']);
+        self::assertSame('SKU-001', $result['sku']);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function unusableCategoryDataProvider(): array
+    {
+        return [
+            'not an array' => [null],
+            'key missing' => [['categories' => ['A'], 'category_ids' => [3], 'categories.lvl0' => ['A'], 'categories.lvl1' => []]],
+            'key not an array' => [['categories' => 'A', 'category_ids' => [3], 'categories.lvl0' => ['A'], 'categories.lvl1' => [], 'categories.lvl2' => []]],
+        ];
+    }
+
+    /** @dataProvider unusableCategoryDataProvider */
+    #[DataProvider('unusableCategoryDataProvider')]
+    public function test_build_keeps_the_category_data_when_observer_leaves_it_unusable(mixed $categoryData): void
+    {
+        $product = $this->createProductMock(id: 42);
+        $this->stubEmptyProductData($product);
+        $this->categoryResolver = $this->createMock(CategoryResolverInterface::class);
+        $this->categoryResolver->method('getCategoryData')->willReturn([
+            'categories' => ['A', 'B'], 'category_ids' => [3, 7],
+            'categories.lvl0' => ['A'], 'categories.lvl1' => [], 'categories.lvl2' => [],
+        ]);
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use ($categoryData): void {
+                if ($eventName === ProductDataBuilder::EVENT_CATEGORY_DATA) {
+                    $data['transport']->setData('category_data', $categoryData);
+                }
+            },
+        );
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('42'));
+
+        $result = $this->buildSut()->build($product, 1);
+
+        self::assertSame([3, 7], $result['category_ids']);
+        self::assertSame('A, B', $result['categories_text']);
+    }
+
+    public function test_collection_event_receives_collection_store_and_ids(): void
+    {
+        $collection = $this->createMock(ProductCollection::class);
+        $this->collectionFactory->method('create')->willReturn($collection);
+        $this->eventManager->expects(self::once())->method('dispatch')->with(
+            ProductDataBuilder::EVENT_COLLECTION_LOAD_BEFORE,
+            ['collection' => $collection, 'store_id' => 2, 'entity_ids' => [5, 6]],
+        );
+
+        $this->sut->getProductCollection([5, 6], 2);
+    }
+
+    public function test_build_returns_document_changed_by_observer(): void
+    {
+        $product = $this->createProductMock();
+        $this->stubEmptyProductData($product);
+        $this->stubObserverDocument(static fn (array $document): array => $document + ['uvp_price' => 99.9]);
+
+        $result = $this->sut->build($product, 1);
+
+        self::assertSame(99.9, $result['uvp_price']);
+    }
+
+    public function test_build_keeps_core_id_when_observer_drops_it(): void
+    {
+        $product = $this->createProductMock(id: 42);
+        $this->stubEmptyProductData($product);
+        $this->stubObserverDocument(static fn (array $document): array => ['name' => 'X']);
+
+        $result = $this->sut->build($product, 1);
+
+        self::assertSame('42', $result['id']);
+    }
+
+    public function test_decompounding_uses_name_changed_by_observer(): void
+    {
+        $product = $this->createProductMock(name: 'Original');
+        $this->stubEmptyProductData($product);
+        $this->config->method('isGermanDecompoundingEnabled')->willReturn(true);
+        $this->config->method('getDecompoundSkipAttribute')->willReturn('');
+        $this->stubObserverDocument(static fn (array $document): array => ['name' => 'Gartenstuhl'] + $document);
+        $this->nameDecompounder = $this->createMock(NameDecompounder::class);
+        $this->nameDecompounder->expects(self::once())->method('decompound')
+            ->with('Gartenstuhl', '', 1)
+            ->willReturn('Garten Stuhl');
+
+        $result = $this->buildSut()->build($product, 1);
+
+        self::assertSame('Garten Stuhl', $result['name_decompounded']);
+    }
+
+    /** @return array<string, array{callable(array<string, mixed>): array<string, mixed>}> */
+    public static function unusableNameProvider(): array
+    {
+        return [
+            'name removed' => [static function (array $document): array {
+                unset($document['name']);
+
+                return $document;
+            }],
+            'name emptied' => [static fn (array $document): array => ['name' => ''] + $document],
+            'name not a string' => [static fn (array $document): array => ['name' => ['Gartenstuhl']] + $document],
+        ];
+    }
+
+    /**
+     * @param callable(array<string, mixed>): array<string, mixed> $change
+     * @dataProvider unusableNameProvider
+     */
+    #[DataProvider('unusableNameProvider')]
+    public function test_decompounding_is_skipped_when_observer_leaves_no_usable_name(callable $change): void
+    {
+        $product = $this->createProductMock(name: 'Original');
+        $this->stubEmptyProductData($product);
+        $this->config->method('isGermanDecompoundingEnabled')->willReturn(true);
+        $this->stubObserverDocument($change);
+        $this->nameDecompounder = $this->createMock(NameDecompounder::class);
+        $this->nameDecompounder->expects(self::never())->method('decompound');
+
+        $result = $this->buildSut()->build($product, 1);
+
+        self::assertArrayNotHasKey('name_decompounded', $result);
+    }
+
+    /** @param callable(array<string, mixed>): mixed $change */
+    private function stubObserverDocument(callable $change): void
+    {
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use ($change): void {
+                if ($eventName !== ProductDataBuilder::EVENT_DOCUMENT_BUILD_AFTER) {
+                    return;
+                }
+                $data['transport']->setData('document', $change($data['transport']->getData('document')));
+            },
+        );
+    }
+
     private function buildSut(): ProductDataBuilder
     {
         return new ProductDataBuilder(
@@ -325,6 +526,8 @@ final class ProductDataBuilderTest extends TestCase
             $this->compositeChildrenResolver,
             $this->crossSellResolver,
             $this->sortableAttributes,
+            $this->eventManager,
+            $this->logger,
         );
     }
 
@@ -501,6 +704,8 @@ final class ProductDataBuilderTest extends TestCase
             $this->compositeChildrenResolver,
             $this->crossSellResolver,
             $this->sortableAttributes,
+            $this->eventManager,
+            $this->logger,
         );
 
         $document = $sut->build($product, 1);
@@ -548,6 +753,8 @@ final class ProductDataBuilderTest extends TestCase
             $this->compositeChildrenResolver,
             $this->crossSellResolver,
             $this->sortableAttributes,
+            $this->eventManager,
+            $this->logger,
         );
 
         $document = $sut->build($product, 2);
@@ -595,6 +802,8 @@ final class ProductDataBuilderTest extends TestCase
             $this->compositeChildrenResolver,
             $this->crossSellResolver,
             $this->sortableAttributes,
+            $this->eventManager,
+            $this->logger,
         );
 
         $document = $sut->build($product, 2);

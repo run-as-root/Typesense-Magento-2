@@ -5,7 +5,8 @@
  * (search/script/header-search.phtml), which a theme override of this template must keep rendering. The form is a
  * plain GET to catalogsearch/result, so Enter always submits it, also when Typesense fails. Dropdown sections are
  * child blocks: suggestion, popular, product, crosssell, category, page, see-all. Row, card and chip clicks dispatch
- * `typesense:suggestion-click` ({type, term, name, url, index, item?}).
+ * `typesense:suggestion-click` ({type, term, name, url, index, item?, document?}); each completed search with products also
+ * dispatches `typesense:autocomplete-results` ({term, items, documents}).
  */
 
 declare(strict_types=1);

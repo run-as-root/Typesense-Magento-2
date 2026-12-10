@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Model\Indexer\Product;
 
+use Magento\Framework\DataObject;
+use Magento\Framework\Event\ManagerInterface;
+use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Decompound\NameDecompounder;
 use RunAsRoot\TypeSense\Model\Search\SearchableAttributesProvider;
 
 class ProductSchemaProvider implements ProductSchemaProviderInterface
 {
+    public const string EVENT_SCHEMA_FIELDS = 'run_as_root_typesense_product_schema_fields';
+
     // Typesense stems the indexed tokens, so filter_by on a stemmed field also matches variants
     // (type_id:=simples finds "simple"). Identifiers and facet values (sku, additional attributes,
     // category paths) must stay exact for facets, virtual categories and boosting rules.
@@ -29,6 +34,8 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
     public function __construct(
         private readonly TypeSenseConfigInterface $config,
         private readonly SortableAttributeProvider $sortableAttributes,
+        private readonly ManagerInterface $eventManager,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -109,9 +116,10 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
             $fields[] = ['name' => NameDecompounder::FIELD, 'type' => 'string', 'optional' => true];
         }
 
+        // Extension fields get the same infix and stem flags, as the admin offers them as infix fields too.
         $fields = array_map(
             fn(array $field): array => $this->applyTextFlags($field, $infixFields, $stemFields),
-            $fields,
+            $this->appendExtensionFields($fields),
         );
 
         // Auto-embedding for conversational/semantic search
@@ -132,6 +140,50 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
     }
 
     /**
+     * @param array<int, array<string, mixed>> $fields
+     * @return array<int, array<string, mixed>>
+     */
+    private function appendExtensionFields(array $fields): array
+    {
+        $transport = new DataObject(['fields' => []]);
+        $this->eventManager->dispatch(self::EVENT_SCHEMA_FIELDS, ['transport' => $transport]);
+
+        $extensionFields = $transport->getData('fields');
+        if (!is_array($extensionFields)) {
+            $this->logger->warning(sprintf(
+                'Typesense schema fields set by an observer must be an array, got %s; they were ignored.',
+                get_debug_type($extensionFields),
+            ));
+
+            return $fields;
+        }
+
+        $knownNames = array_column($fields, 'name');
+        foreach ($extensionFields as $extensionField) {
+            $name = is_array($extensionField) ? ($extensionField['name'] ?? null) : null;
+            if (!is_string($name) || $name === '') {
+                $this->logger->warning(
+                    'Typesense schema field added by an observer has no non-empty string "name" and was ignored.',
+                );
+                continue;
+            }
+
+            if (in_array($name, $knownNames, true)) {
+                $this->logger->warning(sprintf(
+                    'Typesense schema field "%s" added by an observer already exists and was ignored.',
+                    $name,
+                ));
+                continue;
+            }
+
+            $fields[] = $extensionField;
+            $knownNames[] = $name;
+        }
+
+        return $fields;
+    }
+
+    /**
      * @param array<string, mixed> $field
      * @param string[] $infixFields
      * @param string[] $stemFields
@@ -139,7 +191,7 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
      */
     private function applyTextFlags(array $field, array $infixFields, array $stemFields): array
     {
-        if (!in_array($field['type'], ['string', 'string[]'], true)) {
+        if (!in_array($field['type'] ?? null, ['string', 'string[]'], true)) {
             return $field;
         }
 

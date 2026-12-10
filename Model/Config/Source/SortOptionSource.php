@@ -8,7 +8,7 @@ use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory;
 use Magento\Framework\Data\OptionSourceInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductSchemaProvider;
 use RunAsRoot\TypeSense\Model\Indexer\Product\SortableAttributeProvider;
-use RunAsRoot\TypeSense\Model\Listing\SortOptionProvider;
+use RunAsRoot\TypeSense\Model\Listing\SortOptionPool;
 
 class SortOptionSource implements OptionSourceInterface
 {
@@ -17,13 +17,14 @@ class SortOptionSource implements OptionSourceInterface
 
     public function __construct(
         private readonly CollectionFactory $attributeCollectionFactory,
+        private readonly SortOptionPool $sortOptionPool,
     ) {
     }
 
     public function toOptionArray(): array
     {
         $options = [];
-        foreach (SortOptionProvider::STATIC_OPTIONS as $key => $option) {
+        foreach ($this->sortOptionPool->getOptions() as $key => $option) {
             $options[] = ['value' => $key, 'label' => __($option['label'])];
         }
 
