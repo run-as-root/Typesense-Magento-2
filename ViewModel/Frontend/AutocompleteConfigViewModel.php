@@ -31,6 +31,8 @@ class AutocompleteConfigViewModel implements ArgumentInterface
         private readonly SearchParametersProvider $searchParametersProvider,
         private readonly SearchHelper $searchHelper,
         private readonly ProductSchemaProviderInterface $schemaProvider,
+        /** @var list<string> $extraProductFields document fields other modules add to the product searches */
+        private readonly array $extraProductFields = [],
     ) {
     }
 
@@ -50,13 +52,16 @@ class AutocompleteConfigViewModel implements ArgumentInterface
 
     /**
      * Document fields the product searches return (`include_fields`); the group-by field is added in the browser.
-     * A theme whose dropdown shows more fields adds them with an after plugin.
+     * Modules add fields with the `extraProductFields` DI argument; a theme may also use an after plugin.
      *
      * @return string[]
      */
     public function getProductFields(): array
     {
-        return ['id', 'name', 'sku', 'url', 'image_url', 'final_price', 'price'];
+        return array_values(array_unique([
+            'id', 'name', 'sku', 'url', 'image_url', 'final_price', 'price',
+            ...$this->extraProductFields,
+        ]));
     }
 
     public function getMinQueryLength(): int
