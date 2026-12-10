@@ -313,17 +313,60 @@ final class ProductDataBuilderTest extends TestCase
     {
         $product = $this->createProductMock(sku: 'SKU-1');
         $this->stubEmptyProductData($product);
-        $this->eventManager->expects(self::once())->method('dispatch')->with(
-            ProductDataBuilder::EVENT_DOCUMENT_BUILD_AFTER,
-            self::callback(static function (array $data) use ($product): bool {
-                return $data['product'] === $product
-                    && $data['store_id'] === 1
-                    && $data['transport'] instanceof DataObject
-                    && $data['transport']->getData('document')['sku'] === 'SKU-1';
-            }),
+        $documentEvents = [];
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use (&$documentEvents): void {
+                if ($eventName === ProductDataBuilder::EVENT_DOCUMENT_BUILD_AFTER) {
+                    $documentEvents[] = $data;
+                }
+            },
         );
 
         $this->sut->build($product, 1);
+
+        self::assertCount(1, $documentEvents);
+        self::assertSame($product, $documentEvents[0]['product']);
+        self::assertSame(1, $documentEvents[0]['store_id']);
+        self::assertInstanceOf(DataObject::class, $documentEvents[0]['transport']);
+        self::assertSame('SKU-1', $documentEvents[0]['transport']->getData('document')['sku']);
+    }
+
+    public function test_build_uses_category_data_changed_by_observer(): void
+    {
+        $product = $this->createProductMock();
+        $this->stubEmptyProductData($product);
+        $this->categoryResolver = $this->createMock(CategoryResolverInterface::class);
+        $this->categoryResolver->method('getCategoryData')->willReturn([
+            'categories' => ['A', 'B'], 'category_ids' => [3, 7],
+            'categories.lvl0' => ['A'], 'categories.lvl1' => [], 'categories.lvl2' => [],
+        ]);
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data): void {
+                if ($eventName !== ProductDataBuilder::EVENT_CATEGORY_DATA) {
+                    return;
+                }
+                $categoryData = $data['transport']->getData('category_data');
+                $categoryData['category_ids'] = [3];
+                $data['transport']->setData('category_data', $categoryData);
+            },
+        );
+
+        $result = $this->buildSut()->build($product, 1);
+
+        self::assertNotContains(7, $result['category_ids']);
+        self::assertContains(3, $result['category_ids']);
+    }
+
+    public function test_collection_event_receives_collection_store_and_ids(): void
+    {
+        $collection = $this->createMock(ProductCollection::class);
+        $this->collectionFactory->method('create')->willReturn($collection);
+        $this->eventManager->expects(self::once())->method('dispatch')->with(
+            ProductDataBuilder::EVENT_COLLECTION_LOAD_BEFORE,
+            ['collection' => $collection, 'store_id' => 2, 'entity_ids' => [5, 6]],
+        );
+
+        $this->sut->getProductCollection([5, 6], 2);
     }
 
     public function test_build_returns_document_changed_by_observer(): void
@@ -370,6 +413,9 @@ final class ProductDataBuilderTest extends TestCase
     {
         $this->eventManager->method('dispatch')->willReturnCallback(
             static function (string $eventName, array $data) use ($change): void {
+                if ($eventName !== ProductDataBuilder::EVENT_DOCUMENT_BUILD_AFTER) {
+                    return;
+                }
                 $data['transport']->setData('document', $change($data['transport']->getData('document')));
             },
         );

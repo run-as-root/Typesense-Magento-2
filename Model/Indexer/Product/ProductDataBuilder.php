@@ -22,6 +22,8 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolverInterface;
 
 class ProductDataBuilder
 {
+    public const string EVENT_CATEGORY_DATA = 'run_as_root_typesense_product_category_data';
+    public const string EVENT_COLLECTION_LOAD_BEFORE = 'run_as_root_typesense_product_collection_load_before';
     public const string EVENT_DOCUMENT_BUILD_AFTER = 'run_as_root_typesense_product_document_build_after';
 
     public function __construct(
@@ -91,7 +93,12 @@ class ProductDataBuilder
         }
 
         $productId = (int) $product->getId();
-        $categoryData = $this->categoryResolver->getCategoryData($product);
+        $categoryTransport = new DataObject(['category_data' => $this->categoryResolver->getCategoryData($product)]);
+        $this->eventManager->dispatch(
+            self::EVENT_CATEGORY_DATA,
+            ['product' => $product, 'store_id' => $storeId, 'transport' => $categoryTransport],
+        );
+        $categoryData = $categoryTransport->getData('category_data');
 
         $document = [
             'id' => (string) $productId,
@@ -194,6 +201,11 @@ class ProductDataBuilder
         if ($entityIds !== []) {
             $collection->addFieldToFilter('entity_id', ['in' => $entityIds]);
         }
+
+        $this->eventManager->dispatch(
+            self::EVENT_COLLECTION_LOAD_BEFORE,
+            ['collection' => $collection, 'store_id' => $storeId, 'entity_ids' => $entityIds],
+        );
 
         return $collection;
     }

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Model\Indexer\Product;
 
+use Magento\Framework\DataObject;
+use Magento\Framework\Event\ManagerInterface;
+use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Decompound\NameDecompounder;
 use RunAsRoot\TypeSense\Model\Search\SearchableAttributesProvider;
 
 class ProductSchemaProvider implements ProductSchemaProviderInterface
 {
+    public const string EVENT_SCHEMA_FIELDS = 'run_as_root_typesense_product_schema_fields';
+
     // Typesense stems the indexed tokens, so filter_by on a stemmed field also matches variants
     // (type_id:=simples finds "simple"). Identifiers and facet values (sku, additional attributes,
     // category paths) must stay exact for facets, virtual categories and boosting rules.
@@ -29,6 +34,8 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
     public function __construct(
         private readonly TypeSenseConfigInterface $config,
         private readonly SortableAttributeProvider $sortableAttributes,
+        private readonly ManagerInterface $eventManager,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -126,6 +133,33 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
                     ],
                 ],
             ];
+        }
+
+        return $this->appendExtensionFields($fields);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $fields
+     * @return array<int, array<string, mixed>>
+     */
+    private function appendExtensionFields(array $fields): array
+    {
+        $transport = new DataObject(['fields' => []]);
+        $this->eventManager->dispatch(self::EVENT_SCHEMA_FIELDS, ['transport' => $transport]);
+
+        $knownNames = array_column($fields, 'name');
+        foreach ($transport->getData('fields') as $extensionField) {
+            $name = $extensionField['name'];
+            if (in_array($name, $knownNames, true)) {
+                $this->logger->warning(sprintf(
+                    'Typesense schema field "%s" added by an observer already exists and was ignored.',
+                    $name,
+                ));
+                continue;
+            }
+
+            $fields[] = $extensionField;
+            $knownNames[] = $name;
         }
 
         return $fields;
