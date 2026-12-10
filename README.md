@@ -318,6 +318,7 @@ Options appear in the order they are configured (store-view scope).
 | `bin/magento typesense:health` | Check the health status of the Typesense server |
 | `bin/magento typesense:import:elasticsuite [--synonyms] [--boosts] [--positions] [--filters] [--dry-run] [--store=CODE]` | Import ElasticSuite thesauri, optimizers, category positions and per-category filter settings, see [Migrating from ElasticSuite](#migrating-from-elasticsuite) |
 | `bin/magento typesense:suggestions:seed [--limit=N] [--store=CODE]` | Import the most popular Magento search terms into the suggestion collections; terms already present keep their count, so it can run again, see [Search Suggestions](#search-suggestions) |
+| `bin/magento typesense:synonyms:import --source=PATTERN [--entity=product\|category] [--store=CODE] [--dry-run]` | Import the synonyms of an existing Typesense collection into the synonym manager, see [Synonyms](#synonyms) |
 
 ### Examples
 
@@ -384,6 +385,10 @@ This means the live alias (`rar_product`) always points at a fully populated col
 ### Magento Indexer Integration
 
 The module registers standard Magento indexers and supports incremental updates via MView (MySQL change log). After configuration changes or new product saves, the relevant indexer is flagged and can be reindexed via the standard `bin/magento indexer:reindex` command. The product index depends on the price index (`catalog_product_price`), and its MView also subscribes to media gallery and tier price changes (`catalog_product_entity_media_gallery_value`, `catalog_product_entity_tier_price`).
+
+### Synonyms
+
+`bin/magento typesense:synonyms:import --source=PATTERN [--entity=product|category] [--store=CODE] [--dry-run]` copies the synonyms of an existing Typesense collection (for example one created by another Typesense module) into the synonym manager, so they survive zero-downtime reindexes and can be edited in Stores > TypeSense > Synonyms. `PATTERN` is the source collection name with `{store}` standing for the store code, e.g. `--source='shop_{store}-products'`. Per enabled store view (or the one given with `--store`) the synonyms are saved for that store view's collection of the entity (default `product`) and pushed to it. A synonym with a root becomes a one-way synonym, any other a multi-way one. Synonyms that are already stored with the same words and root are left alone, so the command can run again; `--dry-run` only reports the counts. A store view whose source collection does not exist is skipped with a warning. The command exits with a failure code when a store view or a synonym fails.
 
 ### Search Suggestions
 
