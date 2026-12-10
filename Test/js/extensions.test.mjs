@@ -10,8 +10,8 @@ const moduleRoot = fileURLToPath(new URL('../../', import.meta.url));
 const source = readFileSync(moduleRoot + 'view/frontend/templates/extensions.phtml', 'utf8');
 const script = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]).join('\n');
 
-function createWindow(queue) {
-    const context = { Object };
+function createWindow(queue, errors = []) {
+    const context = { Object, console: { error: (...args) => errors.push(args) } };
     context.window = context;
     if (queue !== undefined) {
         context.runAsRootTypesenseExtensions = queue;
@@ -74,10 +74,56 @@ test('entries without an extend function are skipped', () => {
 });
 
 test('keeps existing namespace keys', () => {
-    const context = { Object, runAsRootTypesense: { listing: 'kept' } };
+    const context = { Object, console, runAsRootTypesense: { listing: 'kept' } };
     context.window = context;
     vm.createContext(context);
     vm.runInContext(script, context);
 
     assert.equal(context.runAsRootTypesense.listing, 'kept');
+});
+
+test('a throwing extension is reported and skipped, the others still apply', () => {
+    const errors = [];
+    const context = createWindow([
+        { component: 'tile', extend: () => ({ foo() { return 1; } }) },
+        { component: 'tile', extend: () => { throw new Error('broken'); } },
+        { component: 'tile', extend: () => ({ bar() { return 2; } }) },
+    ], errors);
+    const base = { x: 1 };
+
+    const component = context.runAsRootTypesense.applyExtensions('tile', base);
+
+    assert.equal(component, base);
+    assert.equal(component.foo(), 1);
+    assert.equal(component.bar(), 2);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0][0], /tile/);
+    assert.equal(errors[0][1].message, 'broken');
+});
+
+test('an extension returning no object is skipped', () => {
+    const errors = [];
+    const context = createWindow([
+        { component: 'tile', extend: () => null },
+        { component: 'tile', extend: () => undefined },
+        { component: 'tile', extend: () => 'nope' },
+        { component: 'tile', extend: () => ({ foo() { return 1; } }) },
+    ], errors);
+
+    const component = context.runAsRootTypesense.applyExtensions('tile', { x: 1 });
+
+    assert.equal(component.x, 1);
+    assert.equal(component.foo(), 1);
+    assert.equal(errors.length, 0);
+});
+
+test('an entry registered after the component was built has no effect and does not throw', () => {
+    const context = createWindow([]);
+    const component = context.runAsRootTypesense.applyExtensions('tile', { x: 1 });
+
+    assert.doesNotThrow(() => {
+        context.runAsRootTypesenseExtensions.push({ component: 'tile', extend: () => ({ late() { return 1; } }) });
+    });
+
+    assert.equal('late' in component, false);
 });
