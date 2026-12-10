@@ -705,3 +705,31 @@ test('item numbers cover the current page and are 0 without results', async () =
     await settle();
     assert.deepEqual([listing.firstItemNumber(), listing.lastItemNumber()], [0, 0]);
 });
+
+test('fires no-results-suggestions', async () => {
+    const env = createEnvironment('?q=xyz');
+    env.responder = body => ({
+        results: body.searches.map(search => (String(search.filter_by).startsWith('category_ids:=7')
+            ? { found: 3, hits: [hit(1), hit(2), hit(3)] }
+            : { found: 0, hits: [], facet_counts: [] })),
+    });
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7 });
+    listing.init();
+    await settle();
+
+    const events = tracked(env, 'typesense:no-results-suggestions');
+    assert.equal(events.length, 1);
+    assert.equal(events[0].documents.length, 3);
+    assert.equal(events[0].items.length, 3);
+    assert.equal(events[0].listName, 'no_results_suggestions');
+});
+
+test('no-results-suggestions is not fired when the suggested list is empty', async () => {
+    const env = createEnvironment('?q=xyz');
+    env.responder = body => ({ results: body.searches.map(() => ({ found: 0, hits: [], facet_counts: [] })) });
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7 });
+    listing.init();
+    await settle();
+
+    assert.equal(tracked(env, 'typesense:no-results-suggestions').length, 0);
+});

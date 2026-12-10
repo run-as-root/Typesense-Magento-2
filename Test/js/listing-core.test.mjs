@@ -848,3 +848,10 @@ test('parseUrlState reads Magento\'s p as the page, page wins over it, and the U
     assert.equal(core.parseUrlState('?p=abc', config).page, 1);
     assert.equal(core.serializeUrlState(core.parseUrlState('?q=gin&p=2', config), config), '?q=gin&page=2');
 });
+
+test('suggestionClickDetail includes the document for product rows', () => {
+    const row = { type: 'product', name: 'Gin', url: '/gin.html', index: 0, item: { item_id: 'S1' }, document: { id: '1' } };
+
+    assert.equal(core.suggestionClickDetail(row, 'gin').document.id, '1');
+    assert.equal('document' in core.suggestionClickDetail({ type: 'category', name: 'Gin', url: '/gin.html', index: 1 }, 'gin'), false);
+});
