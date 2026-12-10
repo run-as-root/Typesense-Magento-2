@@ -189,7 +189,7 @@ interface TypeSenseConfigInterface
 
     /**
      * @deprecated Only the fixed options; use \RunAsRoot\TypeSense\Model\Listing\SortOptionProvider::getOptions(),
-     *     which also returns the attribute sort options.
+     *     which also returns the attribute sort options and the options registered on SortOptionPool.
      * @return array<int, array{label: string, value: string}>
      */
     public function getEnabledSortOptions(?int $storeId = null): array;

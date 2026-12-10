@@ -657,7 +657,7 @@ Other components:
 
 #### Optional document fields
 
-The tile API reads these fields when they exist and falls back to the defaults above when they do not. The module does not index them; a project adds them with after plugins:
+The tile API reads these fields when they exist and falls back to the defaults above when they do not. The module does not index them; a project adds them with observers of the events in [docs/extending.md](docs/extending.md):
 
 | Field | Type | Use |
 |---|---|---|
@@ -667,10 +667,10 @@ The tile API reads these fields when they exist and falls back to the defaults a
 | `children[].base_price` | `string` | Preformatted base price per child, e.g. "EUR 20.00 / l" (`childBasePrice()`) |
 | `children[].stock_text` | `string` | Out-of-stock text of a child (`childStockText()`) |
 
-- `RunAsRoot\TypeSense\Model\Indexer\Product\ProductDataBuilder::build()` (after plugin): add the values to the returned document (it returns `null` for products that are not indexed, leave that as it is). `children` entries are plain arrays, so `base_price`/`stock_text` are added to each entry.
-- `RunAsRoot\TypeSense\Model\Indexer\Product\ProductSchemaProvider::getFields()` (after plugin on `ProductSchemaProviderInterface`): declare top-level fields such as `['name' => 'labels', 'type' => 'string[]', 'optional' => true]` and `['name' => 'stock_text', 'type' => 'string', 'optional' => true, 'index' => false]` (add `'facet' => true` to filter by labels). Fields inside `children` need no declaration: `children` is an unindexed `object[]`. Leave out a field that is already declared (e.g. an additional attribute of the same code), since Typesense rejects duplicate field names.
+- `run_as_root_typesense_product_document_build_after`: add the values to the `document` of the event's `transport` (the event only fires for products that are indexed). `children` entries are plain arrays, so `base_price`/`stock_text` are added to each entry.
+- `run_as_root_typesense_product_schema_fields`: append top-level fields to the `fields` of the event's `transport` such as `['name' => 'labels', 'type' => 'string[]', 'optional' => true]` and `['name' => 'stock_text', 'type' => 'string', 'optional' => true, 'index' => false]` (add `'facet' => true` to filter by labels). Fields inside `children` need no declaration: `children` is an unindexed `object[]`. A field that is already declared (e.g. an additional attribute of the same code) is dropped with a warning, since Typesense rejects duplicate field names.
 
-The module leaves the declaration to the plugin that writes the values, so the schema only holds fields that are actually indexed. Schema changes need a full product reindex.
+The module leaves the declaration to the observer that writes the values, so the schema only holds fields that are actually indexed. Schema changes need a full product reindex.
 
 #### JSON config
 

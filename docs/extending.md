@@ -31,6 +31,7 @@ An observer may add, change or remove any key of `document`. Guarantees:
 - The core `id` is always restored after the event, so an observer cannot change or drop it.
 - German decompounding runs after the event, on the `name` an observer left in the document.
 - A field you add must exist in the schema, see `run_as_root_typesense_product_schema_fields`.
+- A `document` that is not an array is ignored and a warning is logged; the product is indexed as built. Exclude products with `run_as_root_typesense_product_collection_load_before` instead.
 
 ### `run_as_root_typesense_product_schema_fields`
 
@@ -40,7 +41,7 @@ An observer may add, change or remove any key of `document`. Guarantees:
 |-------------|--------------------------------|----------------------------------------------------------|
 | `transport` | `Magento\Framework\DataObject` | `fields` holds a list of Typesense field definitions.    |
 
-`fields` starts empty. Append field definitions as Typesense expects them (`['name' => 'uvp_price', 'type' => 'float', 'optional' => true]`). A field whose `name` already exists in the schema, or was added by an earlier observer, is dropped and a warning is logged. So is an entry that is not an array or has no non-empty string `name`; a `fields` value that is not an array is ignored as a whole. Change the schema, then reindex: a new field only exists in collections built after it was added.
+`fields` starts empty. Append field definitions as Typesense expects them (`['name' => 'uvp_price', 'type' => 'float', 'optional' => true]`). A field whose `name` already exists in the schema, or was added by an earlier observer, is dropped and a warning is logged. So is an entry that is not an array or has no non-empty string `name`; a `fields` value that is not an array is ignored as a whole. Change the schema, then reindex: a new field only exists in collections built after it was added. Without Zero-Downtime Reindex a full reindex reuses the existing collection, so delete the product collections first (`bin/magento typesense:collection:delete --entity=product --force`).
 
 The event does not only fire while indexing. Storefront requests read the schema too (`FacetConfigBuilder` and `AutocompleteConfigViewModel` check that a configured field exists), so the event is also dispatched while category, search and header search blocks render. Keep the observer cheap (no queries, no remote calls) and deterministic: it must add the same fields on every call, or the storefront checks against fields the collection does not have.
 
@@ -54,7 +55,7 @@ The event does not only fire while indexing. Storefront requests read the schema
 | `store_id`  | `int`                           | The store the document is built for.                 |
 | `transport` | `Magento\Framework\DataObject`  | `category_data` holds the resolved category data.    |
 
-`category_data` is an array with these keys, all of them required; an observer that changes it must keep every key:
+`category_data` is an array with these keys, all of them required; an observer that changes it must keep every key. Category data without one of them as an array is ignored, a warning is logged and the resolved data is used:
 
 | Key               | Type       | Description                                                                 |
 |-------------------|------------|-----------------------------------------------------------------------------|
@@ -105,6 +106,8 @@ Five classes take their extra values as constructor arguments: `SearchableAttrib
 ### Facet fields
 
 `FacetAttributeSource` (the admin selection) and `FacetConfigBuilder` (the storefront label) both take `extraFacetFields` (`code => label`). Give both the same list.
+
+The schema field must be declared with `'facet' => true`; the listing drops a facet whose field is not faceted. When a product attribute has the same code, its store label wins over the label given here, and its "Use in Search Results Layered Navigation" setting decides whether the facet shows on the search results page.
 
 ```xml
 <type name="RunAsRoot\TypeSense\Model\Config\Source\FacetAttributeSource">
@@ -292,7 +295,7 @@ Dispatched when a listing without results has loaded its suggested products and 
 
 ### `typesense:suggestion-click`
 
-Dispatched on a click on a suggestion row, product card or chip of the header search. The detail is `{type, term, name, url, index, item?, document?}`. `document` is the Typesense document of the clicked product, and is only present for product rows (like `item`). It holds only the requested fields, as for `typesense:autocomplete-results`.
+Dispatched on a click on a suggestion row, product card or chip of the header search. The detail is `{type, term, name, url, index, item?, document?}`. `document` is the Typesense document of the clicked product, and is only present for product rows and cross-sell cards (like `item`). It holds only the requested fields, as for `typesense:autocomplete-results`.
 
 ```js
 window.addEventListener('typesense:suggestion-click', (event) => {
@@ -383,4 +386,4 @@ The frontend extension of the previous section (`uvpPriceText` on `tile`) adds t
 <span x-show="uvpPriceText" class="text-gray-500 line-through" x-text="uvpPriceText"></span>
 ```
 
-Run `bin/magento typesense:reindex --entity=product` so the collection is created with the new field, and optionally add `uvp_price` as a facet, a sort option (code `uvp_price`) and a header search field with the DI arguments above.
+Run `bin/magento typesense:reindex --entity=product` so the collection is created with the new field. Without Zero-Downtime Reindex a full reindex reuses the existing collection, so delete the product collections first (`bin/magento typesense:collection:delete --entity=product --force`). Optionally add `uvp_price` as a facet (declare the field with `'facet' => true`), a sort option (code `uvp_price`) and a header search field with the DI arguments above.
