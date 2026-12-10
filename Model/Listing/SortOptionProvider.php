@@ -29,6 +29,7 @@ class SortOptionProvider
     public function __construct(
         private readonly TypeSenseConfigInterface $config,
         private readonly SortableAttributeProvider $sortableAttributes,
+        private readonly SortOptionPool $sortOptionPool,
     ) {
     }
 
@@ -40,13 +41,14 @@ class SortOptionProvider
     public function getOptions(int $storeId): array
     {
         $keys = $this->config->getSortOptionKeys($storeId);
+        $poolOptions = $this->sortOptionPool->getOptions();
         $sortable = $this->sortableAttributes->getSortableAttributes($storeId);
         $directions = $this->getAttributeDirections($keys, $sortable);
 
         $options = [];
         foreach ($keys as $key) {
-            if (isset(self::STATIC_OPTIONS[$key])) {
-                $options[] = self::STATIC_OPTIONS[$key];
+            if (isset($poolOptions[$key])) {
+                $options[] = $poolOptions[$key];
                 continue;
             }
 

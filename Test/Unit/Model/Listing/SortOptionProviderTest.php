@@ -8,6 +8,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\SortableAttributeProvider;
+use RunAsRoot\TypeSense\Model\Listing\SortOptionPool;
 use RunAsRoot\TypeSense\Model\Listing\SortOptionProvider;
 
 final class SortOptionProviderTest extends TestCase
@@ -28,7 +29,7 @@ final class SortOptionProviderTest extends TestCase
             ['volume_percent', 2, 'Alkohol Vol.-%'],
             ['trade_name', 2, 'Sorte'],
         ]);
-        $this->sut = new SortOptionProvider($this->config, $this->sortableAttributes);
+        $this->sut = new SortOptionProvider($this->config, $this->sortableAttributes, new SortOptionPool());
     }
 
     public function test_options_keep_the_configured_order_and_carry_their_magento_sort_code(): void
@@ -70,5 +71,18 @@ final class SortOptionProviderTest extends TestCase
         $this->config->method('getSortOptionKeys')->willReturn(['attr:color:asc', 'newest']);
 
         self::assertSame(['created_at:desc'], array_column($this->sut->getOptions(2), 'value'));
+    }
+
+    public function test_configured_extra_option_is_returned(): void
+    {
+        $extra = ['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended_score'];
+        $sut = new SortOptionProvider(
+            $this->config,
+            $this->sortableAttributes,
+            new SortOptionPool(['recommended' => $extra]),
+        );
+        $this->config->method('getSortOptionKeys')->willReturn(['recommended']);
+
+        self::assertSame([$extra], $sut->getOptions(2));
     }
 }

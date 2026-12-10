@@ -9,6 +9,7 @@ use Magento\Catalog\Model\ResourceModel\Product\Attribute\Collection;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\Source\SortOptionSource;
+use RunAsRoot\TypeSense\Model\Listing\SortOptionPool;
 
 final class SortOptionSourceTest extends TestCase
 {
@@ -31,7 +32,7 @@ final class SortOptionSourceTest extends TestCase
         $factory = $this->createMock(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
 
-        $options = (new SortOptionSource($factory))->toOptionArray();
+        $options = (new SortOptionSource($factory, new SortOptionPool()))->toOptionArray();
         $values = array_column($options, 'value');
 
         self::assertSame('relevance', $values[0]);
