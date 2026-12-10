@@ -9,6 +9,8 @@ use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory as ProductCollectionFactory;
+use Magento\Framework\DataObject;
+use Magento\Framework\Event\ManagerInterface;
 use Magento\GroupedProduct\Model\Product\Type\Grouped;
 use Magento\Store\Model\StoreManagerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
@@ -20,6 +22,8 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolverInterface;
 
 class ProductDataBuilder
 {
+    public const string EVENT_DOCUMENT_BUILD_AFTER = 'run_as_root_typesense_product_document_build_after';
+
     public function __construct(
         private readonly AttributeResolverInterface $attributeResolver,
         private readonly PriceCalculatorInterface $priceCalculator,
@@ -38,6 +42,7 @@ class ProductDataBuilder
         private readonly CompositeChildrenDataResolver $compositeChildrenResolver,
         private readonly CrossSellResolver $crossSellResolver,
         private readonly SortableAttributeProvider $sortableAttributes,
+        private readonly ManagerInterface $eventManager,
     ) {
     }
 
@@ -126,14 +131,6 @@ class ProductDataBuilder
             $document['short_description'] = strip_tags((string) $shortDescription);
         }
 
-        if ($this->config->isGermanDecompoundingEnabled($storeId)) {
-            $document[NameDecompounder::FIELD] = $this->nameDecompounder->decompound(
-                $document['name'],
-                $this->getSkipWordsSource($product, $storeId),
-                $storeId,
-            );
-        }
-
         $document['sales_count'] = $this->salesCountResolver->getSalesCount($productId);
         $document['rating_summary'] = $this->reviewResolver->getRatingSummary($productId, $storeId);
         $document['review_count'] = $this->reviewResolver->getReviewCount($productId, $storeId);
@@ -152,7 +149,24 @@ class ProductDataBuilder
 
         $document += $this->sortableAttributes->buildSortFields($ownAttributes, $attributes, $storeId);
 
-        return $document + $attributes;
+        $document += $attributes;
+
+        $transport = new DataObject(['document' => $document]);
+        $this->eventManager->dispatch(
+            self::EVENT_DOCUMENT_BUILD_AFTER,
+            ['product' => $product, 'store_id' => $storeId, 'transport' => $transport],
+        );
+        $document = ['id' => (string) $productId] + $transport->getData('document');
+
+        if ($this->config->isGermanDecompoundingEnabled($storeId)) {
+            $document[NameDecompounder::FIELD] = $this->nameDecompounder->decompound(
+                $document['name'],
+                $this->getSkipWordsSource($product, $storeId),
+                $storeId,
+            );
+        }
+
+        return $document;
     }
 
     /**
