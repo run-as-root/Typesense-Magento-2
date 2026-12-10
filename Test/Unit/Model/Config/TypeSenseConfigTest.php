@@ -563,6 +563,15 @@ final class TypeSenseConfigTest extends TestCase
         self::assertTrue($this->sut->isExhaustiveSearchEnabled(2));
     }
 
+    public function test_exclude_out_of_stock_reads_the_store_flag(): void
+    {
+        $this->scopeConfig->method('isSetFlag')
+            ->with('run_as_root_typesense/indexing/exclude_out_of_stock', ScopeInterface::SCOPE_STORE, 3)
+            ->willReturn(true);
+
+        self::assertTrue($this->sut->isExcludeOutOfStock(3));
+    }
+
     public function test_sort_option_keys_are_trimmed_and_empty_ones_dropped(): void
     {
         $this->scopeConfig->method('getValue')

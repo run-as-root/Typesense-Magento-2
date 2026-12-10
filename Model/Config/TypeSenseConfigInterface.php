@@ -175,6 +175,8 @@ interface TypeSenseConfigInterface
 
     public function isQueryMerchandiserEnabled(?int $storeId = null): bool;
 
+    public function isExcludeOutOfStock(?int $storeId = null): bool;
+
     /** @return string[] */
     public function getAdditionalAttributes(?int $storeId = null): array;
 

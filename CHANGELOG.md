@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Setting "Exclude Out-of-Stock Products" (Indexing, default No) that leaves products that are not salable out of the product index and removes them on their next update. Run a full product reindex after enabling it.
 - The product index depends on the price index (`catalog_product_price`) and is updated when product gallery images or tier prices change (MView subscriptions on `catalog_product_entity_media_gallery_value` and `catalog_product_entity_tier_price`). Run `setup:upgrade` to create the triggers.
 
 ## [0.6.0] - 2026-12-11

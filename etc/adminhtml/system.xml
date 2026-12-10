@@ -155,6 +155,12 @@
                     <comment>Select product attributes to include in the Typesense index. Core fields (name, SKU, price, etc.) are always indexed. Changes require a full reindex.</comment>
                     <can_be_empty>1</can_be_empty>
                 </field>
+                <field id="exclude_out_of_stock" translate="label comment" type="select"
+                       sortOrder="57" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Exclude Out-of-Stock Products</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Products that are not salable are left out of the index and removed on their next update. Run a full product reindex after changing it.</comment>
+                </field>
                 <field id="zero_downtime_enabled" translate="label comment" type="select"
                        sortOrder="60" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Zero-Downtime Reindexing</label>

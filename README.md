@@ -146,6 +146,7 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Blocked Suggestion Words | — | One word or word part per line, case-insensitive; matching queries are deleted and never shown |
 | Suggestion Check Schedule | `20 * * * *` | Cron schedule of the suggestion check (`typesense_suggestion_prune`); new queries are hidden until it has run |
 | Additional Attributes to Index | — | Extra product attributes to include in the Typesense index (see below) |
+| Exclude Out-of-Stock Products | No | Leaves products that are not salable (grouped parents: no salable child) out of the index; they are removed on their next update. Run a full product reindex after changing it |
 | Zero-Downtime Reindex | Yes | Use alias swap strategy for live reindexing |
 | Enable Cron Reindex | No | Schedule automatic reindexing |
 | Cron Schedule | `0 2 * * *` | Cron expression for scheduled reindex |

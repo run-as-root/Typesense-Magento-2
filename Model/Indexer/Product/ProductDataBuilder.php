@@ -102,6 +102,10 @@ class ProductDataBuilder
             return null;
         }
 
+        if ($listingData['in_stock'] === false && $this->config->isExcludeOutOfStock($storeId)) {
+            return null;
+        }
+
         $productId = (int) $product->getId();
         $categoryData = $this->getCategoryData($product, $storeId);
 

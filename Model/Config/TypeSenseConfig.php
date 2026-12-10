@@ -439,6 +439,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $this->getFlag('merchandising/query_merchandiser_enabled', $storeId);
     }
 
+    public function isExcludeOutOfStock(?int $storeId = null): bool
+    {
+        return $this->getFlag('indexing/exclude_out_of_stock', $storeId);
+    }
+
     public function getAdditionalAttributes(?int $storeId = null): array
     {
         $value = (string) $this->getValue('indexing/additional_attributes', $storeId);

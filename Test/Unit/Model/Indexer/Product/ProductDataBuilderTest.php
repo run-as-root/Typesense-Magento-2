@@ -987,6 +987,33 @@ final class ProductDataBuilderTest extends TestCase
         self::assertNull($this->sut->build($parent, 1));
     }
 
+    public function test_build_skips_unsalable_product_when_excluding_out_of_stock(): void
+    {
+        $product = $this->createUnsalableProduct();
+        $this->config->method('isExcludeOutOfStock')->with(1)->willReturn(true);
+
+        self::assertNull($this->sut->build($product, 1));
+    }
+
+    public function test_build_keeps_unsalable_product_when_not_excluding(): void
+    {
+        $product = $this->createUnsalableProduct();
+        $this->config->method('isExcludeOutOfStock')->with(1)->willReturn(false);
+
+        $document = $this->sut->build($product, 1);
+
+        self::assertNotNull($document);
+        self::assertFalse($document['in_stock']);
+    }
+
+    public function test_build_skips_grouped_parent_without_salable_children_when_excluding(): void
+    {
+        $parent = $this->createGroupedProduct([[30.0, 35.0, false], [20.0, 24.0, false]]);
+        $this->config->method('isExcludeOutOfStock')->with(1)->willReturn(true);
+
+        self::assertNull($this->sut->build($parent, 1));
+    }
+
     public function test_composite_parent_holds_the_distinct_attribute_values_of_itself_and_its_children(): void
     {
         $parent = $this->createProductMock(id: 10, sku: 'JT', name: 'Jagertee', typeId: 'configurable');
@@ -1162,6 +1189,16 @@ final class ProductDataBuilderTest extends TestCase
         $this->stubNonPriceData($parent);
 
         return $parent;
+    }
+
+    private function createUnsalableProduct(): Product&MockObject
+    {
+        $product = $this->createProductMock();
+        $this->priceCalculator->method('getFinalPrice')->willReturn(0.0);
+        $this->salableResolver->method('isSalable')->willReturn(false);
+        $this->stubNonPriceData($product);
+
+        return $product;
     }
 
     /** @param array<string, mixed> $data */
