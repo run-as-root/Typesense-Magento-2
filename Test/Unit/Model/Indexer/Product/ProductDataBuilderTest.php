@@ -383,6 +383,7 @@ final class ProductDataBuilderTest extends TestCase
         ];
     }
 
+    /** @dataProvider unusableCategoryDataProvider */
     #[DataProvider('unusableCategoryDataProvider')]
     public function test_build_keeps_the_category_data_when_observer_leaves_it_unusable(mixed $categoryData): void
     {
@@ -473,7 +474,10 @@ final class ProductDataBuilderTest extends TestCase
         ];
     }
 
-    /** @param callable(array<string, mixed>): array<string, mixed> $change */
+    /**
+     * @param callable(array<string, mixed>): array<string, mixed> $change
+     * @dataProvider unusableNameProvider
+     */
     #[DataProvider('unusableNameProvider')]
     public function test_decompounding_is_skipped_when_observer_leaves_no_usable_name(callable $change): void
     {
