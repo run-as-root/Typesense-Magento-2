@@ -19,6 +19,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\AttributeResolverInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\CategoryResolverInterface;
@@ -61,6 +62,7 @@ final class ProductDataBuilderTest extends TestCase
     private CrossSellResolver&MockObject $crossSellResolver;
     private SortableAttributeProvider&MockObject $sortableAttributes;
     private ManagerInterface&MockObject $eventManager;
+    private LoggerInterface&MockObject $logger;
     private ProductDataBuilder $sut;
 
     protected function setUp(): void
@@ -98,6 +100,7 @@ final class ProductDataBuilderTest extends TestCase
         $this->crossSellResolver = $this->createMock(CrossSellResolver::class);
         $this->sortableAttributes = $this->createMock(SortableAttributeProvider::class);
         $this->eventManager = $this->createMock(ManagerInterface::class);
+        $this->logger = $this->createMock(LoggerInterface::class);
 
         $this->sut = $this->buildSut();
     }
@@ -357,6 +360,54 @@ final class ProductDataBuilderTest extends TestCase
         self::assertContains(3, $result['category_ids']);
     }
 
+    public function test_build_keeps_the_document_when_observer_sets_no_array(): void
+    {
+        $product = $this->createProductMock(id: 42);
+        $this->stubEmptyProductData($product);
+        $this->stubObserverDocument(static fn (array $document): mixed => null);
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('42'));
+
+        $result = $this->sut->build($product, 1);
+
+        self::assertSame('42', $result['id']);
+        self::assertSame('SKU-001', $result['sku']);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function unusableCategoryDataProvider(): array
+    {
+        return [
+            'not an array' => [null],
+            'key missing' => [['categories' => ['A'], 'category_ids' => [3], 'categories.lvl0' => ['A'], 'categories.lvl1' => []]],
+            'key not an array' => [['categories' => 'A', 'category_ids' => [3], 'categories.lvl0' => ['A'], 'categories.lvl1' => [], 'categories.lvl2' => []]],
+        ];
+    }
+
+    #[DataProvider('unusableCategoryDataProvider')]
+    public function test_build_keeps_the_category_data_when_observer_leaves_it_unusable(mixed $categoryData): void
+    {
+        $product = $this->createProductMock(id: 42);
+        $this->stubEmptyProductData($product);
+        $this->categoryResolver = $this->createMock(CategoryResolverInterface::class);
+        $this->categoryResolver->method('getCategoryData')->willReturn([
+            'categories' => ['A', 'B'], 'category_ids' => [3, 7],
+            'categories.lvl0' => ['A'], 'categories.lvl1' => [], 'categories.lvl2' => [],
+        ]);
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use ($categoryData): void {
+                if ($eventName === ProductDataBuilder::EVENT_CATEGORY_DATA) {
+                    $data['transport']->setData('category_data', $categoryData);
+                }
+            },
+        );
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('42'));
+
+        $result = $this->buildSut()->build($product, 1);
+
+        self::assertSame([3, 7], $result['category_ids']);
+        self::assertSame('A, B', $result['categories_text']);
+    }
+
     public function test_collection_event_receives_collection_store_and_ids(): void
     {
         $collection = $this->createMock(ProductCollection::class);
@@ -438,7 +489,7 @@ final class ProductDataBuilderTest extends TestCase
         self::assertArrayNotHasKey('name_decompounded', $result);
     }
 
-    /** @param callable(array<string, mixed>): array<string, mixed> $change */
+    /** @param callable(array<string, mixed>): mixed $change */
     private function stubObserverDocument(callable $change): void
     {
         $this->eventManager->method('dispatch')->willReturnCallback(
@@ -472,6 +523,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->crossSellResolver,
             $this->sortableAttributes,
             $this->eventManager,
+            $this->logger,
         );
     }
 
@@ -649,6 +701,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->crossSellResolver,
             $this->sortableAttributes,
             $this->eventManager,
+            $this->logger,
         );
 
         $document = $sut->build($product, 1);
@@ -697,6 +750,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->crossSellResolver,
             $this->sortableAttributes,
             $this->eventManager,
+            $this->logger,
         );
 
         $document = $sut->build($product, 2);
@@ -745,6 +799,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->crossSellResolver,
             $this->sortableAttributes,
             $this->eventManager,
+            $this->logger,
         );
 
         $document = $sut->build($product, 2);
