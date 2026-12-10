@@ -35,9 +35,51 @@ final class ReindexConsumerTest extends TestCase
         );
     }
 
+    public function test_store_message_reindexes_that_store(): void
+    {
+        $message = json_encode(['entity_type' => 'product', 'store_id' => 2, 'entity_ids' => [], 'attempt' => 0]);
+
+        $this->orchestrator->expects(self::once())->method('reindexStore')->with('product', 2);
+        $this->orchestrator->expects(self::never())->method('reindex');
+        $this->orchestrator->expects(self::never())->method('reindexAll');
+
+        $this->consumer->process($message);
+    }
+
+    public function test_message_without_store_keeps_the_old_path(): void
+    {
+        $message = json_encode(['entity_type' => 'product', 'store_id' => null, 'entity_ids' => []]);
+
+        $this->orchestrator->expects(self::once())->method('reindex')->with('product', []);
+        $this->orchestrator->expects(self::never())->method('reindexStore');
+
+        $this->consumer->process($message);
+    }
+
+    public function test_partial_message_with_a_store_keeps_reindexing_by_ids(): void
+    {
+        $message = json_encode(['entity_type' => 'product', 'store_id' => 2, 'entity_ids' => [7]]);
+
+        $this->orchestrator->expects(self::once())->method('reindex')->with('product', [7]);
+        $this->orchestrator->expects(self::never())->method('reindexStore');
+
+        $this->consumer->process($message);
+    }
+
+    public function test_failed_store_reindex_is_logged_and_never_retried(): void
+    {
+        $message = json_encode(['entity_type' => 'product', 'store_id' => 2, 'entity_ids' => []]);
+        $this->orchestrator->method('reindexStore')->willThrowException(new \RuntimeException('boom'));
+
+        $this->logger->expects(self::once())->method('error');
+        $this->publisher->expects(self::never())->method('publish');
+
+        $this->consumer->process($message);
+    }
+
     public function test_process_calls_reindex_with_entity_type(): void
     {
-        $message = json_encode(['entity_type' => 'product', 'store_id' => 1]);
+        $message = json_encode(['entity_type' => 'product', 'store_id' => null]);
 
         $this->orchestrator->expects(self::once())
             ->method('reindex')
@@ -60,7 +102,7 @@ final class ReindexConsumerTest extends TestCase
 
     public function test_process_logs_error_on_exception(): void
     {
-        $message = json_encode(['entity_type' => 'product', 'store_id' => 1]);
+        $message = json_encode(['entity_type' => 'product', 'store_id' => null]);
 
         $this->orchestrator->method('reindex')
             ->willThrowException(new \RuntimeException('Typesense unavailable'));

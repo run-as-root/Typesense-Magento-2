@@ -151,7 +151,7 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Zero-Downtime Reindex | Yes | Use alias swap strategy for live reindexing |
 | Enable Cron Reindex | No | Schedule automatic reindexing |
 | Cron Schedule | `0 2 * * *` | Cron expression for scheduled reindex |
-| Use Message Queue | No | The Magento indexers only queue their work: `bin/magento indexer:reindex typesense_*`, the admin reindex, "Update on Save" and the "Update by Schedule" changes publish to `typesense.reindex` and return; the `typesenseReindexConsumer` consumer (cron consumers runner or a supervisor process) reindexes. `bin/magento typesense:reindex` and the nightly cron job always reindex directly |
+| Use Message Queue | No | The Magento indexers only queue their work: `bin/magento indexer:reindex typesense_*`, the admin reindex, "Update on Save" and the "Update by Schedule" changes publish to `typesense.reindex` and return; the `typesenseReindexConsumer` consumer (cron consumers runner or a supervisor process) reindexes. A full reindex is published as one message per indexable store view, so several `typesenseReindexConsumer` processes rebuild stores in parallel; a partial update stays one message. `bin/magento typesense:reindex` and the nightly cron job always reindex directly |
 
 ### Recommended Sort Settings
 
@@ -354,6 +354,8 @@ The indexer pipeline is split into three layers:
 2. **IndexerOrchestrator** — coordinates collection creation, batched import, and alias management
 3. **BatchImportService** — chunks documents and sends them to Typesense's bulk import API
 
+Every full rebuild of a store view holds a lock (`typesense_reindex_<entity>_<store id>`): a rebuild that is already running for the same store view makes a second one skip that store view with a warning.
+
 ### Entity Types
 
 | Entity | Collection Pattern | Magento Indexer ID |
@@ -375,7 +377,7 @@ When zero-downtime reindexing is enabled:
 2. All documents are indexed into the new versioned collection
 3. `ZeroDowntimeService::finishReindex()` re-creates the synonyms and merchandising overrides on the new collection, atomically swaps the alias to point at it, keeps the previously live collection as a rollback target, and deletes older versions. If the synonyms or overrides cannot be re-created, the alias is not swapped: the new collection is deleted and the reindex fails (non-zero exit code, cron error log), so the live search keeps its synonyms. Only the first build of a collection, with nothing live yet, goes live anyway
 
-When the new collection's schema differs from the one that was live (new or changed fields, including category position fields), the reindex cleans the full page cache and the cached field list of that collection once all store views are done.
+When the new collection's schema differs from the one that was live (new or changed fields, including category position fields), the reindex cleans the full page cache and the cached field list of that collection. A reindex of all store views does this once, after the last store view; a queued full reindex, which rebuilds each store view on its own, does it after each store view whose schema changed.
 
 This means the live alias (`rar_product`) always points at a fully populated collection. If a new version turns out bad, `bin/magento typesense:collection:rollback --entity=<type> --store=<code>` points the alias back to the previous version.
 

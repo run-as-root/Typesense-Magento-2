@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file.
 - Setting "Exclude Out-of-Stock Products" (Indexing, default No) that leaves products that are not salable out of the product index and removes them on their next update. Run a full product reindex after enabling it.
 - Setting "Additional Stemmed Fields" (Search, default empty, shown when Enable Stemming is on) that also stems the chosen fields, such as SKU or filter attributes. Stemming a facet field also matches word variants when filtering. Run a full product reindex after changing it.
 - The product index depends on the price index (`catalog_product_price`) and is updated when product gallery images or tier prices change (MView subscriptions on `catalog_product_entity_media_gallery_value` and `catalog_product_entity_tier_price`). Run `setup:upgrade` to create the triggers.
+- With "Use Message Queue" on, a full reindex is published as one message per indexable store view instead of one message for all of them, so several `typesenseReindexConsumer` processes can rebuild store views in parallel. `IndexerOrchestratorInterface` has `reindexStore(string $entityType, int $storeId)`; classes that implement it, and `ReindexDispatcher` and `IndexerOrchestrator` (new last constructor argument `LockManagerInterface`), must follow.
 
 ### Changed
 
@@ -19,6 +20,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Concurrent full rebuilds of the same store view (two consumers, or a consumer and `typesense:reindex`) no longer collide on the `_v<n>` collection version: each rebuild takes a per-store lock, and a rebuild that finds it taken is skipped with a warning.
 - `sales_count` counts the rows of the product's own store view only. Before, it summed all store views and Magento's `store_id = 0` total rows, which counted every sale twice.
 
 ## [0.6.0] - 2026-12-11
