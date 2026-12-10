@@ -44,7 +44,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             return sequencer;
         };
 
-        return {
+        return window.runAsRootTypesense.applyExtensions('headerSearch', {
             config: {},
             query: '',
             searchedTerm: '',
@@ -357,7 +357,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             noResultsText() {
                 return hyva.str(strings.noResults, this.searchedTerm);
             },
-        };
+        });
     }
 
     window.addEventListener('alpine:init', () => Alpine.data('typesenseHeaderSearch', initTypesenseHeaderSearch), { once: true });

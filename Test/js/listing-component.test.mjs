@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const moduleRoot = fileURLToPath(new URL('../../', import.meta.url));
 const templates = moduleRoot + 'view/frontend/templates/listing/';
-const scriptFiles = ['script/events.phtml', 'script/getters.phtml', 'script/extras.phtml', 'script.phtml',
+const scriptFiles = ['../extensions.phtml', 'script/events.phtml', 'script/getters.phtml', 'script/extras.phtml', 'script.phtml',
     'tile/script/requests.phtml', 'tile/script.phtml'];
 
 function inlineScripts(file) {
@@ -101,6 +101,13 @@ function createEnvironment(search = '') {
 
     return env;
 }
+
+test('tile picks up extension methods', () => {
+    const env = createEnvironment();
+    env.context.runAsRootTypesenseExtensions = [{ component: 'tile', extend: () => ({ energyLabelUrl() { return '/label'; } }) }];
+
+    assert.equal(env.context.initTypesenseTile().energyLabelUrl(), '/label');
+});
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 10));
 const results = (found, hits) => body => ({ results: body.searches.map((s, i) => (i === 0 ? { found, hits } : { facet_counts: [] })) });

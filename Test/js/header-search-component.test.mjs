@@ -64,6 +64,7 @@ function createEnvironment(overrides = {}) {
     context.window = context;
     vm.createContext(context);
     vm.runInContext(readFileSync(moduleRoot + 'view/frontend/web/js/listing-core.js', 'utf8'), context);
+    vm.runInContext(inlineScripts('extensions.phtml'), context);
     vm.runInContext(inlineScripts('search/script/header-search.phtml'), context);
     context.runAsRootTypesense.getClient = async () => ({
         multiSearch: {

@@ -23,6 +23,10 @@
                    name="typesense.listing.core"
                    template="RunAsRoot_TypeSense::js/listing-core.phtml"
                    after="typesense.client.loader"/>
+            <block class="Magento\Framework\View\Element\Template"
+                   name="typesense.extensions"
+                   template="RunAsRoot_TypeSense::extensions.phtml"
+                   after="typesense.listing.core"/>
         </referenceContainer>
 
         <referenceContainer name="before.body.end">
