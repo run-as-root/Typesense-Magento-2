@@ -29,6 +29,12 @@ fi
 echo "=== Configuring Composer ==="
 composer config --no-plugins allow-plugins true
 composer config repositories.mage-os composer https://repo.mage-os.org/
+# Composer 2.9+ blocks packages with security advisories. Mage-OS requires predis/predis ^2.0, and no 2.x
+# release fixes these advisories, so they are ignored for blocking only (composer audit still reports them).
+composer config --no-interaction --merge --json audit.ignore '{
+  "PKSA-f9j7-4qg7-xnh7": {"apply": "block", "reason": "No patched predis/predis 2.x"},
+  "PKSA-b567-hr8h-6y87": {"apply": "block", "reason": "No patched predis/predis 2.x"}
+}'
 
 echo "=== Installing Magento dependencies ==="
 composer install --no-interaction --prefer-dist
