@@ -49,7 +49,10 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
     {
         $infixFields = $this->config->isInfixEnabled() ? $this->config->getInfixFields() : [];
         $stemFields = $this->config->isStemEnabled()
-            ? array_diff(array_keys(SearchableAttributesProvider::CORE_FIELDS), self::UNSTEMMED_SEARCHABLE_FIELDS)
+            ? [
+                ...array_diff(array_keys(SearchableAttributesProvider::CORE_FIELDS), self::UNSTEMMED_SEARCHABLE_FIELDS),
+                ...$this->config->getStemFields(),
+            ]
             : [];
 
         $fields = [

@@ -317,6 +317,23 @@ final class TypeSenseConfigTest extends TestCase
         self::assertSame('always', $this->sut->getInfixMode());
     }
 
+    public function test_stem_fields_read_search_group_per_store(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->willReturnMap([
+                ['run_as_root_typesense/search/stem_fields', ScopeInterface::SCOPE_STORE, 1, 'material,sku'],
+            ]);
+
+        self::assertSame(['material', 'sku'], $this->sut->getStemFields(1));
+    }
+
+    public function test_stem_fields_empty_when_unset(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn(null);
+
+        self::assertSame([], $this->sut->getStemFields());
+    }
+
     public function test_decompounding_getters_read_search_group_per_store(): void
     {
         $this->scopeConfig->method('isSetFlag')

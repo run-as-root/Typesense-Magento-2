@@ -82,6 +82,9 @@ interface TypeSenseConfigInterface
 
     public function isStemEnabled(?int $storeId = null): bool;
 
+    /** @return string[] */
+    public function getStemFields(?int $storeId = null): array;
+
     public function isDirectMatchesFirstEnabled(?int $storeId = null): bool;
 
     public function isGermanDecompoundingEnabled(?int $storeId = null): bool;

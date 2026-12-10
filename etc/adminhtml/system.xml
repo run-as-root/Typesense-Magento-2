@@ -306,7 +306,17 @@
                        sortOrder="128" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Enable Stemming</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>Match word variants (e.g. "running" finds "run") in name, description, short description, categories and "Name (decompounded)". SKU and filter attributes are never stemmed. Requires a full reindex.</comment>
+                    <comment>Match word variants (e.g. "running" finds "run") in name, description, short description, categories and "Name (decompounded)". SKU and filter attributes are not stemmed unless listed in "Additional Stemmed Fields". Requires a full reindex.</comment>
+                </field>
+                <field id="stem_fields" translate="label comment" type="multiselect"
+                       sortOrder="129" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Additional Stemmed Fields</label>
+                    <source_model>RunAsRoot\TypeSense\Model\Config\Source\SearchableAttributeOptions</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <comment>Also stem these fields. A stemmed facet field also matches word variants when filtering. Full reindex needed.</comment>
+                    <depends>
+                        <field id="stem_enabled">1</field>
+                    </depends>
                 </field>
                 <field id="direct_matches_first" translate="label comment" type="select"
                        sortOrder="129" showInDefault="1" showInWebsite="1" showInStore="1">

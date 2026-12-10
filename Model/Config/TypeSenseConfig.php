@@ -214,6 +214,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $this->getFlag('search/stem_enabled', $storeId);
     }
 
+    public function getStemFields(?int $storeId = null): array
+    {
+        return $this->getFieldList('search/stem_fields', $storeId);
+    }
+
     public function isGermanDecompoundingEnabled(?int $storeId = null): bool
     {
         return $this->getFlag('search/german_decompounding', $storeId);

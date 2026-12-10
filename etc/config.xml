@@ -49,6 +49,7 @@
                 <infix_fields>name</infix_fields>
                 <infix_mode>fallback</infix_mode>
                 <stem_enabled>1</stem_enabled>
+                <stem_fields/>
                 <direct_matches_first>1</direct_matches_first>
                 <german_decompounding>0</german_decompounding>
                 <decompound_skip_attribute/>

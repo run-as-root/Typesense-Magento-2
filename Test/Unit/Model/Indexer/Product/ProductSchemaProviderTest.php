@@ -540,6 +540,40 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertArrayNotHasKey('stem', $this->findField($fields, 'name'));
     }
 
+    public function test_configured_stem_fields_are_stemmed(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn(['color_group', 'material']);
+        $config->method('isStemEnabled')->willReturn(true);
+        $config->method('getStemFields')->willReturn(['material']);
+        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+
+        self::assertTrue($this->findField($fields, 'material')['stem']);
+        self::assertArrayNotHasKey('stem', $this->findField($fields, 'color_group'));
+    }
+
+    public function test_stem_fields_are_ignored_when_stemming_is_off(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn(['color_group', 'material']);
+        $config->method('isStemEnabled')->willReturn(false);
+        $config->method('getStemFields')->willReturn(['material']);
+        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+
+        self::assertArrayNotHasKey('stem', $this->findField($fields, 'material'));
+    }
+
+    public function test_sku_can_opt_into_stemming(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn([]);
+        $config->method('isStemEnabled')->willReturn(true);
+        $config->method('getStemFields')->willReturn(['sku']);
+        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+
+        self::assertTrue($this->findField($fields, 'sku')['stem']);
+    }
+
     public function test_infix_flag_only_on_configured_fields(): void
     {
         $config = $this->createMock(TypeSenseConfigInterface::class);
