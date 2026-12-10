@@ -703,7 +703,9 @@ The listing and the header search dispatch these `CustomEvent`s on `window`. Lis
 |---|---|---|
 | `typesense:results` | After every rendered result | `{context, listName, page, stateKey, items, documents}`; `items` are GA4 items (`item_id` = SKU, `item_name`, `price` when shown and > 0, `index`, `item_list_name`), `stateKey` the serialized URL state |
 | `typesense:select-item` | Shopper clicks a tile link | `{item, index, listName, document}` |
-| `typesense:suggestion-click` | Shopper clicks a header-search row | `{type, term, name, url, index, item?}`; `type` is `product`, `crosssell`, `category`, `page`, `suggestion`, `popular` or `see_all` (the "See all" link; `name` is the term), `item` only for products and cross-sells |
+| `typesense:suggestion-click` | Shopper clicks a header-search row | `{type, term, name, url, index, item?, document?}`; `type` is `product`, `crosssell`, `category`, `page`, `suggestion`, `popular` or `see_all` (the "See all" link; `name` is the term), `item` and `document` (the Typesense document, only the requested `productFields`) only for products and cross-sells |
+| `typesense:autocomplete-results` | A header search shows products | `{term, items, documents}`; `items` are GA4 items, `documents` the Typesense documents in the same order (only the requested `productFields`) |
+| `typesense:no-results-suggestions` | A listing without results shows its suggested products | `{items, documents, listName}`; `listName` is `no_results_suggestions` |
 | `typesense:sort-change` | Shopper changes the sort | `{context, listName, sort, previous}` |
 | `typesense:filter-change` | Shopper adds or removes filters | `{context, listName, added, removed}` with `{field, value}` entries (price as `min-max`) |
 

@@ -10,7 +10,9 @@ This module has extension points for adding fields to the product document and t
 
 ## PHP events
 
-All events are dispatched through Magento's event manager, so register observers in your module's `etc/events.xml`. The event names are constants on `ProductDataBuilder` and `ProductSchemaProvider`.
+All events are dispatched through Magento's event manager. The event names are constants on `ProductDataBuilder` and `ProductSchemaProvider`.
+
+Register the observers in your module's global `etc/events.xml`, not in an area file such as `etc/frontend/events.xml` or `etc/adminhtml/events.xml`. Indexing runs in the cron, CLI, admin and queue consumer contexts, and the schema is also read on storefront requests. An observer registered for one area only makes the schema or the documents differ between them.
 
 Events that pass a `transport` hand you a `Magento\Framework\DataObject`: read the current value with `getData()`, write the changed value back with `setData()`.
 
@@ -38,7 +40,9 @@ An observer may add, change or remove any key of `document`. Guarantees:
 |-------------|--------------------------------|----------------------------------------------------------|
 | `transport` | `Magento\Framework\DataObject` | `fields` holds a list of Typesense field definitions.    |
 
-`fields` starts empty. Append field definitions as Typesense expects them (`['name' => 'uvp_price', 'type' => 'float', 'optional' => true]`). A field whose `name` already exists in the schema, or was added by an earlier observer, is dropped and a warning is logged. Change the schema, then reindex: a new field only exists in collections built after it was added.
+`fields` starts empty. Append field definitions as Typesense expects them (`['name' => 'uvp_price', 'type' => 'float', 'optional' => true]`). A field whose `name` already exists in the schema, or was added by an earlier observer, is dropped and a warning is logged. So is an entry that is not an array or has no non-empty string `name`; a `fields` value that is not an array is ignored as a whole. Change the schema, then reindex: a new field only exists in collections built after it was added.
+
+The event does not only fire while indexing. Storefront requests read the schema too (`FacetConfigBuilder` and `AutocompleteConfigViewModel` check that a configured field exists), so the event is also dispatched while category, search and header search blocks render. Keep the observer cheap (no queries, no remote calls) and deterministic: it must add the same fields on every call, or the storefront checks against fields the collection does not have.
 
 ### `run_as_root_typesense_product_category_data`
 
@@ -50,7 +54,17 @@ An observer may add, change or remove any key of `document`. Guarantees:
 | `store_id`  | `int`                           | The store the document is built for.                 |
 | `transport` | `Magento\Framework\DataObject`  | `category_data` holds the resolved category data.    |
 
-An observer may change `category_data`, for example to add or remove categories a product is shown in.
+`category_data` is an array with these keys, all of them required; an observer that changes it must keep every key:
+
+| Key               | Type       | Description                                                                 |
+|-------------------|------------|-----------------------------------------------------------------------------|
+| `categories`      | `string[]` | Category names; also joined into `categories_text`.                         |
+| `category_ids`    | `int[]`    | Ids of the categories the product is listed in, including anchor ancestors. |
+| `categories.lvl0` | `string[]` | Category paths of level 0, for the hierarchical category facet.             |
+| `categories.lvl1` | `string[]` | Category paths of level 1 (`Parent > Child`).                               |
+| `categories.lvl2` | `string[]` | Category paths of level 2.                                                  |
+
+An observer may change `category_data`, for example to add or remove categories a product is shown in. `category_ids` also decides which `category_position_<id>` sort fields the document gets (the "position" sort of category listings): one per id that has a Magento position for the product. Removing an id also removes the product's position in that category, and an id an observer adds has no position field.
 
 ### `run_as_root_typesense_product_collection_load_before`
 
@@ -62,11 +76,17 @@ An observer may change `category_data`, for example to add or remove categories 
 | `store_id`   | `int`                                                             | The store the batch is built for.                           |
 | `entity_ids` | `int[]`                                                           | The product ids of a partial reindex; empty for a full one. |
 
-An observer may modify the collection, for example `addAttributeToSelect()`, so that a document observer finds its attribute already loaded instead of triggering one query per product.
+The collection already selects all attributes (`addAttributeToSelect('*')`), so a document observer can read any product attribute without loading it. An observer may modify the collection, for example to leave products out of the index:
+
+```php
+$observer->getData('collection')->addAttributeToFilter('exclude_from_search_index', [['null' => true], ['eq' => 0]]);
+```
+
+A product the collection leaves out is not indexed; on a partial reindex its existing document is deleted.
 
 ## DI arguments
 
-Three classes take their extra values as constructor arguments. Set them in `di.xml`.
+Five classes take their extra values as constructor arguments: `SearchableAttributesProvider`, `FacetAttributeSource`, `FacetConfigBuilder`, `SortOptionPool` and `AutocompleteConfigViewModel`, each described below. Set them in `di.xml`.
 
 ### Searchable fields
 
@@ -105,7 +125,18 @@ Three classes take their extra values as constructor arguments. Set them in `di.
 
 ### Sort options
 
-`SortOptionPool` takes `extraOptions` (option key => option). Each option needs `label`, `value` (the Typesense `sort_by` expression) and `code`. An extra option cannot replace one of the fixed options. The key shows up in the "Sort Options" setting.
+`SortOptionPool` takes `extraOptions` (option key => option). Each option needs:
+
+- `label`: the text of the option in the sort menu.
+- `value`: the Typesense `sort_by` expression, for example `uvp_price:asc`.
+- `code`: the Magento sort-by code the option stands for, that is the attribute code a category's sort settings use (`price`, `name`, `position`). Ascending and descending options of one attribute share it, as `price_asc` and `price_desc` share `price`.
+
+The option key shows up in the "Sort Options" setting. An extra option cannot replace one of the fixed options.
+
+The listing matches `code` against the category's sort settings:
+
+- When a category restricts "Available Product Listing Sort By", only options whose `code` is in that list are offered, so add the code to the list of every category that restricts it. The admin list offers attributes with "Used for Sorting in Product Listing" set to Yes, so `code` must be such an attribute (here `uvp_price`) for the option to show on those categories.
+- When a category's "Default Product Listing Sort By" is that code, the listing sorts by the option, preferring an ascending `value`.
 
 ```xml
 <type name="RunAsRoot\TypeSense\Model\Listing\SortOptionPool">
@@ -114,8 +145,22 @@ Three classes take their extra values as constructor arguments. Set them in `di.
             <item name="uvp_price_asc" xsi:type="array">
                 <item name="label" xsi:type="string">UVP Price: Low to High</item>
                 <item name="value" xsi:type="string">uvp_price:asc</item>
-                <item name="code" xsi:type="string">uvp_price_asc</item>
+                <item name="code" xsi:type="string">uvp_price</item>
             </item>
+        </argument>
+    </arguments>
+</type>
+```
+
+### Header search product fields
+
+The header search requests only the document fields it reads (`include_fields`). `AutocompleteConfigViewModel` takes `extraProductFields` (a list of document field names) to request more fields, for example for the `documents` of the `typesense:autocomplete-results` event. They are appended to the default fields; duplicates are dropped.
+
+```xml
+<type name="RunAsRoot\TypeSense\ViewModel\Frontend\AutocompleteConfigViewModel">
+    <arguments>
+        <argument name="extraProductFields" xsi:type="array">
+            <item name="uvp_price" xsi:type="string">uvp_price</item>
         </argument>
     </arguments>
 </type>
@@ -133,8 +178,10 @@ When Alpine initialises a component, `window.runAsRootTypesense.applyExtensions(
 - Members are copied as property descriptors, so getters stay getters and are not evaluated at merge time.
 - Entries are applied in registration order, and a later entry wins over an earlier one and over the base member of the same name.
 - Entries for other components, and entries without an `extend` function, are skipped.
+- An `extend()` that throws is reported with `console.error` and skipped, and one that returns no object is skipped; the remaining entries still apply.
+- The registry is the `typesense.extensions` block (`extensions.phtml`). A theme that removes it gets the components without extensions.
 
-Initialisation happens on `alpine:init`. Register your entry before that: an inline script rendered in the page (it runs before Alpine starts) is early enough, a script loaded later is not. Queue by creating the array if it does not exist yet:
+Initialisation happens on `alpine:init`. Register your entry before that: an inline script rendered in the page (it runs before Alpine starts) is early enough, a script loaded later is not. An entry pushed after a component was built has no effect on it and raises no error. Queue by creating the array if it does not exist yet:
 
 ```js
 window.runAsRootTypesenseExtensions = window.runAsRootTypesenseExtensions || [];
@@ -184,6 +231,29 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
 
 Add the block to the `default` layout handle (or a handle your pages share), for example in the `before.body.end` container.
 
+### Wrapping a base method
+
+Because a later entry wins over the base member, an extension that returns `init()` replaces the component's own `init()`. To add to a base method instead, keep a reference to it and call it:
+
+```js
+window.runAsRootTypesenseExtensions = window.runAsRootTypesenseExtensions || [];
+window.runAsRootTypesenseExtensions.push({
+    component: 'listing',
+    extend(base) {
+        const baseInit = base.init;
+
+        return {
+            init() {
+                baseInit.call(this);
+                // Your own initialisation, with `this` being the component.
+            },
+        };
+    },
+});
+```
+
+`base` already holds the members of earlier entries, so `base.init` is the latest `init()` and the extensions chain.
+
 ### Using an added member in a theme template
 
 With Alpine CSP, expressions in templates are limited to property and method names: no inline expressions, no arguments. A template refers to an added member by its name:
@@ -201,6 +271,8 @@ The storefront components dispatch events on `window`, for tracking and analytic
 ### `typesense:autocomplete-results`
 
 Dispatched when a header search has completed and shows products.
+
+The documents contain only the fields the header search requests (`include_fields`), not the whole indexed document. Add the fields your listener reads with the `extraProductFields` DI argument, see [Header search product fields](#header-search-product-fields). This applies to the `document` of `typesense:suggestion-click` as well.
 
 | Detail key  | Description                                                              |
 |-------------|--------------------------------------------------------------------------|
@@ -220,7 +292,7 @@ Dispatched when a listing without results has loaded its suggested products and 
 
 ### `typesense:suggestion-click`
 
-Dispatched on a click on a suggestion row, product card or chip of the header search. The detail is `{type, term, name, url, index, item?, document?}`. `document` is the Typesense document of the clicked product, and is only present for product rows (like `item`).
+Dispatched on a click on a suggestion row, product card or chip of the header search. The detail is `{type, term, name, url, index, item?, document?}`. `document` is the Typesense document of the clicked product, and is only present for product rows (like `item`). It holds only the requested fields, as for `typesense:autocomplete-results`.
 
 ```js
 window.addEventListener('typesense:suggestion-click', (event) => {
@@ -303,7 +375,7 @@ class AddUvpPriceToDocument implements ObserverInterface
 }
 ```
 
-Make sure the product collection loads the attribute. In the same module, an observer on `run_as_root_typesense_product_collection_load_before` can call `$observer->getData('collection')->addAttributeToSelect('uvp_price')`.
+The product collection selects all attributes, so `uvp_price` is already loaded.
 
 The frontend extension of the previous section (`uvpPriceText` on `tile`) adds the value to the tile. In the theme's tile template:
 
@@ -311,4 +383,4 @@ The frontend extension of the previous section (`uvpPriceText` on `tile`) adds t
 <span x-show="uvpPriceText" class="text-gray-500 line-through" x-text="uvpPriceText"></span>
 ```
 
-Run `bin/magento typesense:reindex --entity=product` so the collection is created with the new field, and optionally add `uvp_price` as a facet and `uvp_price_asc` as a sort option with the DI arguments above.
+Run `bin/magento typesense:reindex --entity=product` so the collection is created with the new field, and optionally add `uvp_price` as a facet, a sort option (code `uvp_price`) and a header search field with the DI arguments above.

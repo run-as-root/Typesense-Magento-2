@@ -9,10 +9,14 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - Extension points for third-party modules, documented in `docs/extending.md`.
-- Four events around the product index: `run_as_root_typesense_product_document_build_after` (change the document through its `transport`; the core `id` is always restored and German decompounding runs on the resulting `name`), `run_as_root_typesense_product_schema_fields` (add schema fields; a field that duplicates an existing one is dropped with a warning), `run_as_root_typesense_product_category_data` (change the category data of a product) and `run_as_root_typesense_product_collection_load_before` (adjust the product collection before a batch is loaded).
+- Four events around the product index: `run_as_root_typesense_product_document_build_after` (change the document through its `transport`; the core `id` is always restored and German decompounding runs on the resulting `name`, skipped when an observer leaves no non-empty `name`), `run_as_root_typesense_product_schema_fields` (add schema fields; a field that duplicates an existing one, is not an array or has no non-empty string `name` is dropped with a warning; the event also fires on storefront requests), `run_as_root_typesense_product_category_data` (change the category data of a product) and `run_as_root_typesense_product_collection_load_before` (adjust the product collection before a batch is loaded).
 - DI arguments to expose extra fields: `extraFields` on `SearchableAttributesProvider`, `extraFacetFields` on `FacetAttributeSource` and `FacetConfigBuilder`, and `extraOptions` on the new `SortOptionPool`, which now feeds the sort option setting and the storefront sort options.
-- Frontend component extensions: modules queue `{ component, extend }` entries on `window.runAsRootTypesenseExtensions` to add methods and properties to the `tile`, `listing` and `headerSearch` Alpine components, merged by `window.runAsRootTypesense.applyExtensions`.
-- Window events `typesense:autocomplete-results` and `typesense:no-results-suggestions` with the Typesense documents of the shown products, and a `document` key on `typesense:suggestion-click`.
+- Frontend component extensions: modules queue `{ component, extend }` entries on `window.runAsRootTypesenseExtensions` to add methods and properties to the `tile`, `listing` and `headerSearch` Alpine components, merged by `window.runAsRootTypesense.applyExtensions` (block `typesense.extensions`). An `extend()` that throws is logged and skipped, and the components work unextended when a theme removes the block.
+- Window events `typesense:autocomplete-results` and `typesense:no-results-suggestions` with the Typesense documents of the shown products, and a `document` key on `typesense:suggestion-click`. Header search documents hold only the requested fields; modules add fields with the `extraProductFields` DI argument on `AutocompleteConfigViewModel`.
+
+### Changed
+
+- New constructor arguments: `ProductDataBuilder` takes `Magento\Framework\Event\ManagerInterface`, `ProductSchemaProvider` takes `ManagerInterface` and `Psr\Log\LoggerInterface`, `SortOptionProvider` and `SortOptionSource` take `SortOptionPool`, and `AutocompleteConfigViewModel` takes the optional `extraProductFields`. Subclasses and code that creates these classes with `new` must pass the required ones.
 
 ## [0.5.1] - 2026-12-01
 
