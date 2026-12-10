@@ -344,6 +344,12 @@
                     <validate>validate-digits validate-greater-than-zero</validate>
                     <comment>Boosting rules reorder products only within the same text-match bucket. More buckets keep relevance closer to the query; fewer give the rules more influence. Default 10.</comment>
                 </field>
+                <field id="recommended_tiebreak" translate="label comment" type="select"
+                       sortOrder="146" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Recommended Score as Relevance Tie-Break</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Orders equally relevant products by the recommended score. It has no effect until the products are reindexed with the score.</comment>
+                </field>
                 <field id="german_decompounding" translate="label comment" type="select"
                        sortOrder="150" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>German Decompounding</label>

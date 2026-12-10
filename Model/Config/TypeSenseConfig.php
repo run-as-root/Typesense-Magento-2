@@ -288,6 +288,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $buckets > 0 ? $buckets : 10;
     }
 
+    public function isRecommendedTiebreakEnabled(?int $storeId = null): bool
+    {
+        return $this->getFlag('search/recommended_tiebreak', $storeId);
+    }
+
     // Instant Search
     public function isInstantSearchEnabled(?int $storeId = null): bool
     {

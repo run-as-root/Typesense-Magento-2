@@ -340,6 +340,21 @@ final class ListingConfigViewModelTest extends TestCase
         self::assertSame('volume_percent_sort:asc', $config['defaultSort']);
     }
 
+    public function test_category_default_sort_recommended_selects_the_recommended_option(): void
+    {
+        $this->sortOptions = [
+            ['label' => 'Relevance', 'value' => '', 'code' => 'position'],
+            ['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended'],
+        ];
+        $this->collectionFields = ['name', 'price', 'recommended_score'];
+        $this->givenCategory(42, 'Gin', 'recommended', ['position', 'recommended']);
+        $this->givenCatalogLimits('12', '12');
+
+        $config = $this->sut->getConfig(ListingConfigViewModel::CONTEXT_CATEGORY);
+
+        self::assertSame('recommended_score:desc', $config['defaultSort']);
+    }
+
     public function test_sorts_by_fields_missing_from_the_live_collection_are_dropped_with_the_default_sort(): void
     {
         $this->collectionFields = ['price'];

@@ -46,6 +46,16 @@ final class SortOptionProviderTest extends TestCase
         ], $this->sut->getOptions(2));
     }
 
+    public function test_recommended_option_is_selectable_by_its_key(): void
+    {
+        $this->config->method('getSortOptionKeys')->willReturn(['recommended']);
+
+        self::assertSame(
+            [['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended']],
+            $this->sut->getOptions(2),
+        );
+    }
+
     public function test_both_directions_of_an_attribute_get_distinct_labels(): void
     {
         $this->config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc', 'attr:volume_percent:desc']);
@@ -75,13 +85,13 @@ final class SortOptionProviderTest extends TestCase
 
     public function test_configured_extra_option_is_returned(): void
     {
-        $extra = ['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended_score'];
+        $extra = ['label' => 'Popular', 'value' => 'popularity:desc', 'code' => 'popularity'];
         $sut = new SortOptionProvider(
             $this->config,
             $this->sortableAttributes,
-            new SortOptionPool(['recommended' => $extra]),
+            new SortOptionPool(['popular' => $extra]),
         );
-        $this->config->method('getSortOptionKeys')->willReturn(['recommended']);
+        $this->config->method('getSortOptionKeys')->willReturn(['popular']);
 
         self::assertSame([$extra], $sut->getOptions(2));
     }

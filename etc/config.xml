@@ -56,6 +56,7 @@
                 <use_cache>1</use_cache>
                 <cache_ttl>300</cache_ttl>
                 <boost_text_match_buckets>10</boost_text_match_buckets>
+                <recommended_tiebreak>0</recommended_tiebreak>
                 <searchable_attributes>{"_default_1":{"attribute":"name","weight":"10"},"_default_2":{"attribute":"sku","weight":"9"},"_default_3":{"attribute":"description","weight":"1"}}</searchable_attributes>
             </search>
             <instant_search>

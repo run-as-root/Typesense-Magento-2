@@ -8,8 +8,10 @@ use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Model\Boost\BoostSortBuilder;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Listing\CollectionFieldProvider;
 use RunAsRoot\TypeSense\Model\Search\SearchableAttributesProvider;
 use RunAsRoot\TypeSense\Model\Search\SearchParametersProvider;
 use RunAsRoot\TypeSense\Model\Search\SearchRequestParamsBuilder;
@@ -21,6 +23,8 @@ final class SearchRequestParamsBuilderTest extends TestCase
     private TypeSenseConfigInterface&MockObject $config;
     private BoostSortBuilder&MockObject $boostSortBuilder;
     private StoreManagerInterface&MockObject $storeManager;
+    private CollectionNameResolverInterface&MockObject $collectionNameResolver;
+    private CollectionFieldProvider&MockObject $fieldProvider;
     private SearchRequestParamsBuilder $sut;
 
     protected function setUp(): void
@@ -32,12 +36,16 @@ final class SearchRequestParamsBuilderTest extends TestCase
         $this->config = $this->createMock(TypeSenseConfigInterface::class);
         $this->boostSortBuilder = $this->createMock(BoostSortBuilder::class);
         $this->storeManager = $this->createMock(StoreManagerInterface::class);
+        $this->collectionNameResolver = $this->createMock(CollectionNameResolverInterface::class);
+        $this->fieldProvider = $this->createMock(CollectionFieldProvider::class);
         $this->sut = new SearchRequestParamsBuilder(
             $this->searchParametersProvider,
             $this->searchableAttributesProvider,
             $this->config,
             $this->boostSortBuilder,
             $this->storeManager,
+            $this->collectionNameResolver,
+            $this->fieldProvider,
         );
     }
 
@@ -72,6 +80,8 @@ final class SearchRequestParamsBuilderTest extends TestCase
             $this->config,
             $this->boostSortBuilder,
             $this->storeManager,
+            $this->collectionNameResolver,
+            $this->fieldProvider,
         );
 
         self::assertSame(
@@ -147,5 +157,58 @@ final class SearchRequestParamsBuilderTest extends TestCase
             '_text_match(buckets: 10):desc,_eval([(F1):10]):desc',
             $this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_SEARCH),
         );
+    }
+
+    public function test_relevance_sort_breaks_ties_by_recommended_score(): void
+    {
+        $this->givenTiebreakWithCollectionFields(['name', 'recommended_score']);
+        $this->boostSortBuilder->method('buildEvalClause')->willReturn(null);
+        $this->config->method('getBoostTextMatchBuckets')->with(2)->willReturn(10);
+
+        self::assertSame(
+            '_text_match(buckets: 10):desc,recommended_score:desc',
+            $this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2),
+        );
+    }
+
+    public function test_boost_clause_comes_before_the_tiebreak(): void
+    {
+        $this->givenTiebreakWithCollectionFields(['name', 'recommended_score']);
+        $this->boostSortBuilder->method('buildEvalClause')->willReturn('_eval([(F1):10])');
+        $this->config->method('getBoostTextMatchBuckets')->with(2)->willReturn(10);
+
+        self::assertSame(
+            '_text_match(buckets: 10):desc,_eval([(F1):10]):desc,recommended_score:desc',
+            $this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_CATEGORY, 2),
+        );
+    }
+
+    public function test_no_tiebreak_without_the_field_in_the_collection(): void
+    {
+        $this->givenTiebreakWithCollectionFields(['name', 'price']);
+        $this->boostSortBuilder->method('buildEvalClause')->willReturn(null);
+
+        self::assertNull($this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2));
+    }
+
+    public function test_disabled_tiebreak_does_not_look_up_the_collection(): void
+    {
+        $this->config->method('isRecommendedTiebreakEnabled')->with(2)->willReturn(false);
+        $this->boostSortBuilder->method('buildEvalClause')->willReturn(null);
+        $this->collectionNameResolver->expects(self::never())->method('resolve');
+        $this->fieldProvider->expects(self::never())->method('getFieldNames');
+
+        self::assertNull($this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2));
+    }
+
+    /** @param list<string> $fields */
+    private function givenTiebreakWithCollectionFields(array $fields): void
+    {
+        $store = $this->createMock(StoreInterface::class);
+        $store->method('getCode')->willReturn('de');
+        $this->storeManager->method('getStore')->with(2)->willReturn($store);
+        $this->config->method('isRecommendedTiebreakEnabled')->with(2)->willReturn(true);
+        $this->collectionNameResolver->method('resolve')->with('product', 'de', 2)->willReturn('rar_product_de');
+        $this->fieldProvider->method('getFieldNames')->with('rar_product_de')->willReturn($fields);
     }
 }

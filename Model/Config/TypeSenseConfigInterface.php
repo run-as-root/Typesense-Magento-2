@@ -117,6 +117,11 @@ interface TypeSenseConfigInterface
      */
     public function getBoostTextMatchBuckets(?int $storeId = null): int;
 
+    /**
+     * Whether relevance ordering falls back to the recommended score for equally relevant products.
+     */
+    public function isRecommendedTiebreakEnabled(?int $storeId = null): bool;
+
     public function isInstantSearchEnabled(?int $storeId = null): bool;
 
     public function getProductsPerPage(?int $storeId = null): int;

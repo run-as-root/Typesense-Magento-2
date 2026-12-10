@@ -193,6 +193,7 @@ Store-view scope. These drive the search page, autocomplete product results and 
 | Enable Server-Side Search Cache | Yes | Typesense caches identical search requests in memory (`use_cache`) |
 | Search Cache TTL (seconds) | 300 | `cache_ttl` |
 | Boosting Rule Text Match Buckets | 10 | `_text_match(buckets: N)` used with boosting rules (see [Boosting Rules](#boosting-rules)) |
+| Recommended Score as Relevance Tie-Break | No | Orders equally relevant products by `recommended_score` after the text match (and after the boosting rules): `_text_match(buckets: N):desc[,_eval(…):desc],recommended_score:desc`. Applies to search, autocomplete and category pages without a position sort; only takes effect once the products are reindexed with the score. With boosting rules and "in stock first" both active the listing keeps only two sort clauses besides the stock one, so the tie-break is dropped |
 | German Decompounding | No | Index the product name plus the tails of its German compound words ("Treppensackkarre" → "Treppensackkarre Sackkarre Karre") in `name_decompounded`. Add "Name (decompounded)" to Searchable Attributes to search it, but only after the full reindex has finished: a row added earlier makes every search in the store fail. Reindex |
 | Never Split Words Of | — | Product attribute whose words (e.g. a product line name) are never split. Reindex |
 
@@ -297,6 +298,7 @@ Choose which sort options are available to customers on search results and categ
 | Best Selling | Based on sales order data |
 | Top Rated | Based on review ratings |
 | Most Reviewed | Based on review count |
+| Recommended | Highest `recommended_score` first (see [Recommended Sort](#recommended-sort-settings)); not enabled by default, and also offered as a category sort code, so a category can use it as its default sort |
 | *Attribute* (ascending / descending) | One pair per product attribute with "Used for Sorting in Product Listing" = Yes (e.g. "Alcohol Vol.-% (ascending)", key `attr:volume_percent:asc`) |
 
 Options appear in the order they are configured (store-view scope).

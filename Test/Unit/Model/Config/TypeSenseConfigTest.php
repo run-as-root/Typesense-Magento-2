@@ -251,6 +251,15 @@ final class TypeSenseConfigTest extends TestCase
         self::assertSame(300, $this->sut->getSearchCacheTtl());
     }
 
+    public function test_recommended_tiebreak_reads_search_group(): void
+    {
+        $this->scopeConfig->method('isSetFlag')
+            ->willReturnCallback(static fn (string $path, string $scope, ?int $storeId): bool => $path === 'run_as_root_typesense/search/recommended_tiebreak' && $storeId === 2);
+
+        self::assertTrue($this->sut->isRecommendedTiebreakEnabled(2));
+        self::assertFalse($this->sut->isRecommendedTiebreakEnabled(3));
+    }
+
     public function test_boost_text_match_buckets_reads_search_group(): void
     {
         $this->scopeConfig->method('getValue')

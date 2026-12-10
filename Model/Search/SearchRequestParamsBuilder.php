@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Model\Search;
 
 use Magento\Store\Model\StoreManagerInterface;
+use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Model\Boost\BoostSortBuilder;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Listing\CollectionFieldProvider;
 
 class SearchRequestParamsBuilder
 {
@@ -14,12 +16,16 @@ class SearchRequestParamsBuilder
     public const string CONTEXT_AUTOCOMPLETE = 'autocomplete';
     public const string CONTEXT_CATEGORY = 'category';
 
+    private const string RECOMMENDED_SORT = 'recommended_score:desc';
+
     public function __construct(
         private readonly SearchParametersProvider $searchParametersProvider,
         private readonly SearchableAttributesProvider $searchableAttributesProvider,
         private readonly TypeSenseConfigInterface $config,
         private readonly BoostSortBuilder $boostSortBuilder,
         private readonly StoreManagerInterface $storeManager,
+        private readonly CollectionNameResolverInterface $collectionNameResolver,
+        private readonly CollectionFieldProvider $fieldProvider,
     ) {
     }
 
@@ -46,22 +52,44 @@ class SearchRequestParamsBuilder
     /**
      * sort_by for "relevance" ordering; null lets Typesense use its default text-match sort.
      * Text match is bucketed so boosting rules reorder products of similar relevance without
-     * lifting a weak match above a strong one.
+     * lifting a weak match above a strong one. With the recommended tie-break enabled and the
+     * score indexed, products of equal relevance are ordered by their recommended score last.
      */
     public function getRelevanceSortBy(string $context, ?int $storeId = null): ?string
     {
         $storeId ??= (int) $this->storeManager->getStore()->getId();
         $evalClause = $this->boostSortBuilder->buildEvalClause($context, $storeId);
 
-        if ($evalClause === null) {
+        $tiebreakClauses = [];
+        if ($evalClause !== null) {
+            $tiebreakClauses[] = $evalClause . ':desc';
+        }
+        if ($this->hasRecommendedTiebreak($storeId)) {
+            $tiebreakClauses[] = self::RECOMMENDED_SORT;
+        }
+
+        if ($tiebreakClauses === []) {
             return null;
         }
 
         return sprintf(
-            '_text_match(buckets: %d):desc,%s:desc',
+            '_text_match(buckets: %d):desc,%s',
             $this->config->getBoostTextMatchBuckets($storeId),
-            $evalClause,
+            implode(',', $tiebreakClauses),
         );
+    }
+
+    // A collection built before the score existed rejects sorting by it, which fails every search.
+    private function hasRecommendedTiebreak(int $storeId): bool
+    {
+        if (!$this->config->isRecommendedTiebreakEnabled($storeId)) {
+            return false;
+        }
+
+        $store = $this->storeManager->getStore($storeId);
+        $collection = $this->collectionNameResolver->resolve('product', $store->getCode(), $storeId);
+
+        return in_array('recommended_score', $this->fieldProvider->getFieldNames($collection), true);
     }
 
     /** @param string[] $queryBy */
