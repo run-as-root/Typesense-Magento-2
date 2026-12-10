@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
+### Added
+
+- Extension points for third-party modules, documented in `docs/extending.md`.
+- Four events around the product index: `run_as_root_typesense_product_document_build_after` (change the document through its `transport`; the core `id` is always restored and German decompounding runs on the resulting `name`), `run_as_root_typesense_product_schema_fields` (add schema fields; a field that duplicates an existing one is dropped with a warning), `run_as_root_typesense_product_category_data` (change the category data of a product) and `run_as_root_typesense_product_collection_load_before` (adjust the product collection before a batch is loaded).
+- DI arguments to expose extra fields: `extraFields` on `SearchableAttributesProvider`, `extraFacetFields` on `FacetAttributeSource` and `FacetConfigBuilder`, and `extraOptions` on the new `SortOptionPool`, which now feeds the sort option setting and the storefront sort options.
+- Frontend component extensions: modules queue `{ component, extend }` entries on `window.runAsRootTypesenseExtensions` to add methods and properties to the `tile`, `listing` and `headerSearch` Alpine components, merged by `window.runAsRootTypesense.applyExtensions`.
+- Window events `typesense:autocomplete-results` and `typesense:no-results-suggestions` with the Typesense documents of the shown products, and a `document` key on `typesense:suggestion-click`.
+
 ## [0.5.1] - 2026-12-01
 
 ### Fixed

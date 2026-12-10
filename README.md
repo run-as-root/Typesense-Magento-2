@@ -46,6 +46,7 @@ Open-source [Typesense](https://typesense.org) search integration for Magento 2 
 - Category listings in the merchandised order (Magento category positions)
 - CLI commands for reindexing, collection management, health checks and the ElasticSuite migration
 - Cron-based and message-queue-based background reindexing
+- Extension points (events, DI arguments, frontend component extensions) for adding fields and storefront behaviour — see [docs/extending.md](docs/extending.md)
 - Conversational search (RAG) with AI-generated answers powered by OpenAI + Typesense embeddings
 - Product recommendations on the product detail page using vector similarity search
 - CSP whitelist for Typesense API endpoints
