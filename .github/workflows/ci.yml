@@ -21,7 +21,7 @@ jobs:
     outputs:
       matrix: ${{ steps.supported-version.outputs.matrix }}
     steps:
-      - uses: graycoreio/github-actions-magento2/supported-version@v9.1.0
+      - uses: graycoreio/github-actions-magento2/supported-version@v9.3.0
         id: supported-version
         with:
           kind: custom
@@ -30,7 +30,7 @@ jobs:
 
   check-extension:
     needs: compute_matrix
-    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@v9.1.0
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@v9.3.0
     with:
       matrix: ${{ needs.compute_matrix.outputs.matrix }}
       fail-fast: false
@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: graycoreio/github-actions-magento2/setup-magento@v9.1.0
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.3.0
         id: setup
         with:
           php-version: "8.3"
