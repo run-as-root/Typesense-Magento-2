@@ -165,9 +165,11 @@ class ProductDataBuilder
         );
         $document = ['id' => (string) $productId] + $transport->getData('document');
 
-        if ($this->config->isGermanDecompoundingEnabled($storeId)) {
+        // An observer may have removed or replaced the name; without a usable one there is nothing to decompound.
+        $name = $document['name'] ?? null;
+        if (is_string($name) && $name !== '' && $this->config->isGermanDecompoundingEnabled($storeId)) {
             $document[NameDecompounder::FIELD] = $this->nameDecompounder->decompound(
-                $document['name'],
+                $name,
                 $this->getSkipWordsSource($product, $storeId),
                 $storeId,
             );

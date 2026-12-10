@@ -408,6 +408,36 @@ final class ProductDataBuilderTest extends TestCase
         self::assertSame('Garten Stuhl', $result['name_decompounded']);
     }
 
+    /** @return array<string, array{callable(array<string, mixed>): array<string, mixed>}> */
+    public static function unusableNameProvider(): array
+    {
+        return [
+            'name removed' => [static function (array $document): array {
+                unset($document['name']);
+
+                return $document;
+            }],
+            'name emptied' => [static fn (array $document): array => ['name' => ''] + $document],
+            'name not a string' => [static fn (array $document): array => ['name' => ['Gartenstuhl']] + $document],
+        ];
+    }
+
+    /** @param callable(array<string, mixed>): array<string, mixed> $change */
+    #[DataProvider('unusableNameProvider')]
+    public function test_decompounding_is_skipped_when_observer_leaves_no_usable_name(callable $change): void
+    {
+        $product = $this->createProductMock(name: 'Original');
+        $this->stubEmptyProductData($product);
+        $this->config->method('isGermanDecompoundingEnabled')->willReturn(true);
+        $this->stubObserverDocument($change);
+        $this->nameDecompounder = $this->createMock(NameDecompounder::class);
+        $this->nameDecompounder->expects(self::never())->method('decompound');
+
+        $result = $this->buildSut()->build($product, 1);
+
+        self::assertArrayNotHasKey('name_decompounded', $result);
+    }
+
     /** @param callable(array<string, mixed>): array<string, mixed> $change */
     private function stubObserverDocument(callable $change): void
     {
