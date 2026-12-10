@@ -23,6 +23,8 @@ class FacetConfigBuilder
         private readonly TypeSenseConfigInterface $config,
         private readonly ProductSchemaProviderInterface $schemaProvider,
         private readonly EavConfig $eavConfig,
+        /** @var array<string, string> $extraFacetFields code => label of facet fields other modules add */
+        private readonly array $extraFacetFields = [],
     ) {
     }
 
@@ -123,6 +125,10 @@ class FacetConfigBuilder
 
         if ($attribute !== null) {
             return (string) $attribute->getStoreLabel($storeId);
+        }
+
+        if (isset($this->extraFacetFields[$field])) {
+            return (string) __($this->extraFacetFields[$field]);
         }
 
         return ucwords(str_replace(['_', '.'], ' ', $field));

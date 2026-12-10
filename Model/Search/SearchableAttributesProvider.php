@@ -28,6 +28,8 @@ class SearchableAttributesProvider
     public function __construct(
         private readonly TypeSenseConfigInterface $config,
         private readonly ProductAttributeRepositoryInterface $attributeRepository,
+        /** @var array<string, string> $extraFields code => label of fields other modules add to the document */
+        private readonly array $extraFields = [],
     ) {
     }
 
@@ -35,6 +37,9 @@ class SearchableAttributesProvider
     public function getOptions(?int $storeId = null): array
     {
         $options = self::CORE_FIELDS;
+        foreach ($this->extraFields as $code => $label) {
+            $options[$code] = (string) __($label);
+        }
 
         $additional = $this->config->getAdditionalAttributes($storeId);
         foreach ($additional as $code) {
@@ -48,7 +53,7 @@ class SearchableAttributesProvider
     public function getWeightedFields(?int $storeId = null): array
     {
         $additional = $this->config->getAdditionalAttributes($storeId);
-        $indexed = array_flip(array_merge(array_keys(self::CORE_FIELDS), $additional));
+        $indexed = array_flip(array_merge(array_keys(self::CORE_FIELDS), array_keys($this->extraFields), $additional));
         if (!$this->config->isGermanDecompoundingEnabled($storeId)) {
             unset($indexed[NameDecompounder::FIELD]);
         }

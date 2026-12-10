@@ -13,6 +13,8 @@ class FacetAttributeSource implements OptionSourceInterface
 {
     public function __construct(
         private readonly ProductAttributeSource $productAttributeSource,
+        /** @var array<string, string> $extraFacetFields code => label of facet fields other modules add */
+        private readonly array $extraFacetFields = [],
     ) {
     }
 
@@ -26,6 +28,10 @@ class FacetAttributeSource implements OptionSourceInterface
                 ['value' => 'is_new', 'label' => (string) __('New (is_new)')],
             ],
         ];
+
+        foreach ($this->extraFacetFields as $code => $label) {
+            $core['value'][] = ['value' => $code, 'label' => (string) __('%1 (%2)', __($label), $code)];
+        }
 
         return array_merge([$core], $this->productAttributeSource->toOptionArray());
     }
