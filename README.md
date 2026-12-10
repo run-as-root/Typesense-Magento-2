@@ -362,7 +362,7 @@ This means the live alias (`rar_product`) always points at a fully populated col
 
 ### Magento Indexer Integration
 
-The module registers standard Magento indexers and supports incremental updates via MView (MySQL change log). After configuration changes or new product saves, the relevant indexer is flagged and can be reindexed via the standard `bin/magento indexer:reindex` command.
+The module registers standard Magento indexers and supports incremental updates via MView (MySQL change log). After configuration changes or new product saves, the relevant indexer is flagged and can be reindexed via the standard `bin/magento indexer:reindex` command. The product index depends on the price index (`catalog_product_price`), and its MView also subscribes to media gallery and tier price changes (`catalog_product_entity_media_gallery_value`, `catalog_product_entity_tier_price`).
 
 ### Search Suggestions
 

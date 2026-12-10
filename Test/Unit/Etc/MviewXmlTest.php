@@ -19,6 +19,8 @@ final class MviewXmlTest extends TestCase
             'category assignment and position' => ['catalog_category_product', 'product_id'],
             'parent/child relation' => ['catalog_product_relation', 'parent_id'],
             'cross-sell and other product links' => ['catalog_product_link', 'product_id'],
+            'gallery image changes' => ['catalog_product_entity_media_gallery_value', 'entity_id'],
+            'tier price changes' => ['catalog_product_entity_tier_price', 'entity_id'],
         ];
     }
 

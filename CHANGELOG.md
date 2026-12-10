@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- The product index depends on the price index (`catalog_product_price`) and is updated when product gallery images or tier prices change (MView subscriptions on `catalog_product_entity_media_gallery_value` and `catalog_product_entity_tier_price`). Run `setup:upgrade` to create the triggers.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added
