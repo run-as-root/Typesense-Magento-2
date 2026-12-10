@@ -42,6 +42,7 @@ class ProductEntityIndexer implements EntityIndexerInterface, CollectionSettings
         $collection = $this->dataBuilder->getProductCollection($entityIds, $storeId);
         $this->dataBuilder->preloadChildren($collection, $storeId);
         $this->dataBuilder->preloadCrossSells($collection);
+        $this->dataBuilder->preloadSalesCounts($collection, $storeId);
         $productIds = array_map('intval', array_keys($collection->getItems()));
         $positions = $this->positionResolver->load($productIds);
 

@@ -75,7 +75,6 @@ final class ProductDataBuilderTest extends TestCase
         $this->urlResolver = $this->createMock(UrlResolverInterface::class);
         $this->collectionFactory = $this->createMock(ProductCollectionFactory::class);
         $this->salesCountResolver = $this->createMock(SalesCountResolverInterface::class);
-        $this->salesCountResolver->method('getSalesCount')->willReturn(0);
 
         $this->reviewResolver = $this->createMock(ReviewResolverInterface::class);
         $this->reviewResolver->method('getRatingSummary')->willReturn(0);
@@ -1156,6 +1155,30 @@ final class ProductDataBuilderTest extends TestCase
         $this->crossSellResolver->expects(self::once())->method('preload')->with([1, 2, 3]);
 
         $this->sut->preloadCrossSells($collection);
+    }
+
+    public function test_build_holds_the_sales_count_of_the_store(): void
+    {
+        $product = $this->createProductMock(id: 7);
+        $this->stubEmptyProductData($product);
+        $this->salesCountResolver->method('getSalesCount')->with(7, 3)->willReturn(11);
+
+        $document = $this->sut->build($product, 3);
+
+        self::assertNotNull($document);
+        self::assertSame(11, $document['sales_count']);
+    }
+
+    public function test_preload_sales_counts_resolves_every_product_of_the_batch(): void
+    {
+        $collection = $this->createMock(ProductCollection::class);
+        $collection->method('getItems')->willReturn([
+            1 => $this->createProductMock(id: 1),
+            2 => $this->createProductMock(id: 2),
+        ]);
+        $this->salesCountResolver->expects(self::once())->method('preload')->with([1, 2], 3);
+
+        $this->sut->preloadSalesCounts($collection, 3);
     }
 
     /**

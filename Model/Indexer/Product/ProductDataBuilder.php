@@ -91,6 +91,21 @@ class ProductDataBuilder
     }
 
     /**
+     * Resolves the sales counts of the whole batch at once, so build() does not query them per product.
+     */
+    public function preloadSalesCounts(ProductCollection $collection, int $storeId): void
+    {
+        $productIds = [];
+        /** @var Product[] $products */
+        $products = $collection->getItems();
+        foreach ($products as $product) {
+            $productIds[] = (int) $product->getId();
+        }
+
+        $this->salesCountResolver->preload($productIds, $storeId);
+    }
+
+    /**
      * Build a Typesense document array from a product, or null when the product must not be indexed.
      *
      * @return array<string, mixed>|null
@@ -147,7 +162,7 @@ class ProductDataBuilder
             $document['short_description'] = strip_tags((string) $shortDescription);
         }
 
-        $document['sales_count'] = $this->salesCountResolver->getSalesCount($productId);
+        $document['sales_count'] = $this->salesCountResolver->getSalesCount($productId, $storeId);
         $document['rating_summary'] = $this->reviewResolver->getRatingSummary($productId, $storeId);
         $document['review_count'] = $this->reviewResolver->getReviewCount($productId, $storeId);
         $document['crosssell_ids'] = $this->crossSellResolver->getCrossSellIds($productId);

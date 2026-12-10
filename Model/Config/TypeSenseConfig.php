@@ -444,6 +444,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $this->getFlag('indexing/exclude_out_of_stock', $storeId);
     }
 
+    public function getSalesCountPeriodDays(?int $storeId = null): int
+    {
+        return max(0, $this->getIntOrDefault('indexing/sales_count_period_days', 0, $storeId));
+    }
+
     public function getAdditionalAttributes(?int $storeId = null): array
     {
         $value = (string) $this->getValue('indexing/additional_attributes', $storeId);

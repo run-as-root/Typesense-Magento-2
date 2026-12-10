@@ -147,6 +147,7 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Suggestion Check Schedule | `20 * * * *` | Cron schedule of the suggestion check (`typesense_suggestion_prune`); new queries are hidden until it has run |
 | Additional Attributes to Index | — | Extra product attributes to include in the Typesense index (see below) |
 | Exclude Out-of-Stock Products | No | Leaves products that are not salable (grouped parents: no salable child) out of the index; they are removed on their next update. Run a full product reindex after changing it |
+| Sales Count Period (Days) | 0 | Period of `sales_count`: 0 = all time, otherwise the last N days of the store view's bestseller statistics (a parent counts its children's sales too). Refresh the statistics (Reports > Refresh Statistics or cron) and run a full product reindex after changing it |
 | Zero-Downtime Reindex | Yes | Use alias swap strategy for live reindexing |
 | Enable Cron Reindex | No | Schedule automatic reindexing |
 | Cron Schedule | `0 2 * * *` | Cron expression for scheduled reindex |

@@ -177,6 +177,8 @@ interface TypeSenseConfigInterface
 
     public function isExcludeOutOfStock(?int $storeId = null): bool;
 
+    public function getSalesCountPeriodDays(?int $storeId = null): int;
+
     /** @return string[] */
     public function getAdditionalAttributes(?int $storeId = null): array;
 

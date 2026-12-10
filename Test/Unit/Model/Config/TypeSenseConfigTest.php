@@ -572,6 +572,29 @@ final class TypeSenseConfigTest extends TestCase
         self::assertTrue($this->sut->isExcludeOutOfStock(3));
     }
 
+    public function test_sales_count_period_days_reads_the_store_value(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->with('run_as_root_typesense/indexing/sales_count_period_days', ScopeInterface::SCOPE_STORE, 3)
+            ->willReturn('30');
+
+        self::assertSame(30, $this->sut->getSalesCountPeriodDays(3));
+    }
+
+    public function test_sales_count_period_days_defaults_to_all_time(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn(null);
+
+        self::assertSame(0, $this->sut->getSalesCountPeriodDays(3));
+    }
+
+    public function test_sales_count_period_days_is_never_negative(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn('-5');
+
+        self::assertSame(0, $this->sut->getSalesCountPeriodDays(3));
+    }
+
     public function test_sort_option_keys_are_trimmed_and_empty_ones_dropped(): void
     {
         $this->scopeConfig->method('getValue')

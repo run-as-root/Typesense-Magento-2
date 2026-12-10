@@ -161,6 +161,12 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>Products that are not salable are left out of the index and removed on their next update. Run a full product reindex after changing it.</comment>
                 </field>
+                <field id="sales_count_period_days" translate="label comment" type="text"
+                       sortOrder="58" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Sales Count Period (Days)</label>
+                    <validate>validate-digits</validate>
+                    <comment>0 = all time. Counts ordered quantity from Magento's bestseller statistics of this store view; refresh them (Reports > Refresh Statistics or cron). Full reindex needed.</comment>
+                </field>
                 <field id="zero_downtime_enabled" translate="label comment" type="select"
                        sortOrder="60" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Zero-Downtime Reindexing</label>
