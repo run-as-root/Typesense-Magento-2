@@ -64,7 +64,51 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertSame('float', $this->findField($fields, 'price')['type']);
     }
 
-    /** @param list<array<string, mixed>> $extensionFields */
+    public function test_extension_field_added_twice_keeps_first_and_warns_once(): void
+    {
+        $this->stubObserverFields([
+            ['name' => 'uvp_price', 'type' => 'float'],
+            ['name' => 'uvp_price', 'type' => 'string'],
+        ]);
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('uvp_price'));
+
+        $fields = $this->sut->getFields();
+
+        self::assertCount(1, array_keys(array_column($fields, 'name'), 'uvp_price', true));
+        self::assertSame('float', $this->findField($fields, 'uvp_price')['type']);
+    }
+
+    public function test_invalid_extension_fields_are_skipped_and_logged(): void
+    {
+        $this->stubObserverFields([
+            'not an array',
+            ['type' => 'float'],
+            ['name' => '', 'type' => 'float'],
+            ['name' => 42, 'type' => 'float'],
+            ['name' => 'uvp_price', 'type' => 'float'],
+        ]);
+        $this->logger->expects(self::exactly(4))->method('warning');
+
+        $fields = $this->sut->getFields();
+
+        self::assertSame(['name' => 'uvp_price', 'type' => 'float'], $fields[array_key_last($fields)]);
+    }
+
+    public function test_non_array_extension_fields_are_ignored_and_logged(): void
+    {
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data): void {
+                $data['transport']->setData('fields', 'uvp_price');
+            },
+        );
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('string'));
+
+        $fields = $this->sut->getFields();
+
+        self::assertSame('categories_text', $fields[array_key_last($fields)]['name']);
+    }
+
+    /** @param list<mixed> $extensionFields */
     private function stubObserverFields(array $extensionFields): void
     {
         $this->eventManager->method('dispatch')->willReturnCallback(

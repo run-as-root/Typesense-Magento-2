@@ -147,9 +147,26 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
         $transport = new DataObject(['fields' => []]);
         $this->eventManager->dispatch(self::EVENT_SCHEMA_FIELDS, ['transport' => $transport]);
 
+        $extensionFields = $transport->getData('fields');
+        if (!is_array($extensionFields)) {
+            $this->logger->warning(sprintf(
+                'Typesense schema fields set by an observer must be an array, got %s; they were ignored.',
+                get_debug_type($extensionFields),
+            ));
+
+            return $fields;
+        }
+
         $knownNames = array_column($fields, 'name');
-        foreach ($transport->getData('fields') as $extensionField) {
-            $name = $extensionField['name'];
+        foreach ($extensionFields as $extensionField) {
+            $name = is_array($extensionField) ? ($extensionField['name'] ?? null) : null;
+            if (!is_string($name) || $name === '') {
+                $this->logger->warning(
+                    'Typesense schema field added by an observer has no non-empty string "name" and was ignored.',
+                );
+                continue;
+            }
+
             if (in_array($name, $knownNames, true)) {
                 $this->logger->warning(sprintf(
                     'Typesense schema field "%s" added by an observer already exists and was ignored.',
