@@ -116,9 +116,10 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
             $fields[] = ['name' => NameDecompounder::FIELD, 'type' => 'string', 'optional' => true];
         }
 
+        // Extension fields get the same infix and stem flags, as the admin offers them as infix fields too.
         $fields = array_map(
             fn(array $field): array => $this->applyTextFlags($field, $infixFields, $stemFields),
-            $fields,
+            $this->appendExtensionFields($fields),
         );
 
         // Auto-embedding for conversational/semantic search
@@ -135,7 +136,7 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
             ];
         }
 
-        return $this->appendExtensionFields($fields);
+        return $fields;
     }
 
     /**
@@ -190,7 +191,7 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
      */
     private function applyTextFlags(array $field, array $infixFields, array $stemFields): array
     {
-        if (!in_array($field['type'], ['string', 'string[]'], true)) {
+        if (!in_array($field['type'] ?? null, ['string', 'string[]'], true)) {
             return $field;
         }
 

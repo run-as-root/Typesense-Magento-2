@@ -553,6 +553,23 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertArrayNotHasKey('infix', $this->findField($fields, 'price'));
     }
 
+    public function test_extension_fields_get_infix_and_stem_flags_like_core_fields(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn([]);
+        $config->method('isInfixEnabled')->willReturn(true);
+        $config->method('getInfixFields')->willReturn(['uvp_label']);
+        $config->method('isStemEnabled')->willReturn(true);
+        $this->stubObserverFields([
+            ['name' => 'uvp_label', 'type' => 'string', 'optional' => true],
+            ['name' => 'uvp_price', 'optional' => true],
+        ]);
+        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+
+        self::assertTrue($this->findField($fields, 'uvp_label')['infix']);
+        self::assertArrayNotHasKey('infix', $this->findField($fields, 'uvp_price'));
+    }
+
     public function test_infix_flag_absent_when_disabled(): void
     {
         $config = $this->createMock(TypeSenseConfigInterface::class);
