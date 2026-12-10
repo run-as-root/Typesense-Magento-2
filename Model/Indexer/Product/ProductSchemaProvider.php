@@ -26,7 +26,7 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
         'id', 'product_id', 'name', 'sku', 'url', 'image_url', 'price', 'final_price', 'regular_price',
         'description', 'short_description', 'categories', 'category_ids', 'categories.lvl0', 'categories.lvl1',
         'categories.lvl2', 'in_stock', 'is_new', 'type_id', 'visibility', 'created_at', 'updated_at',
-        'sales_count', 'rating_summary', 'review_count', 'children', 'children_text', 'crosssell_ids',
+        'sales_count', 'recommended_score', 'rating_summary', 'review_count', 'children', 'children_text', 'crosssell_ids',
         'categories_text',
         NameDecompounder::FIELD, 'embedding',
     ];
@@ -82,6 +82,7 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
             ['name' => 'created_at', 'type' => 'int64'],
             ['name' => 'updated_at', 'type' => 'int64'],
             ['name' => 'sales_count', 'type' => 'int32'],
+            ['name' => 'recommended_score', 'type' => 'int32', 'optional' => true],
             ['name' => 'rating_summary', 'type' => 'int32'],
             ['name' => 'review_count', 'type' => 'int32'],
             // Display-only listing data for grouped products; the parent's attribute fields and children_text

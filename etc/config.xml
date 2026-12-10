@@ -104,6 +104,13 @@
                 <enabled>0</enabled>
                 <limit>8</limit>
             </recommendations>
+            <recommended_sort>
+                <new_weight>0</new_weight>
+                <discount_weight>0</discount_weight>
+                <rating_weight>0</rating_weight>
+                <sales_weight>0</sales_weight>
+                <sales_full_score>100</sales_full_score>
+            </recommended_sort>
             <tracking>
                 <ga4_datalayer>0</ga4_datalayer>
             </tracking>

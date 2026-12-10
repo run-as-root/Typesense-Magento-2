@@ -454,6 +454,19 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return max(0, $this->getIntOrDefault('indexing/sales_count_period_days', 0, $storeId));
     }
 
+    public function getRecommendedSignalWeight(string $code, ?int $storeId = null): float
+    {
+        return max(0.0, (float) $this->getValue('recommended_sort/' . $code . '_weight', $storeId));
+    }
+
+    // A full score of 0 or less would divide by zero, so it falls back to the default.
+    public function getRecommendedSalesFullScore(?int $storeId = null): int
+    {
+        $fullScore = $this->getIntOrDefault('recommended_sort/sales_full_score', 100, $storeId);
+
+        return $fullScore > 0 ? $fullScore : 100;
+    }
+
     public function getAdditionalAttributes(?int $storeId = null): array
     {
         $value = (string) $this->getValue('indexing/additional_attributes', $storeId);

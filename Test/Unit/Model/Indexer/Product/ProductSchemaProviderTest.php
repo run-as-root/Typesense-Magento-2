@@ -374,6 +374,14 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertSame('int32', $field['type']);
     }
 
+    public function test_recommended_score_is_an_optional_int32(): void
+    {
+        $field = $this->findField($this->sut->getFields(), 'recommended_score');
+
+        self::assertSame('int32', $field['type']);
+        self::assertTrue($field['optional']);
+    }
+
     public function test_cross_sell_ids_are_an_optional_int32_array(): void
     {
         $field = $this->findField($this->sut->getFields(), 'crosssell_ids');
@@ -476,8 +484,8 @@ final class ProductSchemaProviderTest extends TestCase
         $coreNames = ['id', 'product_id', 'name', 'sku', 'url', 'image_url', 'price',
             'final_price', 'regular_price', 'description', 'short_description', 'categories', 'category_ids',
             'categories.lvl0', 'categories.lvl1', 'categories.lvl2', 'in_stock', 'is_new', 'type_id',
-            'visibility', 'created_at', 'updated_at', 'sales_count', 'rating_summary', 'review_count',
-            'children', 'children_text', 'crosssell_ids', 'categories_text'];
+            'visibility', 'created_at', 'updated_at', 'sales_count', 'recommended_score', 'rating_summary',
+            'review_count', 'children', 'children_text', 'crosssell_ids', 'categories_text'];
 
         self::assertSame($coreNames, $fieldNames);
     }

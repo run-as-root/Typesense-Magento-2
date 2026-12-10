@@ -19,6 +19,7 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\Decompound\NameDecompounder;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CompositeChildrenDataResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CrossSellResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\GroupedChildrenResolver;
+use RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedScoreCalculator;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolverInterface;
 
 class ProductDataBuilder
@@ -55,6 +56,7 @@ class ProductDataBuilder
         private readonly SortableAttributeProvider $sortableAttributes,
         private readonly ManagerInterface $eventManager,
         private readonly LoggerInterface $logger,
+        private readonly RecommendedScoreCalculator $recommendedScoreCalculator,
     ) {
     }
 
@@ -181,6 +183,11 @@ class ProductDataBuilder
         $document += $this->sortableAttributes->buildSortFields($ownAttributes, $attributes, $storeId);
 
         $document += $attributes;
+
+        $recommendedScore = $this->recommendedScoreCalculator->calculate($product, $document, $storeId);
+        if ($recommendedScore !== null) {
+            $document['recommended_score'] = $recommendedScore;
+        }
 
         $transport = new DataObject(['document' => $document]);
         $this->eventManager->dispatch(

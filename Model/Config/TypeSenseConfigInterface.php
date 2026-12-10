@@ -182,6 +182,10 @@ interface TypeSenseConfigInterface
 
     public function getSalesCountPeriodDays(?int $storeId = null): int;
 
+    public function getRecommendedSignalWeight(string $code, ?int $storeId = null): float;
+
+    public function getRecommendedSalesFullScore(?int $storeId = null): int;
+
     /** @return string[] */
     public function getAdditionalAttributes(?int $storeId = null): array;
 

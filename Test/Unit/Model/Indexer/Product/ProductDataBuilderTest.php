@@ -31,6 +31,7 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\ImageResolverInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\NewProductResolverInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\PriceCalculatorInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductDataBuilder;
+use RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedScoreCalculator;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CompositeChildrenDataResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CrossSellResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\GroupedChildrenResolver;
@@ -63,6 +64,7 @@ final class ProductDataBuilderTest extends TestCase
     private SortableAttributeProvider&MockObject $sortableAttributes;
     private ManagerInterface&MockObject $eventManager;
     private LoggerInterface&MockObject $logger;
+    private RecommendedScoreCalculator&MockObject $recommendedScoreCalculator;
     private ProductDataBuilder $sut;
 
     protected function setUp(): void
@@ -100,6 +102,7 @@ final class ProductDataBuilderTest extends TestCase
         $this->sortableAttributes = $this->createMock(SortableAttributeProvider::class);
         $this->eventManager = $this->createMock(ManagerInterface::class);
         $this->logger = $this->createMock(LoggerInterface::class);
+        $this->recommendedScoreCalculator = $this->createMock(RecommendedScoreCalculator::class);
 
         $this->sut = $this->buildSut();
     }
@@ -309,6 +312,44 @@ final class ProductDataBuilderTest extends TestCase
         $document = $this->sut->build($product, 2);
 
         self::assertTrue($document['is_new']);
+    }
+
+    public function test_build_adds_recommended_score_before_the_document_event(): void
+    {
+        $product = $this->createProductMock(sku: 'SKU-1');
+        $this->stubEmptyProductData($product);
+        $this->newProductResolver->method('isNew')->willReturn(true);
+        $this->recommendedScoreCalculator->expects(self::once())->method('calculate')
+            ->with(
+                $product,
+                self::callback(static fn (array $document): bool => $document['is_new'] === true),
+                3,
+            )
+            ->willReturn(4200);
+        $eventDocument = null;
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use (&$eventDocument): void {
+                if ($eventName === ProductDataBuilder::EVENT_DOCUMENT_BUILD_AFTER) {
+                    $eventDocument = $data['transport']->getData('document');
+                }
+            },
+        );
+
+        $document = $this->sut->build($product, 3);
+
+        self::assertSame(4200, $document['recommended_score']);
+        self::assertSame(4200, $eventDocument['recommended_score']);
+    }
+
+    public function test_build_leaves_out_recommended_score_when_there_is_none(): void
+    {
+        $product = $this->createProductMock(sku: 'SKU-1');
+        $this->stubEmptyProductData($product);
+        $this->recommendedScoreCalculator->method('calculate')->willReturn(null);
+
+        $document = $this->sut->build($product, 1);
+
+        self::assertArrayNotHasKey('recommended_score', $document);
     }
 
     public function test_build_dispatches_document_event_with_product_store_and_document(): void
@@ -527,6 +568,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
     }
 
@@ -705,6 +747,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
 
         $document = $sut->build($product, 1);
@@ -754,6 +797,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
 
         $document = $sut->build($product, 2);
@@ -803,6 +847,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
 
         $document = $sut->build($product, 2);

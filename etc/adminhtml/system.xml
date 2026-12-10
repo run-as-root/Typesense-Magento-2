@@ -610,6 +610,43 @@
                 </field>
             </group>
 
+            <!-- Recommended Sort -->
+            <group id="recommended_sort" translate="label comment" type="text" sortOrder="90"
+                   showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Recommended Sort</label>
+                <comment>Weights of the signals that make up the indexed recommended score (`recommended_score`): the score is the weighted average of the signals. A weight of 0 leaves a signal out; with all weights 0 no score is indexed. Modules can add signals. Reindex needed after changing a value.</comment>
+                <field id="new_weight" translate="label comment" type="text" sortOrder="10"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>New Products Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the "new" flag (Set Product as New From/To). Reindex needed.</comment>
+                </field>
+                <field id="discount_weight" translate="label comment" type="text" sortOrder="20"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Discount Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the discount of the final price against the regular price, in whole percent. Reindex needed.</comment>
+                </field>
+                <field id="rating_weight" translate="label comment" type="text" sortOrder="30"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Rating Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the rating summary. Reindex needed.</comment>
+                </field>
+                <field id="sales_weight" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Sales Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the sales count relative to the full score below. Reindex needed.</comment>
+                </field>
+                <field id="sales_full_score" translate="label comment" type="text" sortOrder="50"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Sales Count for Full Score</label>
+                    <validate>validate-digits</validate>
+                    <comment>A product with this many sales or more gets the full sales value; fewer sales count proportionally. Default: 100. Reindex needed.</comment>
+                </field>
+            </group>
+
             <!-- Tracking -->
             <group id="tracking" translate="label" type="text" sortOrder="100"
                    showInDefault="1" showInWebsite="1" showInStore="1">

@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Group "Recommended Sort" with the weights of the signals new, discount, rating and sales (default 0) and "Sales Count for Full Score" (default 100). The weighted average is indexed as `recommended_score` (0 to 10000, left out when all weights are 0); modules add signals through the `signals` argument of `RecommendedScoreCalculator`. Run a full product reindex after changing it.
 - Setting "Sales Count Period (Days)" (Indexing, default 0 = all time): `sales_count` counts the last N days of the store view's bestseller statistics, and a composite product also counts the sales of its children (`catalog_product_relation`). Refresh the statistics and run a full product reindex after changing it.
 - Setting "Exclude Out-of-Stock Products" (Indexing, default No) that leaves products that are not salable out of the product index and removes them on their next update. Run a full product reindex after enabling it.
 - Setting "Additional Stemmed Fields" (Search, default empty, shown when Enable Stemming is on) that also stems the chosen fields, such as SKU or filter attributes. Stemming a facet field also matches word variants when filtering. Run a full product reindex after changing it.

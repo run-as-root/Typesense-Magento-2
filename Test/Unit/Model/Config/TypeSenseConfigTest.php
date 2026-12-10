@@ -620,4 +620,52 @@ final class TypeSenseConfigTest extends TestCase
 
         self::assertSame(['relevance', 'attr:volume_percent:asc', 'price_asc'], $this->sut->getSortOptionKeys(2));
     }
+
+    public function test_recommended_signal_weight_reads_the_signal_field(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->with('run_as_root_typesense/recommended_sort/discount_weight', ScopeInterface::SCOPE_STORE, 2)
+            ->willReturn('12.5');
+
+        self::assertSame(12.5, $this->sut->getRecommendedSignalWeight('discount', 2));
+    }
+
+    /** @dataProvider unusableWeightProvider */
+    #[DataProvider('unusableWeightProvider')]
+    public function test_recommended_signal_weight_is_zero_when_negative_or_unset(?string $value): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn($value);
+
+        self::assertSame(0.0, $this->sut->getRecommendedSignalWeight('new'));
+    }
+
+    /** @return array<string, array{?string}> */
+    public static function unusableWeightProvider(): array
+    {
+        return ['negative' => ['-4'], 'unset' => [null], 'empty' => ['']];
+    }
+
+    public function test_recommended_sales_full_score_reads_config(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->with('run_as_root_typesense/recommended_sort/sales_full_score', ScopeInterface::SCOPE_STORE, 2)
+            ->willReturn('250');
+
+        self::assertSame(250, $this->sut->getRecommendedSalesFullScore(2));
+    }
+
+    /** @dataProvider unusableFullScoreProvider */
+    #[DataProvider('unusableFullScoreProvider')]
+    public function test_recommended_sales_full_score_defaults_to_100(?string $value): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn($value);
+
+        self::assertSame(100, $this->sut->getRecommendedSalesFullScore());
+    }
+
+    /** @return array<string, array{?string}> */
+    public static function unusableFullScoreProvider(): array
+    {
+        return ['unset' => [null], 'empty' => [''], 'zero' => ['0'], 'negative' => ['-5']];
+    }
 }

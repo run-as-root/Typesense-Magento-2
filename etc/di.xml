@@ -160,6 +160,17 @@
         </arguments>
     </type>
 
+    <type name="RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedScoreCalculator">
+        <arguments>
+            <argument name="signals" xsi:type="array">
+                <item name="new" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\NewSignal</item>
+                <item name="discount" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\DiscountSignal</item>
+                <item name="rating" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RatingSignal</item>
+                <item name="sales" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\SalesSignal</item>
+            </argument>
+        </arguments>
+    </type>
+
     <type name="Magento\Framework\Mview\View">
         <arguments>
             <argument name="changelogBatchSize" xsi:type="array">

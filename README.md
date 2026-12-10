@@ -153,6 +153,20 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Cron Schedule | `0 2 * * *` | Cron expression for scheduled reindex |
 | Use Message Queue | No | The Magento indexers only queue their work: `bin/magento indexer:reindex typesense_*`, the admin reindex, "Update on Save" and the "Update by Schedule" changes publish to `typesense.reindex` and return; the `typesenseReindexConsumer` consumer (cron consumers runner or a supervisor process) reindexes. `bin/magento typesense:reindex` and the nightly cron job always reindex directly |
 
+### Recommended Sort Settings
+
+Store-view scope. The weighted average of these signals is indexed as `recommended_score` (0 to 10000). Run a full product reindex after changing any of them.
+
+| Setting | Default | Description |
+|---|---|---|
+| New Products Weight | 0 | Weight of the "new" flag (Set Product as New From/To) |
+| Discount Weight | 0 | Weight of the discount of the final price against the regular price, in whole percent |
+| Rating Weight | 0 | Weight of the rating summary |
+| Sales Weight | 0 | Weight of the sales count relative to Sales Count for Full Score |
+| Sales Count for Full Score | 100 | A product with this many sales or more gets the full sales value |
+
+With all weights 0 no `recommended_score` is indexed. Modules add signals, see [Extending](docs/extending.md#recommended-sort-signals).
+
 ### Search Settings
 
 Store-view scope. These drive the search page, autocomplete product results and (with "Replace Category Pages") category listings. Settings marked "Reindex" change the collection schema: run `bin/magento typesense:reindex --entity=product` after changing them. Searches can fail until that reindex has finished. Schema changes (infix, stemming, decompounding) only take effect with Zero-Downtime Reindex enabled, which builds a new collection; without it the existing collection is reused, so delete it first (`typesense:collection:delete`). A full reindex whose schema differs from the previously live collection cleans the full page cache by itself, because cached pages still send the old search parameters; flush it manually after changing settings that need no reindex.
