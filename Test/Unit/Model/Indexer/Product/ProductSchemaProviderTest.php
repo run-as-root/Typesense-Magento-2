@@ -374,6 +374,14 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertSame('int32', $field['type']);
     }
 
+    public function test_recommended_score_is_an_optional_int32(): void
+    {
+        $field = $this->findField($this->sut->getFields(), 'recommended_score');
+
+        self::assertSame('int32', $field['type']);
+        self::assertTrue($field['optional']);
+    }
+
     public function test_cross_sell_ids_are_an_optional_int32_array(): void
     {
         $field = $this->findField($this->sut->getFields(), 'crosssell_ids');
@@ -476,8 +484,8 @@ final class ProductSchemaProviderTest extends TestCase
         $coreNames = ['id', 'product_id', 'name', 'sku', 'url', 'image_url', 'price',
             'final_price', 'regular_price', 'description', 'short_description', 'categories', 'category_ids',
             'categories.lvl0', 'categories.lvl1', 'categories.lvl2', 'in_stock', 'is_new', 'type_id',
-            'visibility', 'created_at', 'updated_at', 'sales_count', 'rating_summary', 'review_count',
-            'children', 'children_text', 'crosssell_ids', 'categories_text'];
+            'visibility', 'created_at', 'updated_at', 'sales_count', 'recommended_score', 'rating_summary',
+            'review_count', 'children', 'children_text', 'crosssell_ids', 'categories_text'];
 
         self::assertSame($coreNames, $fieldNames);
     }
@@ -513,6 +521,77 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertNotContains('embedding', $fieldNames);
     }
 
+    public function test_embedding_field_uses_the_configured_model_and_fields(): void
+    {
+        $this->config->method('isConversationalSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['name', 'categories_text']);
+        $this->config->method('getEmbeddingModel')->willReturn('ts/multilingual-e5-small');
+
+        self::assertSame(
+            [
+                'name' => 'embedding',
+                'type' => 'float[]',
+                'embed' => [
+                    'from' => ['name', 'categories_text'],
+                    'model_config' => ['model_name' => 'ts/multilingual-e5-small'],
+                ],
+            ],
+            $this->findField($this->sut->getFields(), 'embedding'),
+        );
+    }
+
+    public function test_embedding_field_exists_when_only_hybrid_is_on(): void
+    {
+        $this->config->method('isConversationalSearchEnabled')->willReturn(false);
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['name']);
+        $this->config->method('getEmbeddingModel')->willReturn('ts/all-MiniLM-L12-v2');
+
+        self::assertContains('embedding', array_column($this->sut->getFields(), 'name'));
+    }
+
+    public function test_no_embedding_field_without_embedding_source_fields(): void
+    {
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn([]);
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('embedding'));
+
+        self::assertNotContains('embedding', array_column($this->sut->getFields(), 'name'));
+    }
+
+    public function test_embedding_source_field_missing_from_the_schema_is_dropped_and_logged(): void
+    {
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('isGermanDecompoundingEnabled')->willReturn(false);
+        $this->config->method('getEmbeddingFields')->willReturn(['name', 'name_decompounded', 'price']);
+        $this->logger->expects(self::once())->method('warning')
+            ->with(self::logicalAnd(self::stringContains('name_decompounded'), self::stringContains('price')));
+
+        self::assertSame(['name'], $this->findField($this->sut->getFields(), 'embedding')['embed']['from']);
+    }
+
+    public function test_extension_field_can_be_an_embedding_source_field(): void
+    {
+        $this->stubObserverFields([['name' => 'deepest_category', 'type' => 'string', 'optional' => true]]);
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['deepest_category', 'name']);
+        $this->logger->expects(self::never())->method('warning');
+
+        self::assertSame(
+            ['deepest_category', 'name'],
+            $this->findField($this->sut->getFields(), 'embedding')['embed']['from'],
+        );
+    }
+
+    public function test_no_embedding_field_when_every_source_field_is_missing(): void
+    {
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['name_decompounded', 'unknown']);
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('name_decompounded'));
+
+        self::assertNotContains('embedding', array_column($this->sut->getFields(), 'name'));
+    }
+
     public function test_only_full_text_searchable_fields_get_stem_flag_when_enabled(): void
     {
         $config = $this->createMock(TypeSenseConfigInterface::class);
@@ -538,6 +617,40 @@ final class ProductSchemaProviderTest extends TestCase
         $fields = $this->sut->getFields();
 
         self::assertArrayNotHasKey('stem', $this->findField($fields, 'name'));
+    }
+
+    public function test_configured_stem_fields_are_stemmed(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn(['color_group', 'material']);
+        $config->method('isStemEnabled')->willReturn(true);
+        $config->method('getStemFields')->willReturn(['material']);
+        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+
+        self::assertTrue($this->findField($fields, 'material')['stem']);
+        self::assertArrayNotHasKey('stem', $this->findField($fields, 'color_group'));
+    }
+
+    public function test_stem_fields_are_ignored_when_stemming_is_off(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn(['color_group', 'material']);
+        $config->method('isStemEnabled')->willReturn(false);
+        $config->method('getStemFields')->willReturn(['material']);
+        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+
+        self::assertArrayNotHasKey('stem', $this->findField($fields, 'material'));
+    }
+
+    public function test_sku_can_opt_into_stemming(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn([]);
+        $config->method('isStemEnabled')->willReturn(true);
+        $config->method('getStemFields')->willReturn(['sku']);
+        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+
+        self::assertTrue($this->findField($fields, 'sku')['stem']);
     }
 
     public function test_infix_flag_only_on_configured_fields(): void

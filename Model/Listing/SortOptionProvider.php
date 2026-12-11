@@ -24,6 +24,7 @@ class SortOptionProvider
         'best_selling'  => ['label' => 'Best Selling', 'value' => 'sales_count:desc', 'code' => 'sales_count'],
         'top_rated'     => ['label' => 'Top Rated', 'value' => 'rating_summary:desc', 'code' => 'rating_summary'],
         'most_reviewed' => ['label' => 'Most Reviewed', 'value' => 'review_count:desc', 'code' => 'review_count'],
+        'recommended'   => ['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended'],
     ];
 
     public function __construct(

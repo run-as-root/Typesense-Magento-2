@@ -169,7 +169,7 @@ test('hostile URL state is cleaned on load and the page is clamped with a replac
     listing.init();
     await settle();
 
-    assert.deepEqual(env.history, [['replace', '/gin.html?color=Red&page=999'], ['replace', '/gin.html?color=Red&page=3']]);
+    assert.deepEqual(env.history, [['replace', '/gin.html?color=Red&page=999&utm_source=x'], ['replace', '/gin.html?color=Red&page=3&utm_source=x']]);
     assert.equal(listing.state.page, 3);
     assert.equal(listing.hits[0]._loading, 'eager');
     assert.equal(listing.hits[1]._loading, 'lazy');
@@ -204,6 +204,46 @@ test('going back to another listing state reloads the listing', async () => {
 
     assert.equal(env.requests.length, requests + 1);
     assert.equal(listing.state.page, 2);
+});
+
+test('filter change keeps utm_source and gclid once', async () => {
+    const env = createEnvironment('?utm_source=x&gclid=y');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+    env.history.length = 0;
+
+    listing.updateState({ filters: { color: ['red'] }, page: 1 }, 'filter');
+    await settle();
+
+    assert.deepEqual(env.history, [['push', '/gin.html?color=red&utm_source=x&gclid=y']]);
+});
+
+test('page links keep unknown params', async () => {
+    const env = createEnvironment('?color=Red&utm_source=x&gclid=y');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+
+    assert.equal(listing.hrefForPage(2), '/gin.html?color=Red&page=2&utm_source=x&gclid=y');
+    assert.equal(listing.hrefForPage(1), '/gin.html?color=Red&utm_source=x&gclid=y');
+});
+
+test('popstate ignores unknown param changes', async () => {
+    const env = createEnvironment('?color=Red');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+    const requests = env.requests.length;
+
+    env.context.location.search = '?color=Red&utm_source=x';
+    listing.onPopState();
+    await settle();
+
+    assert.equal(env.requests.length, requests);
 });
 
 test('SEO text is hidden by inline style after page 1 and its display restored on page 1', async () => {
@@ -424,6 +464,25 @@ test('the no-results products never count for the popular-queries analytics', as
     const suggested = env.requests.find(request => request.searches[0].filter_by.startsWith('category_ids:=7'));
     assert.equal(suggested.searches[0].enable_analytics, false);
     assert.equal(typeof suggested.params['x-typesense-user-id'], 'string');
+});
+
+test('the no-results products never use the vector query of a hybrid search', async () => {
+    const env = createEnvironment('?q=xyz');
+    env.responder = body => ({ results: body.searches.map(() => ({ found: 0, hits: [], facet_counts: [] })) });
+    const requestParams = {
+        query_by: 'name,embedding', query_by_weights: '10,0', infix: 'off',
+        vector_query: 'embedding:([], alpha: 0.3)', exclude_fields: 'embedding',
+    };
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, requestParams });
+    listing.init();
+    await settle();
+
+    const suggested = env.requests.find(request => request.searches[0].filter_by.startsWith('category_ids:=7')).searches[0];
+    assert.equal(suggested.vector_query, undefined);
+    assert.equal(suggested.query_by, 'name');
+    assert.equal(suggested.query_by_weights, '10');
+    assert.equal(suggested.exclude_fields, 'embedding', 'the vectors stay out of the hits');
+    assert.equal(env.requests[0].searches[0].vector_query, 'embedding:([], alpha: 0.3)', 'the keyword search keeps it');
 });
 
 test('a tile click dispatches select-item with the GA4 item at its listing position', async () => {
@@ -736,6 +795,104 @@ test('fires no-results-suggestions', async () => {
     assert.equal(events[0].documents.length, 3);
     assert.equal(events[0].items.length, 3);
     assert.equal(events[0].listName, 'no_results_suggestions');
+});
+
+function suggestionsEnvironment(search = '?q=xyz', found = 100) {
+    const env = createEnvironment(search);
+    env.responder = body => ({
+        results: body.searches.map(request => (String(request.filter_by).startsWith('category_ids:=7')
+            ? { found, hits: [hit(1), hit(2)] }
+            : { found: 0, hits: [], facet_counts: [] })),
+    });
+
+    return env;
+}
+
+const suggestedRequests = env => env.requests
+    .map(request => request.searches[0])
+    .filter(request => String(request.filter_by).startsWith('category_ids:=7'));
+
+test('suggested products request the chosen page', async () => {
+    const env = suggestionsEnvironment();
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+    const mainRequests = env.requests.length - suggestedRequests(env).length;
+    const historyEntries = env.history.length;
+
+    listing.setSuggestedPage(2);
+    await settle();
+
+    const requests = suggestedRequests(env);
+    assert.equal(requests[0].page, 1);
+    assert.equal(requests[requests.length - 1].page, 2);
+    assert.equal(requests[requests.length - 1].per_page, 48);
+    assert.equal(env.requests.length - requests.length, mainRequests, 'the main listing is not fetched again');
+    assert.equal(env.history.length, historyEntries, 'the URL is left alone');
+});
+
+test('suggested page count comes from found', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+
+    assert.equal(listing.suggestedFound, 100);
+    assert.equal(listing.suggestedPageCount(), 3);
+    assert.equal(listing.hasSuggestedPagination(), true);
+
+    const single = suggestionsEnvironment('?q=xyz', 30).listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    single.init();
+    await settle();
+    assert.equal(single.suggestedPageCount(), 1);
+    assert.equal(single.hasSuggestedPagination(), false);
+});
+
+test('next, previous and clicked suggested pages stay within the page count', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+
+    listing.previousSuggestedPage();
+    assert.equal(listing.suggestedPage, 1);
+    listing.nextSuggestedPage();
+    listing.$event = { currentTarget: { dataset: { page: '3' } } };
+    listing.goToSuggestedPage();
+    await settle();
+    assert.equal(listing.suggestedPage, 3);
+    listing.nextSuggestedPage();
+    assert.equal(listing.suggestedPage, 3);
+});
+
+test('new suggested page tracks items with the page offset', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+
+    listing.setSuggestedPage(2);
+    await settle();
+
+    const events = tracked(env, 'typesense:no-results-suggestions');
+    assert.equal(events[0].items[0].index, 0);
+    assert.equal(events[events.length - 1].items[0].index, 48);
+});
+
+test('a new search resets the suggested page to 1', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+    listing.setSuggestedPage(2);
+    await settle();
+
+    listing.updateState({ q: 'abc', page: 1 }, 'query');
+    await settle();
+
+    assert.equal(listing.suggestedPage, 1);
+    const requests = suggestedRequests(env);
+    assert.equal(requests[requests.length - 1].page, 1);
 });
 
 test('no-results-suggestions is not fired when the suggested list is empty', async () => {

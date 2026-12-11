@@ -18,6 +18,7 @@ class ReindexDispatcher
         private readonly IndexerOrchestrator $orchestrator,
         private readonly ReindexPublisher $publisher,
         private readonly TypeSenseConfigInterface $config,
+        private readonly IndexableStoreResolver $storeResolver,
     ) {
     }
 
@@ -27,7 +28,16 @@ class ReindexDispatcher
     public function dispatch(string $entityType, array $entityIds = []): void
     {
         if ($this->config->isQueueEnabled()) {
-            $this->publisher->publish($entityType, null, $entityIds);
+            if ($entityIds !== []) {
+                $this->publisher->publish($entityType, null, $entityIds);
+
+                return;
+            }
+
+            // One message per store view, so several consumer processes can rebuild stores in parallel.
+            foreach ($this->storeResolver->getStores($entityType) as $store) {
+                $this->publisher->publish($entityType, (int) $store->getId(), []);
+            }
 
             return;
         }

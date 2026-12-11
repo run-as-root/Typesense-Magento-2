@@ -6,6 +6,9 @@
              class="RunAsRoot\TypeSense\Model\Indexer\Product\ProductIndexer">
         <title translate="true">TypeSense Product Index</title>
         <description translate="true">Rebuilds TypeSense product search index</description>
+        <dependencies>
+            <indexer id="catalog_product_price"/>
+        </dependencies>
     </indexer>
     <indexer id="typesense_category"
              view_id="typesense_category"

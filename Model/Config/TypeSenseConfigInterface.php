@@ -82,6 +82,9 @@ interface TypeSenseConfigInterface
 
     public function isStemEnabled(?int $storeId = null): bool;
 
+    /** @return string[] */
+    public function getStemFields(?int $storeId = null): array;
+
     public function isDirectMatchesFirstEnabled(?int $storeId = null): bool;
 
     public function isGermanDecompoundingEnabled(?int $storeId = null): bool;
@@ -114,6 +117,11 @@ interface TypeSenseConfigInterface
      */
     public function getBoostTextMatchBuckets(?int $storeId = null): int;
 
+    /**
+     * Whether relevance ordering falls back to the recommended score for equally relevant products.
+     */
+    public function isRecommendedTiebreakEnabled(?int $storeId = null): bool;
+
     public function isInstantSearchEnabled(?int $storeId = null): bool;
 
     public function getProductsPerPage(?int $storeId = null): int;
@@ -132,6 +140,9 @@ interface TypeSenseConfigInterface
 
     /** Category whose products are suggested when a listing has no results; null disables the suggestions. */
     public function getNoResultsCategoryId(?int $storeId = null): ?int;
+
+    /** Whether category listings without products also show the suggested products; search listings always do. */
+    public function isNoResultsOnCategoryPages(?int $storeId = null): bool;
 
     /** CSS selector of the SEO text hidden on listing pages after the first; empty disables it. */
     public function getSeoTextSelector(?int $storeId = null): string;
@@ -175,6 +186,14 @@ interface TypeSenseConfigInterface
 
     public function isQueryMerchandiserEnabled(?int $storeId = null): bool;
 
+    public function isExcludeOutOfStock(?int $storeId = null): bool;
+
+    public function getSalesCountPeriodDays(?int $storeId = null): int;
+
+    public function getRecommendedSignalWeight(string $code, ?int $storeId = null): float;
+
+    public function getRecommendedSalesFullScore(?int $storeId = null): int;
+
     /** @return string[] */
     public function getAdditionalAttributes(?int $storeId = null): array;
 
@@ -209,7 +228,18 @@ interface TypeSenseConfigInterface
 
     public function getConversationalSystemPrompt(?int $storeId = null): string;
 
+    /** @return string[] product fields the `embedding` field is generated from */
     public function getEmbeddingFields(?int $storeId = null): array;
+
+    public function getEmbeddingModel(?int $storeId = null): string;
+
+    public function isHybridSearchEnabled(?int $storeId = null): bool;
+
+    /** Weight of the vector match in a hybrid search, between 0 (keyword only) and 1 (vector only). */
+    public function getHybridAlpha(?int $storeId = null): float;
+
+    /** Vector matches farther than this distance are dropped; null = no limit. */
+    public function getHybridDistanceThreshold(?int $storeId = null): ?float;
 
     public function getConversationTtl(?int $storeId = null): int;
 

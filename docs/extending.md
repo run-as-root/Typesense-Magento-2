@@ -155,6 +155,48 @@ The listing matches `code` against the category's sort settings:
 </type>
 ```
 
+### Recommended sort signals
+
+`recommended_score` (0 to 10000) is the weighted average of signals, each a value from 0 to 1. `RecommendedScoreCalculator` takes them in its `signals` argument; the item key is the signal code. To add one:
+
+1. Implement `RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedSignalInterface`. `getValue()` gets the product, the document built so far (with `price`, `final_price`, `regular_price`, `is_new`, `sales_count`, `rating_summary`) and the store view; values outside 0 to 1 are clamped. A signal that throws is logged and counts as 0.
+2. Register it as an item under `signals`.
+3. Add a field `<code>_weight` to the group `recommended_sort` in your module's `etc/adminhtml/system.xml` (text, `validate-zero-or-greater`) and a default in `etc/config.xml`.
+
+```xml
+<type name="RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedScoreCalculator">
+    <arguments>
+        <argument name="signals" xsi:type="array">
+            <item name="margin" xsi:type="object">Vendor\Module\Model\Recommended\MarginSignal</item>
+        </argument>
+    </arguments>
+</type>
+```
+
+```xml
+<system>
+    <section id="run_as_root_typesense">
+        <group id="recommended_sort">
+            <field id="margin_weight" translate="label" type="text" sortOrder="60"
+                   showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Margin Weight</label>
+                <validate>validate-zero-or-greater</validate>
+            </field>
+        </group>
+    </section>
+</system>
+```
+
+```xml
+<default>
+    <run_as_root_typesense>
+        <recommended_sort>
+            <margin_weight>0</margin_weight>
+        </recommended_sort>
+    </run_as_root_typesense>
+</default>
+```
+
 ### Header search product fields
 
 The header search requests only the document fields it reads (`include_fields`). `AutocompleteConfigViewModel` takes `extraProductFields` (a list of document field names) to request more fields, for example for the `documents` of the `typesense:autocomplete-results` event. They are appended to the default fields; duplicates are dropped.

@@ -143,7 +143,9 @@ class ListingConfigViewModel implements ArgumentInterface
             'wishlistUrl' => $this->urlBuilder->getUrl('wishlist'),
             'imageWidth' => $this->config->getListingImageWidth($storeId),
             'imageHeight' => $this->config->getListingImageHeight($storeId),
-            'noResultsCategoryId' => $this->config->getNoResultsCategoryId($storeId),
+            'noResultsCategoryId' => $isCategory && !$this->config->isNoResultsOnCategoryPages($storeId)
+                ? null
+                : $this->config->getNoResultsCategoryId($storeId),
             'seoTextSelector' => $this->config->getSeoTextSelector($storeId),
         ];
     }

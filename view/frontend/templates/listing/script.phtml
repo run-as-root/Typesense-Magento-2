@@ -54,6 +54,8 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             error: null,
             suggestedHits: [],
             isLoadingSuggested: false,
+            suggestedPage: 1,
+            suggestedFound: 0,
             wishlistIds: [],
             aiAnswer: '',
             conversationId: null,
@@ -98,6 +100,8 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                 // Everything that can throw sits inside the try, so loading always ends in results or the error state.
                 try {
                     this.cancelSuggested();
+                    this.suggestedPage = 1;
+                    this.suggestedFound = 0;
                     this.writeHistory(cause);
                     this.dispatchState();
                     // Only a page load brings a new term; every other cause re-sends the one already counted.
@@ -211,8 +215,9 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             writeHistory(cause) {
                 const listing = core();
                 const { pathname, search, hash } = window.location;
-                // Listing URLs are only built by serializeUrlState: '|' does not survive URLSearchParams.
-                const next = pathname + listing.serializeUrlState(this.state, this.config) + hash;
+                // Listing URLs are only built by serializeUrlState: '|' does not survive URLSearchParams. Parameters the listing does not own are kept.
+                const serialized = listing.serializeUrlState(this.state, this.config);
+                const next = pathname + listing.appendParams(serialized, listing.unknownParams(search, this.config)) + hash;
                 const action = cause === 'clamp' ? 'replace' : listing.historyAction(pathname + search + hash, next, cause);
                 if (action === 'push') {
                     window.history.pushState({ typesense: true }, '', next);

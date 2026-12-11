@@ -27,9 +27,12 @@ class ReindexConsumer
         $data = is_array($data) ? $data : [];
         $entityType = $data['entity_type'] ?? null;
         $entityIds = array_map('intval', $data['entity_ids'] ?? []);
+        $storeId = (int) ($data['store_id'] ?? 0);
 
         try {
-            if ($entityType) {
+            if ($entityType && $storeId > 0 && $entityIds === []) {
+                $this->orchestrator->reindexStore($entityType, $storeId);
+            } elseif ($entityType) {
                 $this->orchestrator->reindex($entityType, $entityIds);
             } else {
                 $this->orchestrator->reindexAll();

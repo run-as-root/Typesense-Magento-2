@@ -41,6 +41,18 @@ class SuggestionSeeder
     {
         $ruleLimit = $this->config->getSuggestionLimit($storeId);
         $rows = $this->reader->getTopQueries($storeId, min($limit ?? $ruleLimit, $ruleLimit));
+
+        return $this->seedRows($storeId, $storeCode, $rows);
+    }
+
+    /**
+     * Same as seed(), for rows from any source, such as another suggestion collection.
+     *
+     * @param iterable<array{query: string, popularity: int}> $rows
+     * @return array{total: int, imported: int, existing: int, failed: int}
+     */
+    public function seedRows(int $storeId, string $storeCode, iterable $rows): array
+    {
         $documents = $this->buildDocuments($rows, $storeId);
         $stats = ['total' => 0, 'imported' => 0, 'existing' => 0, 'failed' => 0];
         if ($documents === []) {
@@ -60,10 +72,10 @@ class SuggestionSeeder
     }
 
     /**
-     * @param list<array{query: string, popularity: int}> $rows
+     * @param iterable<array{query: string, popularity: int}> $rows
      * @return list<array{id: string, q: string, count: int}>
      */
-    private function buildDocuments(array $rows, int $storeId): array
+    private function buildDocuments(iterable $rows, int $storeId): array
     {
         $counts = [];
         foreach ($rows as $row) {

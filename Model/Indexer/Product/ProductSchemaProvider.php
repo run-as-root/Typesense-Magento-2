@@ -26,7 +26,7 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
         'id', 'product_id', 'name', 'sku', 'url', 'image_url', 'price', 'final_price', 'regular_price',
         'description', 'short_description', 'categories', 'category_ids', 'categories.lvl0', 'categories.lvl1',
         'categories.lvl2', 'in_stock', 'is_new', 'type_id', 'visibility', 'created_at', 'updated_at',
-        'sales_count', 'rating_summary', 'review_count', 'children', 'children_text', 'crosssell_ids',
+        'sales_count', 'recommended_score', 'rating_summary', 'review_count', 'children', 'children_text', 'crosssell_ids',
         'categories_text',
         NameDecompounder::FIELD, 'embedding',
     ];
@@ -49,7 +49,10 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
     {
         $infixFields = $this->config->isInfixEnabled() ? $this->config->getInfixFields() : [];
         $stemFields = $this->config->isStemEnabled()
-            ? array_diff(array_keys(SearchableAttributesProvider::CORE_FIELDS), self::UNSTEMMED_SEARCHABLE_FIELDS)
+            ? [
+                ...array_diff(array_keys(SearchableAttributesProvider::CORE_FIELDS), self::UNSTEMMED_SEARCHABLE_FIELDS),
+                ...$this->config->getStemFields(),
+            ]
             : [];
 
         $fields = [
@@ -79,6 +82,7 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
             ['name' => 'created_at', 'type' => 'int64'],
             ['name' => 'updated_at', 'type' => 'int64'],
             ['name' => 'sales_count', 'type' => 'int32'],
+            ['name' => 'recommended_score', 'type' => 'int32', 'optional' => true],
             ['name' => 'rating_summary', 'type' => 'int32'],
             ['name' => 'review_count', 'type' => 'int32'],
             // Display-only listing data for grouped products; the parent's attribute fields and children_text
@@ -122,21 +126,71 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
             $this->appendExtensionFields($fields),
         );
 
-        // Auto-embedding for conversational/semantic search
-        if ($this->config->isConversationalSearchEnabled()) {
-            $fields[] = [
-                'name' => 'embedding',
-                'type' => 'float[]',
-                'embed' => [
-                    'from' => $this->config->getEmbeddingFields(),
-                    'model_config' => [
-                        'model_name' => 'ts/all-MiniLM-L12-v2',
-                    ],
-                ],
-            ];
+        // Auto-embedding for conversational and hybrid search
+        if ($this->config->isConversationalSearchEnabled() || $this->config->isHybridSearchEnabled()) {
+            $fields = $this->appendEmbeddingField($fields);
         }
 
         return $fields;
+    }
+
+    /**
+     * Typesense rejects a schema whose embedding is generated from a missing or non-text field, which fails the
+     * whole reindex; such fields (e.g. "Name (decompounded)" while decompounding is off) are left out.
+     *
+     * @param array<int, array<string, mixed>> $fields
+     * @return array<int, array<string, mixed>>
+     */
+    private function appendEmbeddingField(array $fields): array
+    {
+        $configuredFields = $this->config->getEmbeddingFields();
+        $sourceFields = array_values(array_intersect($configuredFields, $this->getTextFieldNames($fields)));
+        $ignoredFields = implode(', ', array_diff($configuredFields, $sourceFields));
+
+        if ($sourceFields === []) {
+            $this->logger->warning(sprintf(
+                'Typesense product schema has no embedding field: no embedding source field is a text field of the schema%s.',
+                $ignoredFields === '' ? '' : ' (ignored: ' . $ignoredFields . ')',
+            ));
+
+            return $fields;
+        }
+
+        if ($ignoredFields !== '') {
+            $this->logger->warning(sprintf(
+                'Typesense embedding source fields %s are not text fields of the product schema and were ignored.',
+                $ignoredFields,
+            ));
+        }
+
+        $fields[] = [
+            'name' => 'embedding',
+            'type' => 'float[]',
+            'embed' => [
+                'from' => $sourceFields,
+                'model_config' => [
+                    'model_name' => $this->config->getEmbeddingModel(),
+                ],
+            ],
+        ];
+
+        return $fields;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $fields
+     * @return string[]
+     */
+    private function getTextFieldNames(array $fields): array
+    {
+        $names = [];
+        foreach ($fields as $field) {
+            if (in_array($field['type'] ?? null, ['string', 'string[]'], true)) {
+                $names[] = $field['name'];
+            }
+        }
+
+        return $names;
     }
 
     /**

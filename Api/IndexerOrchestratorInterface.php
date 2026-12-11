@@ -14,6 +14,11 @@ interface IndexerOrchestratorInterface
     public function reindex(string $entityType, array $entityIds = []): void;
 
     /**
+     * Fully reindex one store view. A store that is not indexable is skipped.
+     */
+    public function reindexStore(string $entityType, int $storeId): void;
+
+    /**
      * Reindex all registered entity types.
      */
     public function reindexAll(): void;

@@ -14,6 +14,8 @@
             <table name="catalog_product_website" entity_column="product_id"/>
             <table name="catalog_product_relation" entity_column="parent_id"/>
             <table name="catalog_product_link" entity_column="product_id"/>
+            <table name="catalog_product_entity_media_gallery_value" entity_column="entity_id"/>
+            <table name="catalog_product_entity_tier_price" entity_column="entity_id"/>
         </subscriptions>
     </view>
     <view id="typesense_category" class="RunAsRoot\TypeSense\Model\Indexer\Category\CategoryIndexer" group="indexer">

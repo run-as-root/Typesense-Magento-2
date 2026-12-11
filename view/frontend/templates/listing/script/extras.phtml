@@ -24,6 +24,79 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             || (listSequencers = { suggested: core().createSequencer(), answer: core().createSequencer() });
 
         return {
+            suggestedPerPage() {
+                return Number(this.config.perPage) || 12;
+            },
+
+            suggestedPageCount() {
+                return Math.ceil((Number(this.suggestedFound) || 0) / this.suggestedPerPage());
+            },
+
+            hasSuggestedPagination() {
+                return this.suggestedPageCount() > 1;
+            },
+
+            suggestedPages() {
+                const listing = core();
+                return listing ? listing.paginationWindow(this.suggestedPage, this.suggestedPageCount(), 5) : [];
+            },
+
+            isFirstSuggestedPage() {
+                return this.suggestedPage <= 1;
+            },
+
+            isLastSuggestedPage() {
+                return this.suggestedPage >= this.suggestedPageCount();
+            },
+
+            isCurrentSuggestedPage() {
+                return this.suggestedPageNumber === this.suggestedPage;
+            },
+
+            suggestedPageClasses() {
+                return this.isCurrentSuggestedPage() ? 'bg-gray-900 text-white' : 'hover:bg-gray-100';
+            },
+
+            previousSuggestedPageClasses() {
+                return this.isFirstSuggestedPage() ? 'pointer-events-none opacity-40' : '';
+            },
+
+            nextSuggestedPageClasses() {
+                return this.isLastSuggestedPage() ? 'pointer-events-none opacity-40' : '';
+            },
+
+            suggestedPageMarker() {
+                return this.isCurrentSuggestedPage() ? 'page' : false;
+            },
+
+            // Changes only the suggestions: the main listing and the URL stay as they are.
+            setSuggestedPage(page) {
+                const value = Number(page);
+                if (!Number.isInteger(value) || value < 1 || value > this.suggestedPageCount() || value === this.suggestedPage) {
+                    return;
+                }
+                this.suggestedPage = value;
+                this.fetchSuggested();
+                const heading = this.$refs && this.$refs.suggestedHeading;
+                if (heading) {
+                    heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            },
+
+            previousSuggestedPage() {
+                this.setSuggestedPage(this.suggestedPage - 1);
+            },
+
+            nextSuggestedPage() {
+                this.setSuggestedPage(this.suggestedPage + 1);
+            },
+
+            // The page number is read from the clicked element's data-page attribute.
+            goToSuggestedPage() {
+                const target = this.$event && this.$event.currentTarget;
+                this.setSuggestedPage(target && target.dataset ? target.dataset.page : 0);
+            },
+
             cancelSuggested() {
                 sequencers().suggested.next();
                 this.isLoadingSuggested = false;
@@ -34,15 +107,17 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                 const categoryId = Number(this.config.noResultsCategoryId);
                 if (!categoryId) {
                     this.suggestedHits = [];
+                    this.suggestedFound = 0;
                     return;
                 }
                 const id = sequencers().suggested.next();
                 this.isLoadingSuggested = true;
-                const search = Object.assign({}, this.config.requestParams, this.config.cacheParams, {
+                const search = Object.assign({}, listing.withoutHybridSearch(this.config.requestParams), this.config.cacheParams, {
                     collection: this.config.productCollection,
                     q: '*',
                     filter_by: 'category_ids:=' + categoryId + ' && visibility:[2,4]',
-                    per_page: Number(this.config.perPage) || 12,
+                    per_page: this.suggestedPerPage(),
+                    page: this.suggestedPage,
                     enable_analytics: false,
                 });
                 const sortBy = listing.buildSortBy(listing.defaultSort(this.config), this.config);
@@ -55,11 +130,13 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                     const result = (response.results || [])[0];
                     if (sequencers().suggested.isCurrent(id)) {
                         this.suggestedHits = listing.prepareHits(result && result.hits, 0);
+                        this.suggestedFound = Number(result && result.found) || 0;
                         this.trackSuggested(listing);
                     }
                 } catch (error) {
                     if (sequencers().suggested.isCurrent(id)) {
                         this.suggestedHits = [];
+                        this.suggestedFound = 0;
                     }
                 } finally {
                     if (sequencers().suggested.isCurrent(id)) {
@@ -75,7 +152,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                 const listName = 'no_results_suggestions';
                 window.dispatchEvent(new CustomEvent('typesense:no-results-suggestions', {
                     detail: {
-                        items: listing.toGa4Items(this.suggestedHits, 0, listName, this.config.showPrices !== false),
+                        items: listing.toGa4Items(this.suggestedHits, (this.suggestedPage - 1) * this.suggestedPerPage(), listName, this.config.showPrices !== false),
                         documents: this.suggestedHits.map(hit => hit.document),
                         listName,
                     },

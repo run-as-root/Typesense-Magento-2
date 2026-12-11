@@ -16,6 +16,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Decompound\NameDecompounder;
+use RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedScoreCalculator;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CompositeChildrenDataResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CrossSellResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\GroupedChildrenResolver;
@@ -55,6 +56,7 @@ class ProductDataBuilder
         private readonly SortableAttributeProvider $sortableAttributes,
         private readonly ManagerInterface $eventManager,
         private readonly LoggerInterface $logger,
+        private readonly RecommendedScoreCalculator $recommendedScoreCalculator,
     ) {
     }
 
@@ -91,6 +93,21 @@ class ProductDataBuilder
     }
 
     /**
+     * Resolves the sales counts of the whole batch at once, so build() does not query them per product.
+     */
+    public function preloadSalesCounts(ProductCollection $collection, int $storeId): void
+    {
+        $productIds = [];
+        /** @var Product[] $products */
+        $products = $collection->getItems();
+        foreach ($products as $product) {
+            $productIds[] = (int) $product->getId();
+        }
+
+        $this->salesCountResolver->preload($productIds, $storeId);
+    }
+
+    /**
      * Build a Typesense document array from a product, or null when the product must not be indexed.
      *
      * @return array<string, mixed>|null
@@ -99,6 +116,10 @@ class ProductDataBuilder
     {
         $listingData = $this->getListingData($product, $storeId);
         if ($listingData === null) {
+            return null;
+        }
+
+        if ($listingData['in_stock'] === false && $this->config->isExcludeOutOfStock($storeId)) {
             return null;
         }
 
@@ -143,7 +164,7 @@ class ProductDataBuilder
             $document['short_description'] = strip_tags((string) $shortDescription);
         }
 
-        $document['sales_count'] = $this->salesCountResolver->getSalesCount($productId);
+        $document['sales_count'] = $this->salesCountResolver->getSalesCount($productId, $storeId);
         $document['rating_summary'] = $this->reviewResolver->getRatingSummary($productId, $storeId);
         $document['review_count'] = $this->reviewResolver->getReviewCount($productId, $storeId);
         $document['crosssell_ids'] = $this->crossSellResolver->getCrossSellIds($productId);
@@ -162,6 +183,11 @@ class ProductDataBuilder
         $document += $this->sortableAttributes->buildSortFields($ownAttributes, $attributes, $storeId);
 
         $document += $attributes;
+
+        $recommendedScore = $this->recommendedScoreCalculator->calculate($product, $document, $storeId);
+        if ($recommendedScore !== null) {
+            $document['recommended_score'] = $recommendedScore;
+        }
 
         $transport = new DataObject(['document' => $document]);
         $this->eventManager->dispatch(

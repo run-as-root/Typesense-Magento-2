@@ -214,6 +214,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $this->getFlag('search/stem_enabled', $storeId);
     }
 
+    public function getStemFields(?int $storeId = null): array
+    {
+        return $this->getFieldList('search/stem_fields', $storeId);
+    }
+
     public function isGermanDecompoundingEnabled(?int $storeId = null): bool
     {
         return $this->getFlag('search/german_decompounding', $storeId);
@@ -283,6 +288,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $buckets > 0 ? $buckets : 10;
     }
 
+    public function isRecommendedTiebreakEnabled(?int $storeId = null): bool
+    {
+        return $this->getFlag('search/recommended_tiebreak', $storeId);
+    }
+
     // Instant Search
     public function isInstantSearchEnabled(?int $storeId = null): bool
     {
@@ -333,6 +343,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         $categoryId = (int) trim((string) $this->getValue('instant_search/no_results_category_id', $storeId));
 
         return $categoryId > 0 ? $categoryId : null;
+    }
+
+    public function isNoResultsOnCategoryPages(?int $storeId = null): bool
+    {
+        return $this->getFlag('instant_search/no_results_on_category_pages', $storeId);
     }
 
     public function getSeoTextSelector(?int $storeId = null): string
@@ -439,6 +454,29 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $this->getFlag('merchandising/query_merchandiser_enabled', $storeId);
     }
 
+    public function isExcludeOutOfStock(?int $storeId = null): bool
+    {
+        return $this->getFlag('indexing/exclude_out_of_stock', $storeId);
+    }
+
+    public function getSalesCountPeriodDays(?int $storeId = null): int
+    {
+        return max(0, $this->getIntOrDefault('indexing/sales_count_period_days', 0, $storeId));
+    }
+
+    public function getRecommendedSignalWeight(string $code, ?int $storeId = null): float
+    {
+        return max(0.0, (float) $this->getValue('recommended_sort/' . $code . '_weight', $storeId));
+    }
+
+    // A full score of 0 or less would divide by zero, so it falls back to the default.
+    public function getRecommendedSalesFullScore(?int $storeId = null): int
+    {
+        $fullScore = $this->getIntOrDefault('recommended_sort/sales_full_score', 100, $storeId);
+
+        return $fullScore > 0 ? $fullScore : 100;
+    }
+
     public function getAdditionalAttributes(?int $storeId = null): array
     {
         $value = (string) $this->getValue('indexing/additional_attributes', $storeId);
@@ -539,15 +577,45 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return (string) $this->getValue('conversational_search/system_prompt', $storeId);
     }
 
-    public function getEmbeddingFields(?int $storeId = null): array
-    {
-        $value = (string) $this->getValue('conversational_search/embedding_fields', $storeId);
-        return $value !== '' ? explode(',', $value) : ['name', 'description'];
-    }
-
     public function getConversationTtl(?int $storeId = null): int
     {
         return (int) ($this->getValue('conversational_search/conversation_ttl', $storeId) ?: 86400);
+    }
+
+    // Semantic & Hybrid Search
+    public function getEmbeddingFields(?int $storeId = null): array
+    {
+        $value = (string) $this->getValue('semantic_search/embedding_fields', $storeId);
+        return $value !== '' ? explode(',', $value) : ['name', 'description'];
+    }
+
+    public function getEmbeddingModel(?int $storeId = null): string
+    {
+        $model = trim((string) $this->getValue('semantic_search/model_name', $storeId));
+
+        return $model !== '' ? $model : 'ts/all-MiniLM-L12-v2';
+    }
+
+    public function isHybridSearchEnabled(?int $storeId = null): bool
+    {
+        return $this->getFlag('semantic_search/hybrid_enabled', $storeId);
+    }
+
+    public function getHybridAlpha(?int $storeId = null): float
+    {
+        $alpha = $this->getValue('semantic_search/hybrid_alpha', $storeId);
+        if (!is_numeric($alpha)) {
+            return 0.3;
+        }
+
+        return min(1.0, max(0.0, (float) $alpha));
+    }
+
+    public function getHybridDistanceThreshold(?int $storeId = null): ?float
+    {
+        $threshold = $this->getValue('semantic_search/hybrid_distance_threshold', $storeId);
+
+        return is_numeric($threshold) ? (float) $threshold : null;
     }
 
     // Recommendations

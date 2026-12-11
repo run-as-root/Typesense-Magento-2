@@ -4,6 +4,41 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11
+
+### Added
+
+- Group "Semantic & Hybrid Search" with "Embedding Model" (default `ts/all-MiniLM-L12-v2`; multilingual stores should pick a model such as `ts/multilingual-e5-small`), "Embedding Source Fields", "Enable Hybrid Search" (default No), "Hybrid Search Alpha" (default 0.3) and "Hybrid Search Distance Threshold" (default empty). Hybrid search combines keyword and vector matches on the search page and in the autocomplete (`query_by` gets `embedding`, plus `vector_query`); category pages, the no-results suggested products, wildcard searches and the direct-matches search stay keyword only. The `embedding` field is indexed when hybrid or conversational search is on. Every product search, category pages included and whether or not hybrid search is on, adds `embedding` to `exclude_fields` once the live collection has the field, so the hits never carry the vectors. Run a full product reindex after enabling it or after changing the model or the source fields.
+- Setting "Show Suggested Products on Category Pages" (Instant Search, default Yes) that turns off the no-results suggested products on category pages while search pages keep them. The suggested products are paged when the category holds more than fit on one page, and their GA4 item indexes continue across pages.
+- CLI command `typesense:suggestions:import --source=PATTERN [--store=CODE]` that imports the search suggestions of an existing Typesense collection (`{store}` in the pattern is replaced by each store code) into the suggestion collection, then prunes it. Terms already present keep their count. A store view whose source collection is missing is skipped with a warning; the command fails when no store view finds its source collection.
+- CLI command `typesense:synonyms:import --source=PATTERN [--entity=product|category] [--store=CODE] [--dry-run]` that imports the synonyms of an existing Typesense collection (`{store}` in the pattern is replaced by each store code) into the synonym manager and pushes them to the store view's collection. A store view whose source collection is missing is skipped with a warning; the command fails when no store view finds its source collection.
+- Sort option "Recommended" (`recommended_score:desc`, not enabled by default) and the setting "Recommended Score as Relevance Tie-Break" (Search, default No) that orders equally relevant products by the score. The module's sort codes (`created_at`, `sales_count`, `rating_summary`, `review_count`, `recommended`) are also offered in the admin category form's "Available / Default Product Listing Sort By" (admin area only, so the GraphQL and REST sort options are unchanged). Run a full product reindex so the products carry the score. A sort option that a module registers through the `extraOptions` argument of `SortOptionPool` under the key `recommended` is now overridden by the built-in option and must be renamed.
+- Group "Recommended Sort" with the weights of the signals new, discount, rating and sales (default 0) and "Sales Count for Full Score" (default 100). The weighted average is indexed as `recommended_score` (0 to 10000, left out when all weights are 0); modules add signals through the `signals` argument of `RecommendedScoreCalculator`. Run a full product reindex after changing it.
+- Setting "Sales Count Period (Days)" (Indexing, default 0 = all time): `sales_count` counts the last N days of the store view's bestseller statistics, and a composite product also counts the sales of its children (`catalog_product_relation`). Refresh the statistics and run a full product reindex after changing it.
+- Setting "Exclude Out-of-Stock Products" (Indexing, default No) that leaves products that are not salable out of the product index and removes them on their next update. Run a full product reindex after enabling it.
+- Setting "Additional Stemmed Fields" (Search, default empty, shown when Enable Stemming is on) that also stems the chosen fields, such as SKU or filter attributes. Stemming a facet field also matches word variants when filtering. Run a full product reindex after changing it.
+- The product index is updated when product gallery images or tier prices change (MView subscriptions on `catalog_product_entity_media_gallery_value` and `catalog_product_entity_tier_price`). Run `setup:upgrade` to create the triggers.
+- With "Use Message Queue" on, a full reindex is published as one message per indexable store view instead of one message for all of them, so several `typesenseReindexConsumer` processes can rebuild store views in parallel.
+
+### Changed
+
+- "Embedding Source Fields" moved from Conversational Search to the new group "Semantic & Hybrid Search" (`run_as_root_typesense/semantic_search/embedding_fields`), can be set per website and store view and offers the searchable attribute options. `setup:upgrade` moves the saved values of every scope (patch `MoveEmbeddingFieldsSetting`).
+- A value of `run_as_root_typesense/conversational_search/embedding_fields` set in `app/etc/config.php` or `app/etc/env.php` must be renamed to `run_as_root_typesense/semantic_search/embedding_fields` by hand: the data patch only moves the values saved in the database.
+- New constructor arguments and interface methods: `ProductDataBuilder` takes `RecommendedScoreCalculator` (new last argument) and has `preloadSalesCounts()`, `SearchRequestParamsBuilder` takes `CollectionNameResolverInterface` and `CollectionFieldProvider`, `ReindexDispatcher` takes `IndexableStoreResolver`, `IndexerOrchestrator` takes `Magento\Framework\Lock\LockManagerInterface`, and `SalesCountResolver` takes `TypeSenseConfigInterface` and `Magento\Framework\Stdlib\DateTime\TimezoneInterface`. `SalesCountResolverInterface` has `preload(array $productIds, int $storeId)` and `getSalesCount(int $productId, int $storeId)` (the store view is new). `IndexerOrchestratorInterface` has `reindexStore(string $entityType, int $storeId)`. `TypeSenseConfigInterface` has `isExcludeOutOfStock()`, `getSalesCountPeriodDays()`, `getStemFields()`, `getRecommendedSignalWeight()`, `getRecommendedSalesFullScore()`, `isRecommendedTiebreakEnabled()`, `isNoResultsOnCategoryPages()`, `getEmbeddingModel()`, `isHybridSearchEnabled()`, `getHybridAlpha()` and `getHybridDistanceThreshold()`. `SuggestionSeeder` has the public `seedRows()`. Subclasses and code that creates these classes with `new` must pass the new arguments, and classes that implement the interfaces must add the methods.
+- `typesense_product` now depends on `catalog_product_price` (as `catalogsearch_fulltext` does): invalidating the price index, also after catalog price rules are applied, invalidates the Typesense product index too, and the cron job `indexer_reindex_all_invalid` then runs a full product rebuild.
+
+### Removed
+
+- `Model/Config/Source/EmbeddingFieldSource`, the former options of "Embedding Source Fields"; the setting uses `SearchableAttributeOptions`.
+
+### Fixed
+
+- The listing keeps URL parameters it does not own (such as `utm_*`, `gclid` and shop-specific ones) when filters, sort or page change, and in the page links. Before, they were dropped.
+- Concurrent full rebuilds of the same store view (two consumers, or a consumer and `typesense:reindex`) no longer collide on the `_v<n>` collection version: each rebuild takes a per-store lock, and a rebuild that finds it taken is skipped with a warning.
+- `sales_count` counts the rows of the product's own store view only. Before, it summed all store views and Magento's `store_id = 0` total rows, which counted every sale twice.
+
+Upgrade note: run `setup:upgrade` (it moves the "Embedding Source Fields" setting and creates the new MView triggers), then a full product reindex so the products get the new schema fields. Without Zero-Downtime Reindex the existing collection is reused, so delete the product collections first (`typesense:collection:delete`). Expect one full page cache clean per store view after the first rebuild, because `recommended_score` changes the schema.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

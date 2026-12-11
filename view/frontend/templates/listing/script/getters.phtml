@@ -137,7 +137,13 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             hrefForPage(page) {
                 const state = Object.assign({}, this.state, { page });
 
-                return window.location.pathname + (core() ? core().serializeUrlState(state, this.config) : '');
+                const listing = core();
+                if (!listing) {
+                    return window.location.pathname;
+                }
+                const serialized = listing.serializeUrlState(state, this.config);
+
+                return window.location.pathname + listing.appendParams(serialized, listing.unknownParams(window.location.search, this.config));
             },
             prevPageTabindex() {
                 return this.isFirstPage() ? '-1' : false;

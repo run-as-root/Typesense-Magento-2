@@ -145,7 +145,7 @@ final class TypeSenseConfigTest extends TestCase
     {
         $this->scopeConfig->method('getValue')
             ->willReturnMap([
-                ['run_as_root_typesense/conversational_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, 'name,description,sku'],
+                ['run_as_root_typesense/semantic_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, 'name,description,sku'],
             ]);
 
         self::assertSame(['name', 'description', 'sku'], $this->sut->getEmbeddingFields());
@@ -155,10 +155,65 @@ final class TypeSenseConfigTest extends TestCase
     {
         $this->scopeConfig->method('getValue')
             ->willReturnMap([
-                ['run_as_root_typesense/conversational_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, ''],
+                ['run_as_root_typesense/semantic_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, ''],
             ]);
 
         self::assertSame(['name', 'description'], $this->sut->getEmbeddingFields());
+    }
+
+    public function test_semantic_search_settings_read_semantic_group_per_store(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->willReturnMap([
+                ['run_as_root_typesense/semantic_search/model_name', ScopeInterface::SCOPE_STORE, 2, 'ts/example-model'],
+                ['run_as_root_typesense/semantic_search/hybrid_alpha', ScopeInterface::SCOPE_STORE, 2, '0.45'],
+                ['run_as_root_typesense/semantic_search/hybrid_distance_threshold', ScopeInterface::SCOPE_STORE, 2, '0.25'],
+            ]);
+        $this->scopeConfig->method('isSetFlag')
+            ->willReturnCallback(static fn (string $path, string $scope, ?int $storeId): bool => $path === 'run_as_root_typesense/semantic_search/hybrid_enabled' && $storeId === 2);
+
+        self::assertSame('ts/example-model', $this->sut->getEmbeddingModel(2));
+        self::assertTrue($this->sut->isHybridSearchEnabled(2));
+        self::assertFalse($this->sut->isHybridSearchEnabled(3));
+        self::assertSame(0.45, $this->sut->getHybridAlpha(2));
+        self::assertSame(0.25, $this->sut->getHybridDistanceThreshold(2));
+    }
+
+    public function test_semantic_search_settings_fall_back_to_defaults_when_empty(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn('');
+
+        self::assertSame('ts/all-MiniLM-L12-v2', $this->sut->getEmbeddingModel());
+        self::assertSame(0.3, $this->sut->getHybridAlpha());
+        self::assertNull($this->sut->getHybridDistanceThreshold());
+    }
+
+    /** @dataProvider alphaProvider */
+    #[DataProvider('alphaProvider')]
+    public function test_hybrid_alpha_is_kept_between_zero_and_one(?string $value, float $expected): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn($value);
+
+        self::assertSame($expected, $this->sut->getHybridAlpha());
+    }
+
+    /** @return array<string, array{?string, float}> */
+    public static function alphaProvider(): array
+    {
+        return [
+            'above one' => ['1.5', 1.0],
+            'negative' => ['-0.2', 0.0],
+            'zero' => ['0', 0.0],
+            'unset' => [null, 0.3],
+            'not a number' => ['abc', 0.3],
+        ];
+    }
+
+    public function test_hybrid_distance_threshold_is_null_when_not_a_number(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn('far');
+
+        self::assertNull($this->sut->getHybridDistanceThreshold());
     }
 
     public function test_is_recommendations_enabled_returns_true_when_all_conditions_met(): void
@@ -251,6 +306,15 @@ final class TypeSenseConfigTest extends TestCase
         self::assertSame(300, $this->sut->getSearchCacheTtl());
     }
 
+    public function test_recommended_tiebreak_reads_search_group(): void
+    {
+        $this->scopeConfig->method('isSetFlag')
+            ->willReturnCallback(static fn (string $path, string $scope, ?int $storeId): bool => $path === 'run_as_root_typesense/search/recommended_tiebreak' && $storeId === 2);
+
+        self::assertTrue($this->sut->isRecommendedTiebreakEnabled(2));
+        self::assertFalse($this->sut->isRecommendedTiebreakEnabled(3));
+    }
+
     public function test_boost_text_match_buckets_reads_search_group(): void
     {
         $this->scopeConfig->method('getValue')
@@ -315,6 +379,23 @@ final class TypeSenseConfigTest extends TestCase
 
         self::assertSame([], $this->sut->getInfixFields());
         self::assertSame('always', $this->sut->getInfixMode());
+    }
+
+    public function test_stem_fields_read_search_group_per_store(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->willReturnMap([
+                ['run_as_root_typesense/search/stem_fields', ScopeInterface::SCOPE_STORE, 1, 'material,sku'],
+            ]);
+
+        self::assertSame(['material', 'sku'], $this->sut->getStemFields(1));
+    }
+
+    public function test_stem_fields_empty_when_unset(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn(null);
+
+        self::assertSame([], $this->sut->getStemFields());
     }
 
     public function test_decompounding_getters_read_search_group_per_store(): void
@@ -414,6 +495,15 @@ final class TypeSenseConfigTest extends TestCase
         self::assertSame('.page-bottom .seo', $this->sut->getSeoTextSelector(2));
         self::assertSame(240, $this->sut->getListingImageWidth(2));
         self::assertSame(300, $this->sut->getListingImageHeight(2));
+    }
+
+    public function test_no_results_suggestions_on_category_pages_follow_the_setting(): void
+    {
+        $this->scopeConfig->method('isSetFlag')
+            ->with('run_as_root_typesense/instant_search/no_results_on_category_pages', ScopeInterface::SCOPE_STORE, 2)
+            ->willReturn(false);
+
+        self::assertFalse($this->sut->isNoResultsOnCategoryPages(2));
     }
 
     public function test_empty_listing_settings_disable_trending_products_and_seo_text_hiding(): void
@@ -563,6 +653,38 @@ final class TypeSenseConfigTest extends TestCase
         self::assertTrue($this->sut->isExhaustiveSearchEnabled(2));
     }
 
+    public function test_exclude_out_of_stock_reads_the_store_flag(): void
+    {
+        $this->scopeConfig->method('isSetFlag')
+            ->with('run_as_root_typesense/indexing/exclude_out_of_stock', ScopeInterface::SCOPE_STORE, 3)
+            ->willReturn(true);
+
+        self::assertTrue($this->sut->isExcludeOutOfStock(3));
+    }
+
+    public function test_sales_count_period_days_reads_the_store_value(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->with('run_as_root_typesense/indexing/sales_count_period_days', ScopeInterface::SCOPE_STORE, 3)
+            ->willReturn('30');
+
+        self::assertSame(30, $this->sut->getSalesCountPeriodDays(3));
+    }
+
+    public function test_sales_count_period_days_defaults_to_all_time(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn(null);
+
+        self::assertSame(0, $this->sut->getSalesCountPeriodDays(3));
+    }
+
+    public function test_sales_count_period_days_is_never_negative(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn('-5');
+
+        self::assertSame(0, $this->sut->getSalesCountPeriodDays(3));
+    }
+
     public function test_sort_option_keys_are_trimmed_and_empty_ones_dropped(): void
     {
         $this->scopeConfig->method('getValue')
@@ -570,5 +692,53 @@ final class TypeSenseConfigTest extends TestCase
             ->willReturn('relevance, attr:volume_percent:asc,,price_asc');
 
         self::assertSame(['relevance', 'attr:volume_percent:asc', 'price_asc'], $this->sut->getSortOptionKeys(2));
+    }
+
+    public function test_recommended_signal_weight_reads_the_signal_field(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->with('run_as_root_typesense/recommended_sort/discount_weight', ScopeInterface::SCOPE_STORE, 2)
+            ->willReturn('12.5');
+
+        self::assertSame(12.5, $this->sut->getRecommendedSignalWeight('discount', 2));
+    }
+
+    /** @dataProvider unusableWeightProvider */
+    #[DataProvider('unusableWeightProvider')]
+    public function test_recommended_signal_weight_is_zero_when_negative_or_unset(?string $value): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn($value);
+
+        self::assertSame(0.0, $this->sut->getRecommendedSignalWeight('new'));
+    }
+
+    /** @return array<string, array{?string}> */
+    public static function unusableWeightProvider(): array
+    {
+        return ['negative' => ['-4'], 'unset' => [null], 'empty' => ['']];
+    }
+
+    public function test_recommended_sales_full_score_reads_config(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->with('run_as_root_typesense/recommended_sort/sales_full_score', ScopeInterface::SCOPE_STORE, 2)
+            ->willReturn('250');
+
+        self::assertSame(250, $this->sut->getRecommendedSalesFullScore(2));
+    }
+
+    /** @dataProvider unusableFullScoreProvider */
+    #[DataProvider('unusableFullScoreProvider')]
+    public function test_recommended_sales_full_score_defaults_to_100(?string $value): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn($value);
+
+        self::assertSame(100, $this->sut->getRecommendedSalesFullScore());
+    }
+
+    /** @return array<string, array{?string}> */
+    public static function unusableFullScoreProvider(): array
+    {
+        return ['unset' => [null], 'empty' => [''], 'zero' => ['0'], 'negative' => ['-5']];
     }
 }

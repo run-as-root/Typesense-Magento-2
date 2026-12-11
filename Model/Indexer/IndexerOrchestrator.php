@@ -6,6 +6,7 @@ namespace RunAsRoot\TypeSense\Model\Indexer;
 
 use Magento\Framework\App\Area;
 use Magento\Framework\App\State;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Store\Model\App\Emulation;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\AliasManagerInterface;
@@ -35,6 +36,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         private readonly Emulation $emulation,
         private readonly SchemaChangeHandler $schemaChangeHandler,
         private readonly State $appState,
+        private readonly LockManagerInterface $lockManager,
     ) {
     }
 
@@ -54,7 +56,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             foreach ($stores as $store) {
                 $storeId = (int) $store->getId();
                 try {
-                    $schemaChanged = $this->reindexStore($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
+                    $schemaChanged = $this->guardedStoreReindex($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
                 } catch (ApplierFailedException $e) {
                     // The store keeps its live collection, so the other stores can still be brought up to date.
                     $this->logger->error($e->getMessage(), ['exception' => $e]);
@@ -73,6 +75,42 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         }
 
         $this->throwApplierFailures($applierFailures);
+    }
+
+    /**
+     * Fully reindex one store view. A store that is not indexable is skipped.
+     */
+    public function reindexStore(string $entityType, int $storeId): void
+    {
+        $indexer = $this->indexerPool->getIndexer($entityType);
+
+        $store = null;
+        foreach ($this->storeResolver->getStores($entityType) as $indexableStore) {
+            if ((int) $indexableStore->getId() === $storeId) {
+                $store = $indexableStore;
+                break;
+            }
+        }
+
+        if ($store === null) {
+            $this->logger->info("Skipping {$entityType} for store ID {$storeId}: store is not indexable");
+            return;
+        }
+
+        $storeCode = $store->getCode();
+        $changedSchemas = [];
+        try {
+            $schemaChanged = $this->guardedStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
+            if ($schemaChanged) {
+                $changedSchemas[] = $this->nameResolver->resolve($entityType, $storeCode, $storeId);
+            }
+        } catch (ApplierFailedException $e) {
+            // The store keeps its live collection.
+            $this->logger->error($e->getMessage(), ['exception' => $e]);
+            throw $e;
+        } finally {
+            $this->schemaChangeHandler->handle($changedSchemas);
+        }
     }
 
     /**
@@ -111,7 +149,37 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         throw new ApplierFailedException(implode("\n", $messages), 0, $failures[0]);
     }
 
-    private function reindexStore(
+    /**
+     * Full rebuilds of a store take a lock, so concurrent runs (consumers, cron, CLI) cannot collide on the
+     * collection version. A store whose rebuild is already running is skipped.
+     */
+    private function guardedStoreReindex(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        array $entityIds,
+    ): bool {
+        if ($entityIds !== []) {
+            return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+        }
+
+        $lockName = "typesense_reindex_{$entityType}_{$storeId}";
+        if (!$this->lockManager->lock($lockName, 0)) {
+            $this->logger->warning(
+                "Skipping {$entityType} for store {$storeCode} (ID: {$storeId}): a reindex of it is already running",
+            );
+            return false;
+        }
+
+        try {
+            return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+        } finally {
+            $this->lockManager->unlock($lockName);
+        }
+    }
+
+    private function runStoreReindex(
         EntityIndexerInterface $indexer,
         string $entityType,
         string $storeCode,

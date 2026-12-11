@@ -12,13 +12,13 @@ final class SortOptionPoolTest extends TestCase
     public function test_returns_static_then_extra(): void
     {
         $sut = new SortOptionPool([
-            'recommended' => ['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended_score'],
+            'popular' => ['label' => 'Popular', 'value' => 'popularity:desc', 'code' => 'popularity'],
         ]);
 
         $keys = array_keys($sut->getOptions());
 
         self::assertSame('relevance', $keys[0]);
-        self::assertSame('recommended', end($keys));
+        self::assertSame('popular', end($keys));
     }
 
     public function test_extra_cannot_override_static(): void
@@ -28,5 +28,15 @@ final class SortOptionPoolTest extends TestCase
         ]);
 
         self::assertSame('price:asc', $sut->getOptions()['price_asc']['value']);
+    }
+
+    public function test_offers_the_recommended_option_without_an_extra(): void
+    {
+        $option = (new SortOptionPool())->getOptions()['recommended'];
+
+        self::assertSame(
+            ['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended'],
+            $option,
+        );
     }
 }

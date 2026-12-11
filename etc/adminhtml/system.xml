@@ -155,6 +155,18 @@
                     <comment>Select product attributes to include in the Typesense index. Core fields (name, SKU, price, etc.) are always indexed. Changes require a full reindex.</comment>
                     <can_be_empty>1</can_be_empty>
                 </field>
+                <field id="exclude_out_of_stock" translate="label comment" type="select"
+                       sortOrder="57" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Exclude Out-of-Stock Products</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Products that are not salable are left out of the index and removed on their next update. Run a full product reindex after changing it.</comment>
+                </field>
+                <field id="sales_count_period_days" translate="label comment" type="text"
+                       sortOrder="58" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Sales Count Period (Days)</label>
+                    <validate>validate-digits</validate>
+                    <comment>0 = all time. Counts ordered quantity from Magento's bestseller statistics of this store view; refresh them (Reports > Refresh Statistics or cron). Full reindex needed.</comment>
+                </field>
                 <field id="zero_downtime_enabled" translate="label comment" type="select"
                        sortOrder="60" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Zero-Downtime Reindexing</label>
@@ -294,7 +306,17 @@
                        sortOrder="128" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Enable Stemming</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>Match word variants (e.g. "running" finds "run") in name, description, short description, categories and "Name (decompounded)". SKU and filter attributes are never stemmed. Requires a full reindex.</comment>
+                    <comment>Match word variants (e.g. "running" finds "run") in name, description, short description, categories and "Name (decompounded)". SKU and filter attributes are not stemmed unless listed in "Additional Stemmed Fields". Requires a full reindex.</comment>
+                </field>
+                <field id="stem_fields" translate="label comment" type="multiselect"
+                       sortOrder="129" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Additional Stemmed Fields</label>
+                    <source_model>RunAsRoot\TypeSense\Model\Config\Source\SearchableAttributeOptions</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <comment>Also stem these fields. A stemmed facet field also matches word variants when filtering. Full reindex needed.</comment>
+                    <depends>
+                        <field id="stem_enabled">1</field>
+                    </depends>
                 </field>
                 <field id="direct_matches_first" translate="label comment" type="select"
                        sortOrder="129" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -321,6 +343,12 @@
                     <label>Boosting Rule Text Match Buckets</label>
                     <validate>validate-digits validate-greater-than-zero</validate>
                     <comment>Boosting rules reorder products only within the same text-match bucket. More buckets keep relevance closer to the query; fewer give the rules more influence. Default 10.</comment>
+                </field>
+                <field id="recommended_tiebreak" translate="label comment" type="select"
+                       sortOrder="146" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Recommended Score as Relevance Tie-Break</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Orders equally relevant products by the recommended score. It has no effect until the products are reindexed with the score.</comment>
                 </field>
                 <field id="german_decompounding" translate="label comment" type="select"
                        sortOrder="150" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -418,6 +446,12 @@
                     <label>No Results: Suggested Products Category ID</label>
                     <validate>validate-digits</validate>
                     <comment>When a search or category listing finds nothing, products of this category are shown below the message. Leave empty to show only the message.</comment>
+                </field>
+                <field id="no_results_on_category_pages" translate="label comment" type="select"
+                       sortOrder="75" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Show Suggested Products on Category Pages</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When off, category pages without products show only the empty message.</comment>
                 </field>
                 <field id="seo_text_selector" translate="label comment" type="text"
                        sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -522,6 +556,47 @@
                 </field>
             </group>
 
+            <!-- Semantic & Hybrid Search -->
+            <group id="semantic_search" translate="label" type="text" sortOrder="65"
+                   showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Semantic &amp; Hybrid Search</label>
+                <field id="model_name" translate="label comment" type="text" sortOrder="10"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Embedding Model</label>
+                    <comment>Typesense model that generates the product embeddings, used by hybrid search, conversational search and recommendations. Stores in other languages than English should use a multilingual model such as ts/multilingual-e5-small. Changes require a full product reindex.</comment>
+                </field>
+                <field id="embedding_fields" translate="label comment" type="multiselect" sortOrder="20"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Embedding Source Fields</label>
+                    <source_model>RunAsRoot\TypeSense\Model\Config\Source\SearchableAttributeOptions</source_model>
+                    <comment>Product fields used to generate the embeddings. Changes require a full product reindex.</comment>
+                </field>
+                <field id="hybrid_enabled" translate="label comment" type="select" sortOrder="30"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Enable Hybrid Search</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Combine keyword and vector matches on the search page and in the autocomplete. Category pages stay keyword only. Requires a full product reindex.</comment>
+                </field>
+                <field id="hybrid_alpha" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Hybrid Search Alpha</label>
+                    <validate>validate-number</validate>
+                    <comment>Weight of the vector match: 0 = keyword only, 1 = vector only.</comment>
+                    <depends>
+                        <field id="hybrid_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="hybrid_distance_threshold" translate="label comment" type="text" sortOrder="50"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Hybrid Search Distance Threshold</label>
+                    <validate>validate-number</validate>
+                    <comment>Drops vector matches farther than this distance; empty = no limit.</comment>
+                    <depends>
+                        <field id="hybrid_enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+
             <!-- Conversational Search (AI) -->
             <group id="conversational_search" translate="label" type="text" sortOrder="70"
                    showInDefault="1" showInWebsite="1" showInStore="1">
@@ -548,12 +623,6 @@
                        showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>System Prompt</label>
                     <comment>Instructions for the AI assistant. Controls tone, scope, and behavior.</comment>
-                </field>
-                <field id="embedding_fields" translate="label comment" type="multiselect" sortOrder="50"
-                       showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Embedding Source Fields</label>
-                    <source_model>RunAsRoot\TypeSense\Model\Config\Source\EmbeddingFieldSource</source_model>
-                    <comment>Product fields used to generate semantic embeddings. Changes require a full product reindex.</comment>
                 </field>
                 <field id="conversation_ttl" translate="label comment" type="text" sortOrder="60"
                        showInDefault="1" showInWebsite="0" showInStore="0">
@@ -585,6 +654,43 @@
                         <field id="conversational_search/enabled">1</field>
                         <field id="enabled">1</field>
                     </depends>
+                </field>
+            </group>
+
+            <!-- Recommended Sort -->
+            <group id="recommended_sort" translate="label comment" type="text" sortOrder="90"
+                   showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Recommended Sort</label>
+                <comment>Weights of the signals that make up the indexed recommended score (recommended_score): the score is the weighted average of the signals. A weight of 0 leaves a signal out; with all weights 0 no score is indexed. Modules can add signals. Reindex needed after changing a value.</comment>
+                <field id="new_weight" translate="label comment" type="text" sortOrder="10"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>New Products Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the "new" flag (Set Product as New From/To). Reindex needed.</comment>
+                </field>
+                <field id="discount_weight" translate="label comment" type="text" sortOrder="20"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Discount Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the discount of the final price against the regular price, in whole percent. Reindex needed.</comment>
+                </field>
+                <field id="rating_weight" translate="label comment" type="text" sortOrder="30"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Rating Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the rating summary. Reindex needed.</comment>
+                </field>
+                <field id="sales_weight" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Sales Weight</label>
+                    <validate>validate-zero-or-greater</validate>
+                    <comment>Weight of the sales count relative to the full score below. Reindex needed.</comment>
+                </field>
+                <field id="sales_full_score" translate="label comment" type="text" sortOrder="50"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Sales Count for Full Score</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                    <comment>A product with this many sales or more gets the full sales value; fewer sales count proportionally. Default: 100. Reindex needed.</comment>
                 </field>
             </group>
 

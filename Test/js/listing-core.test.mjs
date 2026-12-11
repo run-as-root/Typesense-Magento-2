@@ -322,6 +322,45 @@ test('defaultSort uses the configured default when offered, else relevance on se
     assert.equal(core.defaultSort(searchConfig({ sortOptions: [] })), '');
 });
 
+test('unknownParams keeps utm, gclid and vfy params in order', () => {
+    const config = searchConfig();
+
+    assert.deepEqual(
+        core.unknownParams('?utm_source=news&color=Red&gclid=abc&ref=7&utm_source=again', config),
+        ['utm_source=news', 'gclid=abc', 'ref=7', 'utm_source=again'],
+    );
+    assert.deepEqual(core.unknownParams('?flag&=empty&&utm=1', config), ['flag', 'utm=1']);
+    assert.deepEqual(core.unknownParams('', config), []);
+});
+
+test('unknownParams drops owned and facet keys and p', () => {
+    const config = searchConfig({
+        facets: [{ field: 'color', type: 'dropdown' }, { field: 'size', type: 'dropdown' }, categoryFacet()],
+    });
+
+    assert.deepEqual(
+        core.unknownParams('?q=gin&page=2&p=3&sort=price%3Aasc&limit=24&price=1-5&color=Red&size=L&cat=3&x=1', config),
+        ['x=1'],
+    );
+    assert.deepEqual(core.unknownParams('?col%6Fr=Red&u%74m=1', config), ['u%74m=1']);
+});
+
+test('unknownParams keeps encoded values unchanged', () => {
+    const config = searchConfig();
+
+    assert.deepEqual(
+        core.unknownParams('?ref=a%20b+c%7Cd&utm_term=%E2%82%AC|x&bad=%E0%A4%A', config),
+        ['ref=a%20b+c%7Cd', 'utm_term=%E2%82%AC|x', 'bad=%E0%A4%A'],
+    );
+});
+
+test('appendParams joins with ? or &', () => {
+    assert.equal(core.appendParams('', ['utm=1', 'gclid=2']), '?utm=1&gclid=2');
+    assert.equal(core.appendParams('?color=Red', ['utm=1', 'gclid=2']), '?color=Red&utm=1&gclid=2');
+    assert.equal(core.appendParams('?color=Red', []), '?color=Red');
+    assert.equal(core.appendParams('', []), '');
+});
+
 test('parseUrlState ignores unknown keys, bad sort, non-numeric and negative page', () => {
     const config = searchConfig();
     const parsed = core.parseUrlState(
@@ -854,4 +893,65 @@ test('suggestionClickDetail includes the document for product rows', () => {
 
     assert.equal(core.suggestionClickDetail(row, 'gin').document.id, '1');
     assert.equal('document' in core.suggestionClickDetail({ type: 'category', name: 'Gin', url: '/gin.html', index: 1 }, 'gin'), false);
+});
+
+const HYBRID_PARAMS = {
+    query_by: 'name,sku,embedding',
+    query_by_weights: '10,9,0',
+    infix: 'fallback,off,off',
+    vector_query: 'embedding:([], alpha: 0.3)',
+    exclude_fields: 'embedding',
+    prefix: true,
+};
+
+function assertKeywordOnly(search) {
+    assert.equal(search.vector_query, undefined);
+    assert.equal(search.query_by, 'name,sku');
+    assert.equal(search.query_by_weights, '10,9');
+    assert.equal(search.infix, 'fallback,off');
+    assert.equal(search.exclude_fields, 'embedding', 'the vectors stay out of the hits');
+    assert.equal(search.prefix, true);
+}
+
+test('wildcard search drops the vector query', () => {
+    const config = searchConfig({ requestParams: HYBRID_PARAMS });
+
+    for (const q of ['', '*']) {
+        const searches = core.buildSearches(state({ q, filters: { color: ['Red'] } }), config);
+        assert.ok(searches.length >= 2);
+        searches.forEach(assertKeywordOnly);
+        assertKeywordOnly(core.facetValueSearch(state({ q, facetQueries: { color: 'bl' } }), config, 'color'));
+    }
+
+    const scalarInfix = core.withoutHybridSearch(Object.assign({}, HYBRID_PARAMS, { infix: 'off', exclude_fields: 'children,embedding' }));
+    assert.equal(scalarInfix.infix, 'off');
+    assert.equal(scalarInfix.exclude_fields, 'children,embedding');
+    assert.equal(HYBRID_PARAMS.vector_query, 'embedding:([], alpha: 0.3)', 'the config params stay untouched');
+});
+
+test('keyword search keeps it', () => {
+    const searches = core.buildSearches(state({ q: 'gin', filters: { color: ['Red'] }, sort: 'price:asc' }), searchConfig({ requestParams: HYBRID_PARAMS }));
+
+    assert.ok(searches.length >= 2);
+    for (const search of searches) {
+        assert.equal(search.vector_query, 'embedding:([], alpha: 0.3)');
+        assert.equal(search.query_by, 'name,sku,embedding');
+        assert.equal(search.query_by_weights, '10,9,0');
+        assert.equal(search.infix, 'fallback,off,off');
+        assert.equal(search.exclude_fields, 'embedding');
+    }
+});
+
+test('direct matches never use the vector query', () => {
+    const [main, direct] = core.buildSearches(state({ q: 'gin' }), searchConfig({ requestParams: HYBRID_PARAMS }));
+
+    assert.equal(main.vector_query, 'embedding:([], alpha: 0.3)');
+    assert.equal(direct.enable_synonyms, false);
+    assertKeywordOnly(direct);
+
+    const header = core.buildAutocompleteSearches('gin', {
+        productCollection: 'p', productCount: 6, requestParams: HYBRID_PARAMS, directMatchesFirst: true,
+    });
+    assert.equal(header.searches[header.sources.products].vector_query, 'embedding:([], alpha: 0.3)');
+    assertKeywordOnly(header.searches[header.sources.direct]);
 });

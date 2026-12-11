@@ -5,4 +5,8 @@
         <plugin name="typesense_category_facet_display"
                 type="RunAsRoot\TypeSense\Plugin\Catalog\CategoryFacetDisplayDataPlugin"/>
     </type>
+    <type name="Magento\Catalog\Model\Category\Attribute\Source\Sortby">
+        <plugin name="run_as_root_typesense_category_sort_by_options"
+                type="RunAsRoot\TypeSense\Plugin\Catalog\CategorySortByOptionsPlugin"/>
+    </type>
 </config>

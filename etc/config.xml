@@ -24,6 +24,8 @@
                 <suggestion_max_length>60</suggestion_max_length>
                 <suggestion_denylist/>
                 <suggestion_prune_schedule>20 * * * *</suggestion_prune_schedule>
+                <exclude_out_of_stock>0</exclude_out_of_stock>
+                <sales_count_period_days>0</sales_count_period_days>
                 <zero_downtime_enabled>1</zero_downtime_enabled>
                 <cron_enabled>0</cron_enabled>
                 <cron_schedule>0 2 * * *</cron_schedule>
@@ -47,12 +49,14 @@
                 <infix_fields>name</infix_fields>
                 <infix_mode>fallback</infix_mode>
                 <stem_enabled>1</stem_enabled>
+                <stem_fields/>
                 <direct_matches_first>1</direct_matches_first>
                 <german_decompounding>0</german_decompounding>
                 <decompound_skip_attribute/>
                 <use_cache>1</use_cache>
                 <cache_ttl>300</cache_ttl>
                 <boost_text_match_buckets>10</boost_text_match_buckets>
+                <recommended_tiebreak>0</recommended_tiebreak>
                 <searchable_attributes>{"_default_1":{"attribute":"name","weight":"10"},"_default_2":{"attribute":"sku","weight":"9"},"_default_3":{"attribute":"description","weight":"1"}}</searchable_attributes>
             </search>
             <instant_search>
@@ -69,6 +73,7 @@
                 <facet_types/>
                 <in_stock_first>1</in_stock_first>
                 <no_results_category_id/>
+                <no_results_on_category_pages>1</no_results_on_category_pages>
                 <seo_text_selector>.page-bottom .category-description</seo_text_selector>
             </instant_search>
             <autocomplete>
@@ -89,18 +94,31 @@
             <merchandising>
                 <query_merchandiser_enabled>0</query_merchandiser_enabled>
             </merchandising>
+            <semantic_search>
+                <model_name>ts/all-MiniLM-L12-v2</model_name>
+                <embedding_fields>name,description</embedding_fields>
+                <hybrid_enabled>0</hybrid_enabled>
+                <hybrid_alpha>0.3</hybrid_alpha>
+                <hybrid_distance_threshold/>
+            </semantic_search>
             <conversational_search>
                 <enabled>0</enabled>
                 <openai_api_key/>
                 <openai_model>openai/gpt-4o-mini</openai_model>
                 <system_prompt>You are a helpful shopping assistant for an online store. Answer questions about products based only on the provided context. Include specific product names and prices when relevant. If you cannot answer from the context, say so politely.</system_prompt>
-                <embedding_fields>name,description</embedding_fields>
                 <conversation_ttl>86400</conversation_ttl>
             </conversational_search>
             <recommendations>
                 <enabled>0</enabled>
                 <limit>8</limit>
             </recommendations>
+            <recommended_sort>
+                <new_weight>0</new_weight>
+                <discount_weight>0</discount_weight>
+                <rating_weight>0</rating_weight>
+                <sales_weight>0</sales_weight>
+                <sales_full_score>100</sales_full_score>
+            </recommended_sort>
             <tracking>
                 <ga4_datalayer>0</ga4_datalayer>
             </tracking>

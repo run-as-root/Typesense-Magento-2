@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer;
 
 use Magento\Framework\App\Area;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Store\Model\App\Emulation;
@@ -41,6 +42,7 @@ final class IndexerOrchestratorTest extends TestCase
     private LoggerInterface&MockObject $logger;
     private Emulation&MockObject $emulation;
     private SchemaChangeHandler&MockObject $schemaChangeHandler;
+    private LockManagerInterface&MockObject $lockManager;
     private IndexerOrchestrator $sut;
 
     protected function setUp(): void
@@ -69,6 +71,8 @@ final class IndexerOrchestratorTest extends TestCase
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->emulation = $this->createMock(Emulation::class);
         $this->schemaChangeHandler = $this->createMock(SchemaChangeHandler::class);
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturn(true);
 
         $this->sut = new IndexerOrchestrator(
             new EntityIndexerPool(['product' => $this->indexer]),
@@ -84,6 +88,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->emulation,
             $this->schemaChangeHandler,
             $this->createAppState(),
+            $this->lockManager,
         );
     }
 
@@ -398,6 +403,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->emulation,
             $this->schemaChangeHandler,
             $this->createAppState(),
+            $this->lockManager,
         );
 
         $this->indexer->expects(self::once())->method('buildDocuments');
@@ -524,6 +530,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->emulation,
             $this->schemaChangeHandler,
             $this->createAppState(),
+            $this->lockManager,
         );
     }
 
@@ -575,6 +582,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->emulation,
             $this->schemaChangeHandler,
             $this->createAppState(),
+            $this->lockManager,
         );
 
         $this->indexer->expects(self::once())->method('buildDocuments');
@@ -697,6 +705,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->emulation,
             $this->schemaChangeHandler,
             $this->createAppState(),
+            $this->lockManager,
         );
 
         $category->expects(self::once())->method('buildDocuments');
@@ -714,6 +723,148 @@ final class IndexerOrchestratorTest extends TestCase
         $this->schemaChangeHandler->expects(self::never())->method('handle');
 
         $this->sut->reindex('product', [5]);
+    }
+
+    public function test_reindex_store_rebuilds_only_that_store(): void
+    {
+        $this->useTwoStores();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->expects(self::once())->method('startReindex')
+            ->with('product', 'at', self::anything(), 4)
+            ->willReturn('rar_product_at_v2');
+        $this->zeroDowntimeService->expects(self::once())->method('finishReindex')->willReturn(false);
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+
+        $this->sut->reindexStore('product', 4);
+    }
+
+    public function test_reindex_store_skips_a_store_that_is_not_indexable(): void
+    {
+        $this->zeroDowntimeService->expects(self::never())->method('startReindex');
+        $this->batchImportService->expects(self::never())->method('import');
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->expects(self::never())->method('lock');
+        $this->sut = $this->buildSut();
+
+        $this->sut->reindexStore('product', 99);
+    }
+
+    public function test_full_store_rebuild_is_skipped_while_locked(): void
+    {
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->expects(self::once())->method('lock')
+            ->with('typesense_reindex_product_3', 0)
+            ->willReturn(false);
+        $this->lockManager->expects(self::never())->method('unlock');
+        $this->sut = $this->buildSut();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+
+        $this->zeroDowntimeService->expects(self::never())->method('startReindex');
+        $this->batchImportService->expects(self::never())->method('import');
+        $this->logger->expects(self::once())->method('warning')
+            ->with(self::logicalAnd(self::stringContains('product'), self::stringContains('3')));
+
+        $this->sut->reindexStore('product', 3);
+    }
+
+    public function test_lock_is_released_after_a_failed_rebuild(): void
+    {
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturn(true);
+        $this->lockManager->expects(self::once())->method('unlock')->with('typesense_reindex_product_3');
+        $this->sut = $this->buildSut();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
+        $this->batchImportService->method('import')->willThrowException(new \RuntimeException('import failed'));
+
+        $this->expectException(\RuntimeException::class);
+
+        $this->sut->reindexStore('product', 3);
+    }
+
+    public function test_partial_reindex_takes_no_lock(): void
+    {
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->expects(self::never())->method('lock');
+        $this->lockManager->expects(self::never())->method('unlock');
+        $this->sut = $this->buildSut();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->aliasManager->method('aliasExists')->willReturn(true);
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+
+        $this->sut->reindex('product', [5]);
+    }
+
+    public function test_full_reindex_of_all_stores_locks_each_store(): void
+    {
+        $this->useTwoStores();
+        $locked = [];
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturnCallback(
+            static function (string $name, int $timeout) use (&$locked): bool {
+                $locked[] = $name;
+                return $name !== 'typesense_reindex_product_3';
+            },
+        );
+        $this->sut = $this->buildSut();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->expects(self::once())->method('startReindex')->willReturn('rar_product_at_v2');
+        $this->zeroDowntimeService->method('finishReindex')->willReturn(false);
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+
+        $this->sut->reindex('product');
+
+        self::assertSame(['typesense_reindex_product_3', 'typesense_reindex_product_4'], $locked);
+    }
+
+    public function test_full_provisioning_of_a_self_maintained_entity_takes_the_lock(): void
+    {
+        $indexer = $this->useSelfMaintainedIndexer();
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->expects(self::once())->method('lock')->with('typesense_reindex_product_3', 0)->willReturn(true);
+        $this->lockManager->expects(self::once())->method('unlock')->with('typesense_reindex_product_3');
+        $this->sut = $this->buildSut();
+
+        $indexer->expects(self::once())->method('provision')->with(3, 'de');
+
+        $this->sut->reindexStore('product', 3);
+    }
+
+    public function test_schema_change_of_one_store_is_handled_for_that_store(): void
+    {
+        $this->useTwoStores();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_at_v2');
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+        $this->zeroDowntimeService->method('finishReindex')->willReturn(true);
+
+        $this->schemaChangeHandler->expects(self::once())->method('handle')->with(['rar_product_at']);
+
+        $this->sut->reindexStore('product', 4);
+    }
+
+    public function test_unchanged_schema_of_one_store_does_not_clean_the_page_cache(): void
+    {
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+        $this->zeroDowntimeService->method('finishReindex')->willReturn(false);
+
+        $this->schemaChangeHandler->expects(self::once())->method('handle')->with([]);
+
+        $this->sut->reindexStore('product', 3);
+    }
+
+    public function test_reindex_store_rethrows_failed_appliers(): void
+    {
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+        $this->zeroDowntimeService->method('finishReindex')->willThrowException(new ApplierFailedException('applier'));
+
+        $this->expectException(ApplierFailedException::class);
+
+        $this->sut->reindexStore('product', 3);
     }
 
     private function useTwoStores(): void

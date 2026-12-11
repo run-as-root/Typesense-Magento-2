@@ -131,6 +131,8 @@
                 <item name="typesense_health" xsi:type="object">RunAsRoot\TypeSense\Console\Command\HealthCheckCommand</item>
                 <item name="typesense_import_elasticsuite" xsi:type="object">RunAsRoot\TypeSense\Console\Command\ImportElasticsuiteCommand</item>
                 <item name="typesense_suggestions_seed" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SuggestionSeedCommand</item>
+                <item name="typesense_suggestions_import" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SuggestionImportCommand</item>
+                <item name="typesense_synonyms_import" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SynonymImportCommand</item>
             </argument>
         </arguments>
     </type>
@@ -152,10 +154,35 @@
         </arguments>
     </type>
 
+    <type name="RunAsRoot\TypeSense\Console\Command\SuggestionImportCommand">
+        <arguments>
+            <argument name="provisioner" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionCollectionProvisioner\Proxy</argument>
+            <argument name="seeder" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionSeeder\Proxy</argument>
+            <argument name="pruner" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionPruner\Proxy</argument>
+        </arguments>
+    </type>
+
+    <type name="RunAsRoot\TypeSense\Console\Command\SynonymImportCommand">
+        <arguments>
+            <argument name="importer" xsi:type="object">RunAsRoot\TypeSense\Model\Synonym\CollectionSynonymImporter\Proxy</argument>
+        </arguments>
+    </type>
+
     <type name="Magento\Csp\Model\CompositePolicyCollector">
         <arguments>
             <argument name="collectors" xsi:type="array">
                 <item name="typesense_csp" xsi:type="object">RunAsRoot\TypeSense\Plugin\CspDynamicCollector</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedScoreCalculator">
+        <arguments>
+            <argument name="signals" xsi:type="array">
+                <item name="new" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\NewSignal</item>
+                <item name="discount" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\DiscountSignal</item>
+                <item name="rating" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RatingSignal</item>
+                <item name="sales" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\SalesSignal</item>
             </argument>
         </arguments>
     </type>

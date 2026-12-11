@@ -31,6 +31,7 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\ImageResolverInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\NewProductResolverInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\PriceCalculatorInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductDataBuilder;
+use RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedScoreCalculator;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CompositeChildrenDataResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CrossSellResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\GroupedChildrenResolver;
@@ -63,6 +64,7 @@ final class ProductDataBuilderTest extends TestCase
     private SortableAttributeProvider&MockObject $sortableAttributes;
     private ManagerInterface&MockObject $eventManager;
     private LoggerInterface&MockObject $logger;
+    private RecommendedScoreCalculator&MockObject $recommendedScoreCalculator;
     private ProductDataBuilder $sut;
 
     protected function setUp(): void
@@ -75,7 +77,6 @@ final class ProductDataBuilderTest extends TestCase
         $this->urlResolver = $this->createMock(UrlResolverInterface::class);
         $this->collectionFactory = $this->createMock(ProductCollectionFactory::class);
         $this->salesCountResolver = $this->createMock(SalesCountResolverInterface::class);
-        $this->salesCountResolver->method('getSalesCount')->willReturn(0);
 
         $this->reviewResolver = $this->createMock(ReviewResolverInterface::class);
         $this->reviewResolver->method('getRatingSummary')->willReturn(0);
@@ -101,6 +102,7 @@ final class ProductDataBuilderTest extends TestCase
         $this->sortableAttributes = $this->createMock(SortableAttributeProvider::class);
         $this->eventManager = $this->createMock(ManagerInterface::class);
         $this->logger = $this->createMock(LoggerInterface::class);
+        $this->recommendedScoreCalculator = $this->createMock(RecommendedScoreCalculator::class);
 
         $this->sut = $this->buildSut();
     }
@@ -310,6 +312,44 @@ final class ProductDataBuilderTest extends TestCase
         $document = $this->sut->build($product, 2);
 
         self::assertTrue($document['is_new']);
+    }
+
+    public function test_build_adds_recommended_score_before_the_document_event(): void
+    {
+        $product = $this->createProductMock(sku: 'SKU-1');
+        $this->stubEmptyProductData($product);
+        $this->newProductResolver->method('isNew')->willReturn(true);
+        $this->recommendedScoreCalculator->expects(self::once())->method('calculate')
+            ->with(
+                $product,
+                self::callback(static fn (array $document): bool => $document['is_new'] === true),
+                3,
+            )
+            ->willReturn(4200);
+        $eventDocument = null;
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use (&$eventDocument): void {
+                if ($eventName === ProductDataBuilder::EVENT_DOCUMENT_BUILD_AFTER) {
+                    $eventDocument = $data['transport']->getData('document');
+                }
+            },
+        );
+
+        $document = $this->sut->build($product, 3);
+
+        self::assertSame(4200, $document['recommended_score']);
+        self::assertSame(4200, $eventDocument['recommended_score']);
+    }
+
+    public function test_build_leaves_out_recommended_score_when_there_is_none(): void
+    {
+        $product = $this->createProductMock(sku: 'SKU-1');
+        $this->stubEmptyProductData($product);
+        $this->recommendedScoreCalculator->method('calculate')->willReturn(null);
+
+        $document = $this->sut->build($product, 1);
+
+        self::assertArrayNotHasKey('recommended_score', $document);
     }
 
     public function test_build_dispatches_document_event_with_product_store_and_document(): void
@@ -528,6 +568,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
     }
 
@@ -706,6 +747,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
 
         $document = $sut->build($product, 1);
@@ -755,6 +797,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
 
         $document = $sut->build($product, 2);
@@ -804,6 +847,7 @@ final class ProductDataBuilderTest extends TestCase
             $this->sortableAttributes,
             $this->eventManager,
             $this->logger,
+            $this->recommendedScoreCalculator,
         );
 
         $document = $sut->build($product, 2);
@@ -987,6 +1031,33 @@ final class ProductDataBuilderTest extends TestCase
         self::assertNull($this->sut->build($parent, 1));
     }
 
+    public function test_build_skips_unsalable_product_when_excluding_out_of_stock(): void
+    {
+        $product = $this->createUnsalableProduct();
+        $this->config->method('isExcludeOutOfStock')->with(1)->willReturn(true);
+
+        self::assertNull($this->sut->build($product, 1));
+    }
+
+    public function test_build_keeps_unsalable_product_when_not_excluding(): void
+    {
+        $product = $this->createUnsalableProduct();
+        $this->config->method('isExcludeOutOfStock')->with(1)->willReturn(false);
+
+        $document = $this->sut->build($product, 1);
+
+        self::assertNotNull($document);
+        self::assertFalse($document['in_stock']);
+    }
+
+    public function test_build_skips_grouped_parent_without_salable_children_when_excluding(): void
+    {
+        $parent = $this->createGroupedProduct([[30.0, 35.0, false], [20.0, 24.0, false]]);
+        $this->config->method('isExcludeOutOfStock')->with(1)->willReturn(true);
+
+        self::assertNull($this->sut->build($parent, 1));
+    }
+
     public function test_composite_parent_holds_the_distinct_attribute_values_of_itself_and_its_children(): void
     {
         $parent = $this->createProductMock(id: 10, sku: 'JT', name: 'Jagertee', typeId: 'configurable');
@@ -1131,6 +1202,30 @@ final class ProductDataBuilderTest extends TestCase
         $this->sut->preloadCrossSells($collection);
     }
 
+    public function test_build_holds_the_sales_count_of_the_store(): void
+    {
+        $product = $this->createProductMock(id: 7);
+        $this->stubEmptyProductData($product);
+        $this->salesCountResolver->method('getSalesCount')->with(7, 3)->willReturn(11);
+
+        $document = $this->sut->build($product, 3);
+
+        self::assertNotNull($document);
+        self::assertSame(11, $document['sales_count']);
+    }
+
+    public function test_preload_sales_counts_resolves_every_product_of_the_batch(): void
+    {
+        $collection = $this->createMock(ProductCollection::class);
+        $collection->method('getItems')->willReturn([
+            1 => $this->createProductMock(id: 1),
+            2 => $this->createProductMock(id: 2),
+        ]);
+        $this->salesCountResolver->expects(self::once())->method('preload')->with([1, 2], 3);
+
+        $this->sut->preloadSalesCounts($collection, 3);
+    }
+
     /**
      * @param list<array{0: float, 1: float, 2: bool, 3?: float}> $children final price, regular price, salable,
      *     qty increment, in link position order
@@ -1162,6 +1257,16 @@ final class ProductDataBuilderTest extends TestCase
         $this->stubNonPriceData($parent);
 
         return $parent;
+    }
+
+    private function createUnsalableProduct(): Product&MockObject
+    {
+        $product = $this->createProductMock();
+        $this->priceCalculator->method('getFinalPrice')->willReturn(0.0);
+        $this->salableResolver->method('isSalable')->willReturn(false);
+        $this->stubNonPriceData($product);
+
+        return $product;
     }
 
     /** @param array<string, mixed> $data */
