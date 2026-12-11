@@ -536,7 +536,7 @@
                 continue;
             }
             const index = part.indexOf('=');
-            pairs.push(index === -1 ? [part, ''] : [part.slice(0, index), part.slice(index + 1)]);
+            pairs.push(index === -1 ? [part, '', part] : [part.slice(0, index), part.slice(index + 1), part]);
         }
 
         return pairs;
@@ -671,6 +671,30 @@
         }
 
         return parts.length > 0 ? '?' + parts.join('&') : '';
+    }
+
+    // Raw key=value pairs of the URL that the listing does not own (tracking and shop-specific parameters).
+    function unknownParams(search, config) {
+        const owned = Object.keys(facetParams(config)).concat(['q', 'page', 'p', 'sort', 'limit', 'price']);
+        const unknown = [];
+
+        for (const [rawKey, , rawPair] of rawPairs(search)) {
+            const key = decode(rawKey);
+            if (key === null || key === '' || owned.includes(key)) {
+                continue;
+            }
+            unknown.push(rawPair);
+        }
+
+        return unknown;
+    }
+
+    function appendParams(serialized, pairs) {
+        if (pairs.length === 0) {
+            return serialized;
+        }
+
+        return serialized + (serialized === '' ? '?' : '&') + pairs.join('&');
     }
 
     // Ceymox pushed an entry on every fetch, including the first load, so Back needed two presses.
@@ -1562,6 +1586,8 @@
         parseUrlState,
         serializeUrlState,
         historyAction,
+        unknownParams,
+        appendParams,
         paginationWindow,
         clampPage,
         createSequencer,

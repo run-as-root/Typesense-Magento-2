@@ -211,8 +211,9 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             writeHistory(cause) {
                 const listing = core();
                 const { pathname, search, hash } = window.location;
-                // Listing URLs are only built by serializeUrlState: '|' does not survive URLSearchParams.
-                const next = pathname + listing.serializeUrlState(this.state, this.config) + hash;
+                // Listing URLs are only built by serializeUrlState: '|' does not survive URLSearchParams. Parameters the listing does not own are kept.
+                const serialized = listing.serializeUrlState(this.state, this.config);
+                const next = pathname + listing.appendParams(serialized, listing.unknownParams(search, this.config)) + hash;
                 const action = cause === 'clamp' ? 'replace' : listing.historyAction(pathname + search + hash, next, cause);
                 if (action === 'push') {
                     window.history.pushState({ typesense: true }, '', next);

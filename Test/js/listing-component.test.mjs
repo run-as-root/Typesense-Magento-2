@@ -169,7 +169,7 @@ test('hostile URL state is cleaned on load and the page is clamped with a replac
     listing.init();
     await settle();
 
-    assert.deepEqual(env.history, [['replace', '/gin.html?color=Red&page=999'], ['replace', '/gin.html?color=Red&page=3']]);
+    assert.deepEqual(env.history, [['replace', '/gin.html?color=Red&page=999&utm_source=x'], ['replace', '/gin.html?color=Red&page=3&utm_source=x']]);
     assert.equal(listing.state.page, 3);
     assert.equal(listing.hits[0]._loading, 'eager');
     assert.equal(listing.hits[1]._loading, 'lazy');
@@ -204,6 +204,46 @@ test('going back to another listing state reloads the listing', async () => {
 
     assert.equal(env.requests.length, requests + 1);
     assert.equal(listing.state.page, 2);
+});
+
+test('filter change keeps utm_source and gclid once', async () => {
+    const env = createEnvironment('?utm_source=x&gclid=y');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+    env.history.length = 0;
+
+    listing.updateState({ filters: { color: ['red'] }, page: 1 }, 'filter');
+    await settle();
+
+    assert.deepEqual(env.history, [['push', '/gin.html?color=red&utm_source=x&gclid=y']]);
+});
+
+test('page links keep unknown params', async () => {
+    const env = createEnvironment('?color=Red&utm_source=x&gclid=y');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+
+    assert.equal(listing.hrefForPage(2), '/gin.html?color=Red&page=2&utm_source=x&gclid=y');
+    assert.equal(listing.hrefForPage(1), '/gin.html?color=Red&utm_source=x&gclid=y');
+});
+
+test('popstate ignores unknown param changes', async () => {
+    const env = createEnvironment('?color=Red');
+    env.responder = results(30, [hit(1)]);
+    const listing = env.listing();
+    listing.init();
+    await settle();
+    const requests = env.requests.length;
+
+    env.context.location.search = '?color=Red&utm_source=x';
+    listing.onPopState();
+    await settle();
+
+    assert.equal(env.requests.length, requests);
 });
 
 test('SEO text is hidden by inline style after page 1 and its display restored on page 1', async () => {

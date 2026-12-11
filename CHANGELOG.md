@@ -22,6 +22,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- The listing keeps URL parameters it does not own (such as `utm_*`, `gclid` and shop-specific ones) when filters, sort or page change, and in the page links. Before, they were dropped.
 - Concurrent full rebuilds of the same store view (two consumers, or a consumer and `typesense:reindex`) no longer collide on the `_v<n>` collection version: each rebuild takes a per-store lock, and a rebuild that finds it taken is skipped with a warning.
 - `sales_count` counts the rows of the product's own store view only. Before, it summed all store views and Magento's `store_id = 0` total rows, which counted every sale twice.
 

@@ -322,6 +322,45 @@ test('defaultSort uses the configured default when offered, else relevance on se
     assert.equal(core.defaultSort(searchConfig({ sortOptions: [] })), '');
 });
 
+test('unknownParams keeps utm, gclid and vfy params in order', () => {
+    const config = searchConfig();
+
+    assert.deepEqual(
+        core.unknownParams('?utm_source=news&color=Red&gclid=abc&vfy-id=7&utm_source=again', config),
+        ['utm_source=news', 'gclid=abc', 'vfy-id=7', 'utm_source=again'],
+    );
+    assert.deepEqual(core.unknownParams('?flag&=empty&&utm=1', config), ['flag', 'utm=1']);
+    assert.deepEqual(core.unknownParams('', config), []);
+});
+
+test('unknownParams drops owned and facet keys and p', () => {
+    const config = searchConfig({
+        facets: [{ field: 'color', type: 'dropdown' }, { field: 'size', type: 'dropdown' }, categoryFacet()],
+    });
+
+    assert.deepEqual(
+        core.unknownParams('?q=gin&page=2&p=3&sort=price%3Aasc&limit=24&price=1-5&color=Red&size=L&cat=3&x=1', config),
+        ['x=1'],
+    );
+    assert.deepEqual(core.unknownParams('?col%6Fr=Red&u%74m=1', config), ['u%74m=1']);
+});
+
+test('unknownParams keeps encoded values unchanged', () => {
+    const config = searchConfig();
+
+    assert.deepEqual(
+        core.unknownParams('?ref=a%20b+c%7Cd&utm_term=%E2%82%AC|x&bad=%E0%A4%A', config),
+        ['ref=a%20b+c%7Cd', 'utm_term=%E2%82%AC|x', 'bad=%E0%A4%A'],
+    );
+});
+
+test('appendParams joins with ? or &', () => {
+    assert.equal(core.appendParams('', ['utm=1', 'gclid=2']), '?utm=1&gclid=2');
+    assert.equal(core.appendParams('?color=Red', ['utm=1', 'gclid=2']), '?color=Red&utm=1&gclid=2');
+    assert.equal(core.appendParams('?color=Red', []), '?color=Red');
+    assert.equal(core.appendParams('', []), '');
+});
+
 test('parseUrlState ignores unknown keys, bad sort, non-numeric and negative page', () => {
     const config = searchConfig();
     const parsed = core.parseUrlState(
