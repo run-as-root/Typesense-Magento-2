@@ -136,6 +136,32 @@ final class SuggestionSeederTest extends TestCase
         );
     }
 
+    public function test_seed_rows_filters_merges_and_creates(): void
+    {
+        $this->reader->expects(self::never())->method('getTopQueries');
+
+        $imported = [];
+        $this->documents->expects(self::once())->method('import')->willReturnCallback(
+            static function (array $documents, array $params) use (&$imported): array {
+                $imported = [$documents, $params];
+
+                return [['success' => true], ['success' => false, 'code' => 409, 'error' => 'already exists']];
+            },
+        );
+
+        $stats = $this->sut->seedRows(3, 'de', new \ArrayIterator([
+            ['query' => 'Birne', 'popularity' => 42],
+            ['query' => ' birne ', 'popularity' => 8],
+            ['query' => 'casino bonus', 'popularity' => 90],
+            ['query' => 'Gin', 'popularity' => 2],
+        ]));
+
+        self::assertSame(['total' => 2, 'imported' => 1, 'existing' => 1, 'failed' => 0], $stats);
+        self::assertSame(['birne', 'gin'], array_column($imported[0], 'q'));
+        self::assertSame([50, 2], array_column($imported[0], 'count'));
+        self::assertSame(['action' => 'create'], $imported[1]);
+    }
+
     public function test_a_requested_limit_above_the_rule_limit_is_capped(): void
     {
         $limits = [];

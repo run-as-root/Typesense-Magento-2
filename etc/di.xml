@@ -131,6 +131,7 @@
                 <item name="typesense_health" xsi:type="object">RunAsRoot\TypeSense\Console\Command\HealthCheckCommand</item>
                 <item name="typesense_import_elasticsuite" xsi:type="object">RunAsRoot\TypeSense\Console\Command\ImportElasticsuiteCommand</item>
                 <item name="typesense_suggestions_seed" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SuggestionSeedCommand</item>
+                <item name="typesense_suggestions_import" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SuggestionImportCommand</item>
                 <item name="typesense_synonyms_import" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SynonymImportCommand</item>
             </argument>
         </arguments>
@@ -146,6 +147,14 @@
     </type>
 
     <type name="RunAsRoot\TypeSense\Console\Command\SuggestionSeedCommand">
+        <arguments>
+            <argument name="provisioner" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionCollectionProvisioner\Proxy</argument>
+            <argument name="seeder" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionSeeder\Proxy</argument>
+            <argument name="pruner" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionPruner\Proxy</argument>
+        </arguments>
+    </type>
+
+    <type name="RunAsRoot\TypeSense\Console\Command\SuggestionImportCommand">
         <arguments>
             <argument name="provisioner" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionCollectionProvisioner\Proxy</argument>
             <argument name="seeder" xsi:type="object">RunAsRoot\TypeSense\Model\Suggestion\SuggestionSeeder\Proxy</argument>
