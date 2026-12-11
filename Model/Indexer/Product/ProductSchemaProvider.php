@@ -135,18 +135,32 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
     }
 
     /**
+     * Typesense rejects a schema whose embedding is generated from a missing or non-text field, which fails the
+     * whole reindex; such fields (e.g. "Name (decompounded)" while decompounding is off) are left out.
+     *
      * @param array<int, array<string, mixed>> $fields
      * @return array<int, array<string, mixed>>
      */
     private function appendEmbeddingField(array $fields): array
     {
-        $sourceFields = $this->config->getEmbeddingFields();
+        $configuredFields = $this->config->getEmbeddingFields();
+        $sourceFields = array_values(array_intersect($configuredFields, $this->getTextFieldNames($fields)));
+        $ignoredFields = implode(', ', array_diff($configuredFields, $sourceFields));
+
         if ($sourceFields === []) {
-            $this->logger->warning(
-                'Typesense product schema has no embedding field: no embedding source fields are configured.',
-            );
+            $this->logger->warning(sprintf(
+                'Typesense product schema has no embedding field: no embedding source field is a text field of the schema%s.',
+                $ignoredFields === '' ? '' : ' (ignored: ' . $ignoredFields . ')',
+            ));
 
             return $fields;
+        }
+
+        if ($ignoredFields !== '') {
+            $this->logger->warning(sprintf(
+                'Typesense embedding source fields %s are not text fields of the product schema and were ignored.',
+                $ignoredFields,
+            ));
         }
 
         $fields[] = [
@@ -161,6 +175,22 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
         ];
 
         return $fields;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $fields
+     * @return string[]
+     */
+    private function getTextFieldNames(array $fields): array
+    {
+        $names = [];
+        foreach ($fields as $field) {
+            if (in_array($field['type'] ?? null, ['string', 'string[]'], true)) {
+                $names[] = $field['name'];
+            }
+        }
+
+        return $names;
     }
 
     /**

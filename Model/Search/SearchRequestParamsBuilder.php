@@ -86,28 +86,25 @@ class SearchRequestParamsBuilder
     // A collection built before the score existed rejects sorting by it, which fails every search.
     private function hasRecommendedTiebreak(int $storeId): bool
     {
-        if (!$this->config->isRecommendedTiebreakEnabled($storeId)) {
-            return false;
-        }
-
-        $store = $this->storeManager->getStore($storeId);
-        $collection = $this->collectionNameResolver->resolve('product', $store->getCode(), $storeId);
-
-        return in_array('recommended_score', $this->fieldProvider->getFieldNames($collection), true);
+        return $this->config->isRecommendedTiebreakEnabled($storeId)
+            && $this->collectionHasField('recommended_score', $storeId);
     }
 
     // A collection built before hybrid search was enabled has no embedding field, and Typesense rejects the request.
     private function usesHybridSearch(string $context, ?int $storeId): bool
     {
-        if (!in_array($context, self::HYBRID_CONTEXTS, true) || !$this->config->isHybridSearchEnabled($storeId)) {
-            return false;
-        }
+        return in_array($context, self::HYBRID_CONTEXTS, true)
+            && $this->config->isHybridSearchEnabled($storeId)
+            && $this->collectionHasField(self::EMBEDDING_FIELD, $storeId);
+    }
 
+    private function collectionHasField(string $field, ?int $storeId): bool
+    {
         $storeId ??= (int) $this->storeManager->getStore()->getId();
         $store = $this->storeManager->getStore($storeId);
         $collection = $this->collectionNameResolver->resolve('product', $store->getCode(), $storeId);
 
-        return in_array(self::EMBEDDING_FIELD, $this->fieldProvider->getFieldNames($collection), true);
+        return in_array($field, $this->fieldProvider->getFieldNames($collection), true);
     }
 
     /**

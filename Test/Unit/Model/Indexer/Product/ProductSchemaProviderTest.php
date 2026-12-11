@@ -559,6 +559,39 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertNotContains('embedding', array_column($this->sut->getFields(), 'name'));
     }
 
+    public function test_embedding_source_field_missing_from_the_schema_is_dropped_and_logged(): void
+    {
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('isGermanDecompoundingEnabled')->willReturn(false);
+        $this->config->method('getEmbeddingFields')->willReturn(['name', 'name_decompounded', 'price']);
+        $this->logger->expects(self::once())->method('warning')
+            ->with(self::logicalAnd(self::stringContains('name_decompounded'), self::stringContains('price')));
+
+        self::assertSame(['name'], $this->findField($this->sut->getFields(), 'embedding')['embed']['from']);
+    }
+
+    public function test_extension_field_can_be_an_embedding_source_field(): void
+    {
+        $this->stubObserverFields([['name' => 'deepest_category', 'type' => 'string', 'optional' => true]]);
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['deepest_category', 'name']);
+        $this->logger->expects(self::never())->method('warning');
+
+        self::assertSame(
+            ['deepest_category', 'name'],
+            $this->findField($this->sut->getFields(), 'embedding')['embed']['from'],
+        );
+    }
+
+    public function test_no_embedding_field_when_every_source_field_is_missing(): void
+    {
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['name_decompounded', 'unknown']);
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('name_decompounded'));
+
+        self::assertNotContains('embedding', array_column($this->sut->getFields(), 'name'));
+    }
+
     public function test_only_full_text_searchable_fields_get_stem_flag_when_enabled(): void
     {
         $config = $this->createMock(TypeSenseConfigInterface::class);

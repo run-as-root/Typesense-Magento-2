@@ -21,6 +21,7 @@ All notable changes to this project are documented in this file.
 ### Changed
 
 - "Embedding Source Fields" moved from Conversational Search to the new group "Semantic & Hybrid Search" (`run_as_root_typesense/semantic_search/embedding_fields`), can be set per website and store view and offers the searchable attribute options. `setup:upgrade` moves the saved values of every scope (patch `MoveEmbeddingFieldsSetting`). `TypeSenseConfigInterface` has `getEmbeddingModel()`, `isHybridSearchEnabled()`, `getHybridAlpha()` and `getHybridDistanceThreshold()`; classes that implement it must follow.
+- A value of `run_as_root_typesense/conversational_search/embedding_fields` set in `app/etc/config.php` or `app/etc/env.php` must be renamed to `run_as_root_typesense/semantic_search/embedding_fields` by hand: the data patch only moves the values saved in the database.
 - `SalesCountResolverInterface` has `preload(array $productIds, int $storeId)` and `getSalesCount(int $productId, int $storeId)` (the store view is new); `SalesCountResolver` takes `TypeSenseConfigInterface` and `TimezoneInterface`, `TypeSenseConfigInterface` has `getSalesCountPeriodDays()` and `ProductDataBuilder` has `preloadSalesCounts()`. Classes that implement or create these must follow.
 
 ### Removed

@@ -278,6 +278,20 @@ final class SearchRequestParamsBuilderTest extends TestCase
         self::assertNull($this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2));
     }
 
+    public function test_hybrid_and_tiebreak_each_check_their_field_in_the_collection(): void
+    {
+        $this->givenHybridSearch(['name', 'embedding', 'recommended_score'], null);
+        $this->config->method('isRecommendedTiebreakEnabled')->with(2)->willReturn(true);
+        $this->config->method('getBoostTextMatchBuckets')->willReturn(10);
+        $this->boostSortBuilder->method('buildEvalClause')->willReturn(null);
+
+        self::assertSame('name,sku,description,embedding', $this->sut->build(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2)['query_by']);
+        self::assertSame(
+            '_text_match(buckets: 10):desc,recommended_score:desc',
+            $this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2),
+        );
+    }
+
     /** @param list<string> $collectionFields */
     private function givenHybridSearch(array $collectionFields, ?float $distanceThreshold, float $alpha = 0.3): void
     {
