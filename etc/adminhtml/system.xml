@@ -449,7 +449,7 @@
                 </field>
                 <field id="no_results_on_category_pages" translate="label comment" type="select"
                        sortOrder="75" showInDefault="1" showInWebsite="1" showInStore="1">
-                    <label>Show Suggestions on Category Pages</label>
+                    <label>Show Suggested Products on Category Pages</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>When off, category pages without products show only the empty message.</comment>
                 </field>
@@ -661,7 +661,7 @@
             <group id="recommended_sort" translate="label comment" type="text" sortOrder="90"
                    showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>Recommended Sort</label>
-                <comment>Weights of the signals that make up the indexed recommended score (`recommended_score`): the score is the weighted average of the signals. A weight of 0 leaves a signal out; with all weights 0 no score is indexed. Modules can add signals. Reindex needed after changing a value.</comment>
+                <comment>Weights of the signals that make up the indexed recommended score (recommended_score): the score is the weighted average of the signals. A weight of 0 leaves a signal out; with all weights 0 no score is indexed. Modules can add signals. Reindex needed after changing a value.</comment>
                 <field id="new_weight" translate="label comment" type="text" sortOrder="10"
                        showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>New Products Weight</label>
@@ -689,7 +689,7 @@
                 <field id="sales_full_score" translate="label comment" type="text" sortOrder="50"
                        showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Sales Count for Full Score</label>
-                    <validate>validate-digits</validate>
+                    <validate>validate-digits validate-greater-than-zero</validate>
                     <comment>A product with this many sales or more gets the full sales value; fewer sales count proportionally. Default: 100. Reindex needed.</comment>
                 </field>
             </group>
