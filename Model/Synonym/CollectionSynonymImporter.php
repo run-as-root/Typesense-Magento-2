@@ -82,8 +82,9 @@ class CollectionSynonymImporter
 
         try {
             $synonym->setType($type)->setRoot($root)->setSynonyms($words);
-            $this->repository->save($synonym);
+            // Saved only after a successful push, so a failed push is found changed and retried on the next run.
             $this->pusher->push($synonym, $targetAlias);
+            $this->repository->save($synonym);
         } catch (\Throwable $e) {
             $this->logger->error('Synonym import failed', [
                 'collection' => $targetAlias,

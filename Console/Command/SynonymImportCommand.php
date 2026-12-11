@@ -23,6 +23,7 @@ class SynonymImportCommand extends Command
     private const OPTION_ENTITY = 'entity';
     private const OPTION_STORE = 'store';
     private const OPTION_DRY_RUN = 'dry-run';
+    private const ENTITIES = ['product', 'category'];
     private const STORE_PLACEHOLDER = '{store}';
 
     public function __construct(
@@ -71,6 +72,13 @@ class SynonymImportCommand extends Command
             return Command::FAILURE;
         }
 
+        $entity = (string) $input->getOption(self::OPTION_ENTITY);
+        if (!in_array($entity, self::ENTITIES, true)) {
+            $output->writeln(sprintf('<error>--entity must be one of: %s.</error>', implode(', ', self::ENTITIES)));
+
+            return Command::FAILURE;
+        }
+
         $storeCode = $input->getOption(self::OPTION_STORE);
         try {
             $stores = $storeCode === null ? $this->storeRepository->getList() : [$this->storeRepository->get($storeCode)];
@@ -80,7 +88,6 @@ class SynonymImportCommand extends Command
             return Command::FAILURE;
         }
 
-        $entity = (string) $input->getOption(self::OPTION_ENTITY);
         $dryRun = (bool) $input->getOption(self::OPTION_DRY_RUN);
         $result = Command::SUCCESS;
         foreach ($stores as $store) {

@@ -164,4 +164,24 @@ final class CollectionSynonymImporterTest extends TestCase
 
         self::assertSame(['created' => 0, 'updated' => 0, 'unchanged' => 0, 'failed' => 1], $result);
     }
+
+    public function test_synonym_whose_push_failed_is_retried_on_the_next_run(): void
+    {
+        $this->sourceSynonyms->method('retrieve')->willReturn([
+            'synonyms' => [['id' => 'tv', 'synonyms' => ['tv', 'television']]],
+        ]);
+        $this->pusher->expects(self::exactly(2))
+            ->method('push')
+            ->willReturnOnConsecutiveCalls(
+                self::throwException(new \RuntimeException('no collection')),
+                null,
+            );
+
+        $first = $this->sut->import('shop_de-products', 'rar_product_de', false);
+        $second = $this->sut->import('shop_de-products', 'rar_product_de', false);
+
+        self::assertSame(['created' => 0, 'updated' => 0, 'unchanged' => 0, 'failed' => 1], $first);
+        self::assertSame(['created' => 1, 'updated' => 0, 'unchanged' => 0, 'failed' => 0], $second);
+        self::assertCount(1, $this->saved);
+    }
 }

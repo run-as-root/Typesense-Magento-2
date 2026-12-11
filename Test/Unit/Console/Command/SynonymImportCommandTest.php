@@ -59,6 +59,16 @@ final class SynonymImportCommandTest extends TestCase
         self::assertStringContainsString('{store}', $this->tester->getDisplay());
     }
 
+    public function test_unknown_entity_is_rejected(): void
+    {
+        $this->importer->expects(self::never())->method('import');
+
+        $exitCode = $this->tester->execute(['--source' => 'shop_{store}-products', '--entity' => 'cms_page']);
+
+        self::assertSame(1, $exitCode);
+        self::assertStringContainsString('--entity must be one of: product, category', $this->tester->getDisplay());
+    }
+
     public function test_each_enabled_store_imports_into_its_alias(): void
     {
         $calls = [];
