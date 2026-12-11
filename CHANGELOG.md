@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-11
+
+### Fixed
+
+- The `typesense.reindex` queue uses Magento's default connection instead of always the database queue: RabbitMQ (AMQP), STOMP or `queue/default_connection` when configured in `app/etc/env.php`, otherwise the database queue as before. The topic is bound on the default `magento` exchange.
+- Upgrade note: on a shop with RabbitMQ, messages still waiting in the database queue are not consumed after the upgrade. Let `typesenseReindexConsumer` empty the queue before upgrading, or run a full reindex afterwards. Run `setup:upgrade` so the queue is declared on RabbitMQ.
+
 ## [0.7.0] - 2026-12-11
 
 ### Added
