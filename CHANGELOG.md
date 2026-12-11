@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11
+
 ### Added
 
 - Group "Semantic & Hybrid Search" with "Embedding Model" (default `ts/all-MiniLM-L12-v2`; multilingual stores should pick a model such as `ts/multilingual-e5-small`), "Embedding Source Fields", "Enable Hybrid Search" (default No), "Hybrid Search Alpha" (default 0.3) and "Hybrid Search Distance Threshold" (default empty). Hybrid search combines keyword and vector matches on the search page and in the autocomplete (`query_by` gets `embedding`, plus `vector_query`); category pages, the no-results suggested products, wildcard searches and the direct-matches search stay keyword only. The `embedding` field is indexed when hybrid or conversational search is on. Every product search, category pages included and whether or not hybrid search is on, adds `embedding` to `exclude_fields` once the live collection has the field, so the hits never carry the vectors. Run a full product reindex after enabling it or after changing the model or the source fields.

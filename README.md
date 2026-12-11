@@ -48,6 +48,9 @@ Open-source [Typesense](https://typesense.org) search integration for Magento 2 
 - Cron-based and message-queue-based background reindexing
 - Extension points (events, DI arguments, frontend component extensions) for adding fields and storefront behaviour — see [docs/extending.md](docs/extending.md)
 - Hybrid search: keyword and vector (semantic) matches combined, with a configurable embedding model
+- "Recommended" sort and optional relevance tie-break, scored from weighted new, discount, rating and sales signals
+- Catalog options: exclude out-of-stock products, count sales over a rolling period, stem additional fields, show or hide suggested products on category pages
+- CLI imports of search suggestions and synonyms from an existing Typesense collection
 - Conversational search (RAG) with AI-generated answers powered by OpenAI + Typesense embeddings
 - Product recommendations on the product detail page using vector similarity search
 - CSP whitelist for Typesense API endpoints
