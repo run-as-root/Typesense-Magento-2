@@ -24,6 +24,10 @@ class SuggestionImportCommand extends Command
     private const OPTION_SOURCE = 'source';
     private const OPTION_STORE = 'store';
     private const STORE_PLACEHOLDER = '{store}';
+    private const OUTCOME_SKIPPED = 'skipped';
+    private const OUTCOME_SOURCE_MISSING = 'source_missing';
+    private const OUTCOME_IMPORTED = 'imported';
+    private const OUTCOME_FAILED = 'failed';
 
     public function __construct(
         private readonly StoreRepositoryInterface $storeRepository,
@@ -76,27 +80,47 @@ class SuggestionImportCommand extends Command
             return Command::FAILURE;
         }
 
-        $result = Command::SUCCESS;
+        $outcomes = [];
         foreach ($stores as $store) {
-            if (!$this->importStore($store, $sourcePattern, $output)) {
-                $result = Command::FAILURE;
-            }
+            $outcomes[] = $this->importStore($store, $sourcePattern, $output);
         }
 
-        return $result;
+        return $this->exitCode($outcomes, $output);
     }
 
-    private function importStore(StoreInterface $store, string $sourcePattern, OutputInterface $output): bool
+    /**
+     * Any failed store fails the command. So does a run in which every store that looked for its source collection
+     * missed it, which is most likely a mistyped --source pattern.
+     *
+     * @param list<string> $outcomes
+     */
+    private function exitCode(array $outcomes, OutputInterface $output): int
+    {
+        if (in_array(self::OUTCOME_FAILED, $outcomes, true)) {
+            return Command::FAILURE;
+        }
+        if (in_array(self::OUTCOME_SOURCE_MISSING, $outcomes, true)
+            && !in_array(self::OUTCOME_IMPORTED, $outcomes, true)
+        ) {
+            $output->writeln('<error>No store found its source collection; check the --source pattern.</error>');
+
+            return Command::FAILURE;
+        }
+
+        return Command::SUCCESS;
+    }
+
+    private function importStore(StoreInterface $store, string $sourcePattern, OutputInterface $output): string
     {
         $storeId = (int) $store->getId();
         $code = (string) $store->getCode();
         if ($code === 'admin' || !$store->getIsActive() || !$this->config->isEnabled($storeId)) {
-            return true;
+            return self::OUTCOME_SKIPPED;
         }
         if (!$this->config->isSuggestionIndexingEnabled($storeId)) {
             $output->writeln(sprintf('%s: suggestions disabled, skipped', $code));
 
-            return true;
+            return self::OUTCOME_SKIPPED;
         }
 
         $source = str_replace(self::STORE_PLACEHOLDER, $code, $sourcePattern);
@@ -107,11 +131,11 @@ class SuggestionImportCommand extends Command
                 sprintf('<comment>%s: source collection %s not found, skipped</comment>', $code, $source),
             );
 
-            return true;
+            return self::OUTCOME_SOURCE_MISSING;
         } catch (\Throwable $e) {
             $output->writeln(sprintf('<error>%s: %s</error>', $code, $e->getMessage()));
 
-            return false;
+            return self::OUTCOME_FAILED;
         }
 
         try {
@@ -121,7 +145,7 @@ class SuggestionImportCommand extends Command
         } catch (\Throwable $e) {
             $output->writeln(sprintf('<error>%s: %s</error>', $code, $e->getMessage()));
 
-            return false;
+            return self::OUTCOME_FAILED;
         }
 
         $output->writeln(sprintf(
@@ -135,7 +159,7 @@ class SuggestionImportCommand extends Command
             $pruned['deleted'],
         ));
 
-        return $stats['failed'] === 0;
+        return $stats['failed'] === 0 ? self::OUTCOME_IMPORTED : self::OUTCOME_FAILED;
     }
 
     /**

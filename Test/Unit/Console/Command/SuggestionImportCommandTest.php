@@ -199,6 +199,33 @@ final class SuggestionImportCommandTest extends TestCase
 
     public function test_a_missing_source_collection_is_skipped_with_a_warning(): void
     {
+        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config->method('isEnabled')->willReturn(true);
+        $this->config->method('getSuggestionLimit')->willReturn(2);
+        $this->config->method('isSuggestionIndexingEnabled')->willReturn(true);
+        $this->sourceDocuments->method('export')->willThrowException(new ObjectNotFound('Not Found'));
+        $atDocuments = $this->createMock(Documents::class);
+        $atDocuments->method('export')->willReturn('{"q":"birne","count":42}');
+        $this->clientFactory = $this->clientFactoryWithSources([
+            'shop_de-suggestions' => $this->sourceDocuments,
+            'shop_at-suggestions' => $atDocuments,
+        ]);
+        $this->seeder->expects(self::once())->method('seedRows')->with(4, 'at')
+            ->willReturn(['total' => 1, 'imported' => 1, 'existing' => 0, 'failed' => 0]);
+        $tester = $this->testerWith($this->pruner);
+
+        $exitCode = $tester->execute(['--source' => 'shop_{store}-suggestions']);
+
+        self::assertSame(0, $exitCode);
+        self::assertStringContainsString(
+            'de: source collection shop_de-suggestions not found, skipped',
+            $tester->getDisplay(),
+        );
+        self::assertStringContainsString('at: 1 imported', $tester->getDisplay());
+    }
+
+    public function test_no_store_finding_its_source_collection_fails_the_command(): void
+    {
         $this->sourceDocuments->method('export')->willThrowException(new ObjectNotFound('Not Found'));
 
         $this->seeder->expects(self::never())->method('seedRows');
@@ -206,11 +233,12 @@ final class SuggestionImportCommandTest extends TestCase
 
         $exitCode = $this->tester->execute(['--source' => 'shop_{store}-suggestions']);
 
-        self::assertSame(0, $exitCode);
+        self::assertSame(1, $exitCode);
         self::assertStringContainsString(
             'de: source collection shop_de-suggestions not found, skipped',
             $this->tester->getDisplay(),
         );
+        self::assertStringContainsString('No store found its source collection', $this->tester->getDisplay());
     }
 
     public function test_a_missing_collection_while_pruning_fails_the_command(): void
@@ -278,6 +306,26 @@ final class SuggestionImportCommandTest extends TestCase
 
         self::assertSame(1, $this->tester->execute(['--source' => 'shop_{store}-suggestions', '--store' => 'xx']));
         self::assertStringContainsString('Unknown store "xx"', $this->tester->getDisplay());
+    }
+
+    /** @param array<string, Documents> $documentsBySource */
+    private function clientFactoryWithSources(array $documentsBySource): TypeSenseClientFactoryInterface&MockObject
+    {
+        $collections = $this->createMock(Collections::class);
+        $collections->method('offsetGet')->willReturnCallback(
+            function (string $name) use ($documentsBySource): Collection {
+                $collection = $this->createMock(Collection::class);
+                $collection->documents = $documentsBySource[$name];
+
+                return $collection;
+            },
+        );
+        $client = $this->createMock(Client::class);
+        $client->collections = $collections;
+        $clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
+        $clientFactory->method('create')->willReturn($client);
+
+        return $clientFactory;
     }
 
     private function store(int $id, string $code, bool $active): StoreInterface&MockObject

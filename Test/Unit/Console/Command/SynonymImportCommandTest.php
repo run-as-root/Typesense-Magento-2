@@ -119,6 +119,18 @@ final class SynonymImportCommandTest extends TestCase
         self::assertStringContainsString('at: 1 created', $this->tester->getDisplay());
     }
 
+    public function test_no_store_finding_its_source_collection_fails_the_command(): void
+    {
+        $this->importer->method('import')->willThrowException(new ObjectNotFound('not found'));
+
+        $exitCode = $this->tester->execute(['--source' => 'shop_{store}-productz']);
+
+        self::assertSame(1, $exitCode);
+        self::assertStringContainsString('de: source collection shop_de-productz not found', $this->tester->getDisplay());
+        self::assertStringContainsString('at: source collection shop_at-productz not found', $this->tester->getDisplay());
+        self::assertStringContainsString('No store found its source collection', $this->tester->getDisplay());
+    }
+
     public function test_failures_set_the_exit_code(): void
     {
         $this->importer->method('import')->willReturnCallback(
