@@ -4,6 +4,5 @@
     <consumer name="typesenseReindexConsumer"
               queue="typesense.reindex"
               handler="RunAsRoot\TypeSense\Queue\Consumer\ReindexConsumer::process"
-              maxMessages="100"
-              connection="db"/>
+              maxMessages="100"/>
 </config>
