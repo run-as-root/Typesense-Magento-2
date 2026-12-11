@@ -778,6 +778,104 @@ test('fires no-results-suggestions', async () => {
     assert.equal(events[0].listName, 'no_results_suggestions');
 });
 
+function suggestionsEnvironment(search = '?q=xyz', found = 100) {
+    const env = createEnvironment(search);
+    env.responder = body => ({
+        results: body.searches.map(request => (String(request.filter_by).startsWith('category_ids:=7')
+            ? { found, hits: [hit(1), hit(2)] }
+            : { found: 0, hits: [], facet_counts: [] })),
+    });
+
+    return env;
+}
+
+const suggestedRequests = env => env.requests
+    .map(request => request.searches[0])
+    .filter(request => String(request.filter_by).startsWith('category_ids:=7'));
+
+test('suggested products request the chosen page', async () => {
+    const env = suggestionsEnvironment();
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+    const mainRequests = env.requests.length - suggestedRequests(env).length;
+    const historyEntries = env.history.length;
+
+    listing.setSuggestedPage(2);
+    await settle();
+
+    const requests = suggestedRequests(env);
+    assert.equal(requests[0].page, 1);
+    assert.equal(requests[requests.length - 1].page, 2);
+    assert.equal(requests[requests.length - 1].per_page, 48);
+    assert.equal(env.requests.length - requests.length, mainRequests, 'the main listing is not fetched again');
+    assert.equal(env.history.length, historyEntries, 'the URL is left alone');
+});
+
+test('suggested page count comes from found', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+
+    assert.equal(listing.suggestedFound, 100);
+    assert.equal(listing.suggestedPageCount(), 3);
+    assert.equal(listing.hasSuggestedPagination(), true);
+
+    const single = suggestionsEnvironment('?q=xyz', 30).listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    single.init();
+    await settle();
+    assert.equal(single.suggestedPageCount(), 1);
+    assert.equal(single.hasSuggestedPagination(), false);
+});
+
+test('next, previous and clicked suggested pages stay within the page count', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+
+    listing.previousSuggestedPage();
+    assert.equal(listing.suggestedPage, 1);
+    listing.nextSuggestedPage();
+    listing.$event = { currentTarget: { dataset: { page: '3' } } };
+    listing.goToSuggestedPage();
+    await settle();
+    assert.equal(listing.suggestedPage, 3);
+    listing.nextSuggestedPage();
+    assert.equal(listing.suggestedPage, 3);
+});
+
+test('new suggested page tracks items with the page offset', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+
+    listing.setSuggestedPage(2);
+    await settle();
+
+    const events = tracked(env, 'typesense:no-results-suggestions');
+    assert.equal(events[0].items[0].index, 0);
+    assert.equal(events[events.length - 1].items[0].index, 48);
+});
+
+test('a new search resets the suggested page to 1', async () => {
+    const env = suggestionsEnvironment('?q=xyz', 100);
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, perPage: 48 });
+    listing.init();
+    await settle();
+    listing.setSuggestedPage(2);
+    await settle();
+
+    listing.updateState({ q: 'abc', page: 1 }, 'query');
+    await settle();
+
+    assert.equal(listing.suggestedPage, 1);
+    const requests = suggestedRequests(env);
+    assert.equal(requests[requests.length - 1].page, 1);
+});
+
 test('no-results-suggestions is not fired when the suggested list is empty', async () => {
     const env = createEnvironment('?q=xyz');
     env.responder = body => ({ results: body.searches.map(() => ({ found: 0, hits: [], facet_counts: [] })) });

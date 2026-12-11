@@ -213,6 +213,7 @@ Store-view scope. These drive the search page, autocomplete product results and 
 | Image Type | `category_page_grid` | Magento image id used for the indexed, resized `image_url` |
 | Image Width / Height | 300 | `width`/`height` attributes of tile images |
 | No Results: Suggested Products Category ID | — | Products of this category are shown below the "no results" message |
+| Show Suggestions on Category Pages | Yes | When off, a category page without products shows only the empty message; search pages keep the suggestions. With more suggested products than fit on one page, a pager below them loads the other pages without reloading the listing |
 | SEO Text Selector | `.page-bottom .category-description` | Element hidden on category pages after the first page |
 
 ### Autocomplete Settings

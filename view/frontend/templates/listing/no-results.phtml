@@ -45,11 +45,47 @@ $isSearch = $block->getParentBlock()?->getData('listing_context') !== 'category'
         <div x-show="showSuggestedOverlay" class="absolute inset-0 z-20 bg-white/75" role="status">
             <span class="sr-only"><?= $escaper->escapeHtml(__('Loading products…')) ?></span>
         </div>
-        <h2 class="mb-4 text-xl font-bold"><?= $escaper->escapeHtml(__('Discover our popular products')) ?></h2>
+        <h2 x-ref="suggestedHeading" class="mb-4 text-xl font-bold"><?= $escaper->escapeHtml(__('Discover our popular products')) ?></h2>
         <div class="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-3 md:gap-6 xl:grid-cols-4">
             <template x-for="item in suggestedHits" :key="item._key">
                 <?= $block->getChildHtml('tile') ?>
             </template>
         </div>
+        <nav x-cloak x-show="hasSuggestedPagination" class="typesense-suggested-pagination mt-8 flex justify-center"
+             aria-label="<?= $escaper->escapeHtmlAttr(__('Suggested products pagination')) ?>">
+            <ol class="flex items-center gap-1">
+                <li>
+                    <button type="button"
+                            @click="previousSuggestedPage"
+                            :disabled="isFirstSuggestedPage"
+                            :class="previousSuggestedPageClasses"
+                            class="flex h-10 w-10 items-center justify-center rounded border border-gray-300 hover:bg-gray-100">
+                        <span class="sr-only"><?= $escaper->escapeHtml(__('Previous')) ?></span>
+                        <span aria-hidden="true">&lsaquo;</span>
+                    </button>
+                </li>
+                <template x-for="suggestedPageNumber in suggestedPages" :key="suggestedPageNumber">
+                    <li>
+                        <button type="button"
+                                @click="goToSuggestedPage"
+                                :data-page="suggestedPageNumber"
+                                :aria-current="suggestedPageMarker"
+                                :class="suggestedPageClasses"
+                                class="flex h-10 min-w-10 items-center justify-center rounded border border-gray-300 px-2"
+                                x-text="suggestedPageNumber"></button>
+                    </li>
+                </template>
+                <li>
+                    <button type="button"
+                            @click="nextSuggestedPage"
+                            :disabled="isLastSuggestedPage"
+                            :class="nextSuggestedPageClasses"
+                            class="flex h-10 w-10 items-center justify-center rounded border border-gray-300 hover:bg-gray-100">
+                        <span class="sr-only"><?= $escaper->escapeHtml(__('Next')) ?></span>
+                        <span aria-hidden="true">&rsaquo;</span>
+                    </button>
+                </li>
+            </ol>
+        </nav>
     </div>
 </div>

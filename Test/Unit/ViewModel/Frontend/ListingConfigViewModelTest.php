@@ -194,6 +194,33 @@ final class ListingConfigViewModelTest extends TestCase
         self::assertNull($this->sut->getConfig(ListingConfigViewModel::CONTEXT_SEARCH)['relevanceSortBy']);
     }
 
+    public function test_no_results_category_is_off_on_category_pages_when_disabled(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getNoResultsCategoryId')->willReturn(7);
+        $config->method('isNoResultsOnCategoryPages')->willReturn(false);
+        $this->constructorArguments[0] = $config;
+        $this->sut = new ListingConfigViewModel(...$this->constructorArguments);
+        $this->givenCategory(42, 'Gin', 'name');
+        $this->givenCatalogLimits('12,24,36', '24');
+
+        self::assertNull($this->sut->getConfig(ListingConfigViewModel::CONTEXT_CATEGORY)['noResultsCategoryId']);
+        self::assertSame(7, $this->sut->getConfig(ListingConfigViewModel::CONTEXT_SEARCH)['noResultsCategoryId']);
+    }
+
+    public function test_no_results_category_stays_on_category_pages_when_enabled(): void
+    {
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getNoResultsCategoryId')->willReturn(7);
+        $config->method('isNoResultsOnCategoryPages')->willReturn(true);
+        $this->constructorArguments[0] = $config;
+        $this->sut = new ListingConfigViewModel(...$this->constructorArguments);
+        $this->givenCategory(42, 'Gin', 'name');
+        $this->givenCatalogLimits('12,24,36', '24');
+
+        self::assertSame(7, $this->sut->getConfig(ListingConfigViewModel::CONTEXT_CATEGORY)['noResultsCategoryId']);
+    }
+
     public function test_listing_config_for_search_filters_search_visibility_and_merges_direct_matches(): void
     {
         $this->givenCatalogLimits('12,24,36', '24');

@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Setting "Show Suggestions on Category Pages" (Instant Search, default Yes) that turns off the no-results suggested products on category pages while search pages keep them. The suggested products are paged when the category holds more than fit on one page, and their GA4 item indexes continue across pages.
 - CLI command `typesense:suggestions:import --source=PATTERN [--store=CODE]` that imports the search suggestions of an existing Typesense collection (`{store}` in the pattern is replaced by each store code) into the suggestion collection, then prunes it. Terms already present keep their count.
 - CLI command `typesense:synonyms:import --source=PATTERN [--entity=product|category] [--store=CODE] [--dry-run]` that imports the synonyms of an existing Typesense collection (`{store}` in the pattern is replaced by each store code) into the synonym manager and pushes them to the store view's collection.
 - Sort option "Recommended" (`recommended_score:desc`, not enabled by default) and the setting "Recommended Score as Relevance Tie-Break" (Search, default No) that orders equally relevant products by the score. The module's sort codes (`created_at`, `sales_count`, `rating_summary`, `review_count`, `recommended`) are also offered in a category's "Available / Default Product Listing Sort By". Run a full product reindex so the products carry the score.

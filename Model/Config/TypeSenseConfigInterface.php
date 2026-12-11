@@ -141,6 +141,9 @@ interface TypeSenseConfigInterface
     /** Category whose products are suggested when a listing has no results; null disables the suggestions. */
     public function getNoResultsCategoryId(?int $storeId = null): ?int;
 
+    /** Whether category listings without products also show the suggested products; search listings always do. */
+    public function isNoResultsOnCategoryPages(?int $storeId = null): bool;
+
     /** CSS selector of the SEO text hidden on listing pages after the first; empty disables it. */
     public function getSeoTextSelector(?int $storeId = null): string;
 

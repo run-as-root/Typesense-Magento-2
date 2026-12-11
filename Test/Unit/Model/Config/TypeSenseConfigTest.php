@@ -442,6 +442,15 @@ final class TypeSenseConfigTest extends TestCase
         self::assertSame(300, $this->sut->getListingImageHeight(2));
     }
 
+    public function test_no_results_suggestions_on_category_pages_follow_the_setting(): void
+    {
+        $this->scopeConfig->method('isSetFlag')
+            ->with('run_as_root_typesense/instant_search/no_results_on_category_pages', ScopeInterface::SCOPE_STORE, 2)
+            ->willReturn(false);
+
+        self::assertFalse($this->sut->isNoResultsOnCategoryPages(2));
+    }
+
     public function test_empty_listing_settings_disable_trending_products_and_seo_text_hiding(): void
     {
         $this->scopeConfig->method('getValue')->willReturn(null);

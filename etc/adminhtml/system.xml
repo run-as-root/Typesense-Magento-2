@@ -447,6 +447,12 @@
                     <validate>validate-digits</validate>
                     <comment>When a search or category listing finds nothing, products of this category are shown below the message. Leave empty to show only the message.</comment>
                 </field>
+                <field id="no_results_on_category_pages" translate="label comment" type="select"
+                       sortOrder="75" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Show Suggestions on Category Pages</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When off, category pages without products show only the empty message.</comment>
+                </field>
                 <field id="seo_text_selector" translate="label comment" type="text"
                        sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>SEO Text Selector</label>

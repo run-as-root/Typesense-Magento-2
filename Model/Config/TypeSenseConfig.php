@@ -345,6 +345,11 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return $categoryId > 0 ? $categoryId : null;
     }
 
+    public function isNoResultsOnCategoryPages(?int $storeId = null): bool
+    {
+        return $this->getFlag('instant_search/no_results_on_category_pages', $storeId);
+    }
+
     public function getSeoTextSelector(?int $storeId = null): string
     {
         return trim((string) $this->getValue('instant_search/seo_text_selector', $storeId));
