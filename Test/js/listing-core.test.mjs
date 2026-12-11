@@ -909,7 +909,7 @@ function assertKeywordOnly(search) {
     assert.equal(search.query_by, 'name,sku');
     assert.equal(search.query_by_weights, '10,9');
     assert.equal(search.infix, 'fallback,off');
-    assert.equal(search.exclude_fields, undefined);
+    assert.equal(search.exclude_fields, 'embedding', 'the vectors stay out of the hits');
     assert.equal(search.prefix, true);
 }
 
@@ -925,7 +925,7 @@ test('wildcard search drops the vector query', () => {
 
     const scalarInfix = core.withoutHybridSearch(Object.assign({}, HYBRID_PARAMS, { infix: 'off', exclude_fields: 'children,embedding' }));
     assert.equal(scalarInfix.infix, 'off');
-    assert.equal(scalarInfix.exclude_fields, 'children');
+    assert.equal(scalarInfix.exclude_fields, 'children,embedding');
     assert.equal(HYBRID_PARAMS.vector_query, 'embedding:([], alpha: 0.3)', 'the config params stay untouched');
 });
 

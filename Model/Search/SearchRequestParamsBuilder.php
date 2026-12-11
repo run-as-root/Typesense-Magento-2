@@ -50,6 +50,12 @@ class SearchRequestParamsBuilder
             ],
         );
 
+        if (!$this->collectionHasEmbedding($storeId)) {
+            return $params;
+        }
+
+        $params = $this->withoutEmbeddingInHits($params);
+
         return $this->usesHybridSearch($context, $storeId) ? $this->withHybridSearch($params, $storeId) : $params;
     }
 
@@ -87,24 +93,42 @@ class SearchRequestParamsBuilder
     private function hasRecommendedTiebreak(int $storeId): bool
     {
         return $this->config->isRecommendedTiebreakEnabled($storeId)
-            && $this->collectionHasField('recommended_score', $storeId);
+            && $this->fieldProvider->hasField($this->resolveProductCollection($storeId), 'recommended_score');
     }
 
     // A collection built before hybrid search was enabled has no embedding field, and Typesense rejects the request.
-    private function usesHybridSearch(string $context, ?int $storeId): bool
+    private function collectionHasEmbedding(?int $storeId): bool
     {
-        return in_array($context, self::HYBRID_CONTEXTS, true)
-            && $this->config->isHybridSearchEnabled($storeId)
-            && $this->collectionHasField(self::EMBEDDING_FIELD, $storeId);
+        return $this->fieldProvider->hasField($this->resolveProductCollection($storeId), self::EMBEDDING_FIELD);
     }
 
-    private function collectionHasField(string $field, ?int $storeId): bool
+    private function usesHybridSearch(string $context, ?int $storeId): bool
+    {
+        return in_array($context, self::HYBRID_CONTEXTS, true) && $this->config->isHybridSearchEnabled($storeId);
+    }
+
+    private function resolveProductCollection(?int $storeId): string
     {
         $storeId ??= (int) $this->storeManager->getStore()->getId();
         $store = $this->storeManager->getStore($storeId);
-        $collection = $this->collectionNameResolver->resolve('product', $store->getCode(), $storeId);
 
-        return in_array($field, $this->fieldProvider->getFieldNames($collection), true);
+        return $this->collectionNameResolver->resolve('product', $store->getCode(), $storeId);
+    }
+
+    /**
+     * The vectors are large and never displayed, so no context returns them, whether or not hybrid search is on.
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function withoutEmbeddingInHits(array $params): array
+    {
+        $excludedFields = (string) ($params['exclude_fields'] ?? '');
+        $params['exclude_fields'] = $excludedFields === ''
+            ? self::EMBEDDING_FIELD
+            : $excludedFields . ',' . self::EMBEDDING_FIELD;
+
+        return $params;
     }
 
     /**
@@ -128,12 +152,6 @@ class SearchRequestParamsBuilder
             $vectorOptions .= ', distance_threshold: ' . $this->formatNumber($distanceThreshold);
         }
         $params['vector_query'] = sprintf('%s:([], %s)', self::EMBEDDING_FIELD, $vectorOptions);
-
-        // The vectors are large and never displayed.
-        $excludedFields = (string) ($params['exclude_fields'] ?? '');
-        $params['exclude_fields'] = $excludedFields === ''
-            ? self::EMBEDDING_FIELD
-            : $excludedFields . ',' . self::EMBEDDING_FIELD;
 
         return $params;
     }

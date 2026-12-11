@@ -326,6 +326,7 @@
     /**
      * A copy of the request params without the vector part of a hybrid search, which the server appends last:
      * a wildcard query has no text to embed, and direct matches must match the query words themselves.
+     * exclude_fields stays as it is, so the stored vectors are never returned in the hits.
      */
     function withoutHybridSearch(params) {
         const search = Object.assign({}, params);
@@ -340,15 +341,6 @@
                 if (values.length === queryBy.length) {
                     search[key] = values.slice(0, -1).join(',');
                 }
-            }
-        }
-
-        if (typeof search.exclude_fields === 'string') {
-            const excluded = search.exclude_fields.split(',').filter(field => field !== EMBEDDING_FIELD);
-            if (excluded.length > 0) {
-                search.exclude_fields = excluded.join(',');
-            } else {
-                delete search.exclude_fields;
             }
         }
 

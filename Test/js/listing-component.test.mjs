@@ -481,7 +481,7 @@ test('the no-results products never use the vector query of a hybrid search', as
     assert.equal(suggested.vector_query, undefined);
     assert.equal(suggested.query_by, 'name');
     assert.equal(suggested.query_by_weights, '10');
-    assert.equal(suggested.exclude_fields, undefined);
+    assert.equal(suggested.exclude_fields, 'embedding', 'the vectors stay out of the hits');
     assert.equal(env.requests[0].searches[0].vector_query, 'embedding:([], alpha: 0.3)', 'the keyword search keeps it');
 });
 

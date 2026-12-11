@@ -458,7 +458,7 @@ test('buildAutocompleteSearches drops the vector query of a hybrid search withou
         assert.equal(product.query_by, 'name,sku');
         assert.equal(product.query_by_weights, '10,9');
         assert.equal(product.infix, 'off');
-        assert.equal(product.exclude_fields, undefined);
+        assert.equal(product.exclude_fields, 'embedding', 'the vectors stay out of the hits');
     }
 
     const keyword = core.buildAutocompleteSearches('gin', acConfig({ requestParams })).searches[0];
