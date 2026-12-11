@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
 use RunAsRoot\TypeSense\Console\Command\SuggestionImportCommand;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Suggestion\AnalyticsQueryKey;
 use RunAsRoot\TypeSense\Model\Suggestion\SuggestionCollectionProvisioner;
 use RunAsRoot\TypeSense\Model\Suggestion\SuggestionPruner;
 use RunAsRoot\TypeSense\Model\Suggestion\SuggestionSeeder;
@@ -30,6 +31,7 @@ final class SuggestionImportCommandTest extends TestCase
     private SuggestionCollectionProvisioner&MockObject $provisioner;
     private SuggestionSeeder&MockObject $seeder;
     private SuggestionPruner&MockObject $pruner;
+    private TypeSenseClientFactoryInterface&MockObject $clientFactory;
     private CommandTester $tester;
 
     protected function setUp(): void
@@ -69,13 +71,20 @@ final class SuggestionImportCommandTest extends TestCase
         $this->pruner = $this->createMock(SuggestionPruner::class);
         $this->pruner->method('prune')->willReturn(['checked' => 12, 'valid' => 9, 'invalid' => 2, 'deleted' => 1]);
 
-        $this->tester = new CommandTester(new SuggestionImportCommand(
+        $this->clientFactory = $clientFactory;
+        $this->tester = $this->testerWith($this->pruner);
+    }
+
+    private function testerWith(SuggestionPruner $pruner): CommandTester
+    {
+        return new CommandTester(new SuggestionImportCommand(
             $this->storeRepository,
             $this->config,
-            $clientFactory,
+            $this->clientFactory,
+            new AnalyticsQueryKey(),
             $this->provisioner,
             $this->seeder,
-            $this->pruner,
+            $pruner,
         ));
     }
 
@@ -201,6 +210,46 @@ final class SuggestionImportCommandTest extends TestCase
         self::assertStringContainsString(
             'de: source collection shop_de-suggestions not found, skipped',
             $this->tester->getDisplay(),
+        );
+    }
+
+    public function test_a_missing_collection_while_pruning_fails_the_command(): void
+    {
+        $this->sourceDocuments->method('export')->willReturn('{"q":"birne","count":42}');
+        $this->seeder->method('seedRows')->willReturn(['total' => 1, 'imported' => 1, 'existing' => 0, 'failed' => 0]);
+        $this->pruner = $this->createMock(SuggestionPruner::class);
+        $this->pruner->method('prune')->willThrowException(new ObjectNotFound('Not Found'));
+        $this->tester = $this->testerWith($this->pruner);
+
+        self::assertSame(1, $this->tester->execute(['--source' => 'shop_{store}-suggestions']));
+        self::assertStringNotContainsString('source collection', $this->tester->getDisplay());
+        self::assertStringContainsString('de: Not Found', $this->tester->getDisplay());
+    }
+
+    public function test_source_documents_normalizing_to_the_same_term_are_merged_before_the_cut(): void
+    {
+        $this->storeRepository->method('get')->with('de')->willReturn($this->store(3, 'de', true));
+        $this->sourceDocuments->method('export')->willReturn(implode("\n", [
+            '{"q":"Birne","count":20}',
+            '{"q":"gin","count":30}',
+            '{"q":" birne ","count":20}',
+            '{"q":"rum","count":25}',
+        ]));
+
+        $rows = [];
+        $this->seeder->method('seedRows')->willReturnCallback(
+            static function (int $storeId, string $storeCode, iterable $received) use (&$rows): array {
+                $rows = [...$received];
+
+                return ['total' => 0, 'imported' => 0, 'existing' => 0, 'failed' => 0];
+            },
+        );
+
+        $this->tester->execute(['--source' => 'shop_{store}-suggestions', '--store' => 'de']);
+
+        self::assertSame(
+            [['query' => 'birne', 'popularity' => 40], ['query' => 'gin', 'popularity' => 30]],
+            $rows,
         );
     }
 

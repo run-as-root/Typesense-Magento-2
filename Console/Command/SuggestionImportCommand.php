@@ -9,6 +9,7 @@ use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Suggestion\AnalyticsQueryKey;
 use RunAsRoot\TypeSense\Model\Suggestion\SuggestionCollectionProvisioner;
 use RunAsRoot\TypeSense\Model\Suggestion\SuggestionPruner;
 use RunAsRoot\TypeSense\Model\Suggestion\SuggestionSeeder;
@@ -28,6 +29,7 @@ class SuggestionImportCommand extends Command
         private readonly StoreRepositoryInterface $storeRepository,
         private readonly TypeSenseConfigInterface $config,
         private readonly TypeSenseClientFactoryInterface $clientFactory,
+        private readonly AnalyticsQueryKey $queryKey,
         private readonly SuggestionCollectionProvisioner $provisioner,
         private readonly SuggestionSeeder $seeder,
         private readonly SuggestionPruner $pruner,
@@ -65,7 +67,9 @@ class SuggestionImportCommand extends Command
 
         $storeCode = $input->getOption(self::OPTION_STORE);
         try {
-            $stores = $storeCode === null ? $this->storeRepository->getList() : [$this->storeRepository->get($storeCode)];
+            $stores = $storeCode === null
+                ? $this->storeRepository->getList()
+                : [$this->storeRepository->get($storeCode)];
         } catch (NoSuchEntityException) {
             $output->writeln(sprintf('<error>Unknown store "%s".</error>', $storeCode));
 
@@ -98,13 +102,22 @@ class SuggestionImportCommand extends Command
         $source = str_replace(self::STORE_PLACEHOLDER, $code, $sourcePattern);
         try {
             $rows = $this->readSourceRows($source, $storeId);
+        } catch (ObjectNotFound) {
+            $output->writeln(
+                sprintf('<comment>%s: source collection %s not found, skipped</comment>', $code, $source),
+            );
+
+            return true;
+        } catch (\Throwable $e) {
+            $output->writeln(sprintf('<error>%s: %s</error>', $code, $e->getMessage()));
+
+            return false;
+        }
+
+        try {
             $this->provisioner->ensure($storeId, $code);
             $stats = $this->seeder->seedRows($storeId, $code, $rows);
             $pruned = $this->pruner->prune($storeId, $code);
-        } catch (ObjectNotFound) {
-            $output->writeln(sprintf('<comment>%s: source collection %s not found, skipped</comment>', $code, $source));
-
-            return true;
         } catch (\Throwable $e) {
             $output->writeln(sprintf('<error>%s: %s</error>', $code, $e->getMessage()));
 
@@ -126,7 +139,8 @@ class SuggestionImportCommand extends Command
     }
 
     /**
-     * Only the most popular terms are kept: more than the suggestion limit would be trimmed by Typesense anyway.
+     * Documents whose query normalizes to the same term are merged. Only the most popular terms are kept: more than
+     * the suggestion limit would be trimmed by Typesense anyway.
      *
      * @return list<array{query: string, popularity: int}>
      * @throws ObjectNotFound
@@ -136,7 +150,7 @@ class SuggestionImportCommand extends Command
         $client = $this->clientFactory->create($storeId);
         $export = $client->collections[$source]->documents->export(['include_fields' => 'q,count']);
 
-        $rows = [];
+        $counts = [];
         foreach (explode("\n", $export) as $line) {
             if (trim($line) === '') {
                 continue;
@@ -146,7 +160,13 @@ class SuggestionImportCommand extends Command
                 continue;
             }
             $count = $document['count'] ?? null;
-            $rows[] = ['query' => $document['q'], 'popularity' => is_numeric($count) ? (int) $count : 0];
+            $query = $this->queryKey->normalize($document['q']);
+            $counts[$query] = ($counts[$query] ?? 0) + (is_numeric($count) ? (int) $count : 0);
+        }
+
+        $rows = [];
+        foreach ($counts as $query => $popularity) {
+            $rows[] = ['query' => (string) $query, 'popularity' => $popularity];
         }
 
         usort($rows, static fn (array $a, array $b): int => $b['popularity'] <=> $a['popularity']);
