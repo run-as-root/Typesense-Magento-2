@@ -165,18 +165,18 @@ final class TypeSenseConfigTest extends TestCase
     {
         $this->scopeConfig->method('getValue')
             ->willReturnMap([
-                ['run_as_root_typesense/semantic_search/model_name', ScopeInterface::SCOPE_STORE, 2, 'ts/multilingual-e5-small'],
+                ['run_as_root_typesense/semantic_search/model_name', ScopeInterface::SCOPE_STORE, 2, 'ts/example-model'],
                 ['run_as_root_typesense/semantic_search/hybrid_alpha', ScopeInterface::SCOPE_STORE, 2, '0.45'],
-                ['run_as_root_typesense/semantic_search/hybrid_distance_threshold', ScopeInterface::SCOPE_STORE, 2, '0.18'],
+                ['run_as_root_typesense/semantic_search/hybrid_distance_threshold', ScopeInterface::SCOPE_STORE, 2, '0.25'],
             ]);
         $this->scopeConfig->method('isSetFlag')
             ->willReturnCallback(static fn (string $path, string $scope, ?int $storeId): bool => $path === 'run_as_root_typesense/semantic_search/hybrid_enabled' && $storeId === 2);
 
-        self::assertSame('ts/multilingual-e5-small', $this->sut->getEmbeddingModel(2));
+        self::assertSame('ts/example-model', $this->sut->getEmbeddingModel(2));
         self::assertTrue($this->sut->isHybridSearchEnabled(2));
         self::assertFalse($this->sut->isHybridSearchEnabled(3));
         self::assertSame(0.45, $this->sut->getHybridAlpha(2));
-        self::assertSame(0.18, $this->sut->getHybridDistanceThreshold(2));
+        self::assertSame(0.25, $this->sut->getHybridDistanceThreshold(2));
     }
 
     public function test_semantic_search_settings_fall_back_to_defaults_when_empty(): void

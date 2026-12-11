@@ -156,7 +156,7 @@ class SearchRequestParamsBuilder
         return $params;
     }
 
-    // Plain decimals without exponent or trailing zeros: 0.3, 0.18, 1.
+    // Plain decimals without exponent or trailing zeros: 0.3, 0.25, 1.
     private function formatNumber(float $number): string
     {
         return rtrim(rtrim(sprintf('%.6F', $number), '0'), '.');

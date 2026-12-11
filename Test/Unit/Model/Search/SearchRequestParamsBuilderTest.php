@@ -130,7 +130,7 @@ final class SearchRequestParamsBuilderTest extends TestCase
 
     public function test_hybrid_search_adds_embedding_with_vector_query(): void
     {
-        $this->givenHybridSearch(['name', 'embedding'], 0.18);
+        $this->givenHybridSearch(['name', 'embedding'], 0.25);
         $this->config->method('isInfixEnabled')->willReturn(true);
         $this->config->method('getInfixFields')->willReturn(['name']);
         $this->config->method('getInfixMode')->willReturn('fallback');
@@ -140,7 +140,7 @@ final class SearchRequestParamsBuilderTest extends TestCase
         self::assertSame('name,sku,description,embedding', $params['query_by']);
         self::assertSame('10,9,1,0', $params['query_by_weights']);
         self::assertSame('fallback,off,off,off', $params['infix']);
-        self::assertSame('embedding:([], alpha: 0.3, distance_threshold: 0.18)', $params['vector_query']);
+        self::assertSame('embedding:([], alpha: 0.3, distance_threshold: 0.25)', $params['vector_query']);
         self::assertSame('embedding', $params['exclude_fields']);
     }
 
@@ -174,7 +174,7 @@ final class SearchRequestParamsBuilderTest extends TestCase
 
     public function test_category_context_never_uses_hybrid(): void
     {
-        $this->givenHybridSearch(['name', 'embedding'], 0.18);
+        $this->givenHybridSearch(['name', 'embedding'], 0.25);
 
         $params = $this->sut->build(SearchRequestParamsBuilder::CONTEXT_CATEGORY, 2);
 
@@ -247,7 +247,7 @@ final class SearchRequestParamsBuilderTest extends TestCase
 
     public function test_no_hybrid_without_the_embedding_field_in_the_collection(): void
     {
-        $this->givenHybridSearch(['name', 'price'], 0.18);
+        $this->givenHybridSearch(['name', 'price'], 0.25);
 
         $params = $this->sut->build(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2);
 

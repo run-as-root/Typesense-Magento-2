@@ -326,8 +326,8 @@ test('unknownParams keeps utm, gclid and vfy params in order', () => {
     const config = searchConfig();
 
     assert.deepEqual(
-        core.unknownParams('?utm_source=news&color=Red&gclid=abc&vfy-id=7&utm_source=again', config),
-        ['utm_source=news', 'gclid=abc', 'vfy-id=7', 'utm_source=again'],
+        core.unknownParams('?utm_source=news&color=Red&gclid=abc&ref=7&utm_source=again', config),
+        ['utm_source=news', 'gclid=abc', 'ref=7', 'utm_source=again'],
     );
     assert.deepEqual(core.unknownParams('?flag&=empty&&utm=1', config), ['flag', 'utm=1']);
     assert.deepEqual(core.unknownParams('', config), []);
