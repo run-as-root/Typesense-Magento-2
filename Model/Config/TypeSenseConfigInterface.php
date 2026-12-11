@@ -228,7 +228,18 @@ interface TypeSenseConfigInterface
 
     public function getConversationalSystemPrompt(?int $storeId = null): string;
 
+    /** @return string[] product fields the `embedding` field is generated from */
     public function getEmbeddingFields(?int $storeId = null): array;
+
+    public function getEmbeddingModel(?int $storeId = null): string;
+
+    public function isHybridSearchEnabled(?int $storeId = null): bool;
+
+    /** Weight of the vector match in a hybrid search, between 0 (keyword only) and 1 (vector only). */
+    public function getHybridAlpha(?int $storeId = null): float;
+
+    /** Vector matches farther than this distance are dropped; null = no limit. */
+    public function getHybridDistanceThreshold(?int $storeId = null): ?float;
 
     public function getConversationTtl(?int $storeId = null): int;
 

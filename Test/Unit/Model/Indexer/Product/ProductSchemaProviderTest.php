@@ -521,6 +521,44 @@ final class ProductSchemaProviderTest extends TestCase
         self::assertNotContains('embedding', $fieldNames);
     }
 
+    public function test_embedding_field_uses_the_configured_model_and_fields(): void
+    {
+        $this->config->method('isConversationalSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['name', 'categories_text']);
+        $this->config->method('getEmbeddingModel')->willReturn('ts/multilingual-e5-small');
+
+        self::assertSame(
+            [
+                'name' => 'embedding',
+                'type' => 'float[]',
+                'embed' => [
+                    'from' => ['name', 'categories_text'],
+                    'model_config' => ['model_name' => 'ts/multilingual-e5-small'],
+                ],
+            ],
+            $this->findField($this->sut->getFields(), 'embedding'),
+        );
+    }
+
+    public function test_embedding_field_exists_when_only_hybrid_is_on(): void
+    {
+        $this->config->method('isConversationalSearchEnabled')->willReturn(false);
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn(['name']);
+        $this->config->method('getEmbeddingModel')->willReturn('ts/all-MiniLM-L12-v2');
+
+        self::assertContains('embedding', array_column($this->sut->getFields(), 'name'));
+    }
+
+    public function test_no_embedding_field_without_embedding_source_fields(): void
+    {
+        $this->config->method('isHybridSearchEnabled')->willReturn(true);
+        $this->config->method('getEmbeddingFields')->willReturn([]);
+        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('embedding'));
+
+        self::assertNotContains('embedding', array_column($this->sut->getFields(), 'name'));
+    }
+
     public function test_only_full_text_searchable_fields_get_stem_flag_when_enabled(): void
     {
         $config = $this->createMock(TypeSenseConfigInterface::class);

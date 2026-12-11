@@ -556,6 +556,47 @@
                 </field>
             </group>
 
+            <!-- Semantic & Hybrid Search -->
+            <group id="semantic_search" translate="label" type="text" sortOrder="65"
+                   showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Semantic &amp; Hybrid Search</label>
+                <field id="model_name" translate="label comment" type="text" sortOrder="10"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Embedding Model</label>
+                    <comment>Typesense model that generates the product embeddings, used by hybrid search, conversational search and recommendations. Stores in other languages than English should use a multilingual model such as ts/multilingual-e5-small. Changes require a full product reindex.</comment>
+                </field>
+                <field id="embedding_fields" translate="label comment" type="multiselect" sortOrder="20"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Embedding Source Fields</label>
+                    <source_model>RunAsRoot\TypeSense\Model\Config\Source\SearchableAttributeOptions</source_model>
+                    <comment>Product fields used to generate the embeddings. Changes require a full product reindex.</comment>
+                </field>
+                <field id="hybrid_enabled" translate="label comment" type="select" sortOrder="30"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Enable Hybrid Search</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Combine keyword and vector matches on the search page and in the autocomplete. Category pages stay keyword only. Requires a full product reindex.</comment>
+                </field>
+                <field id="hybrid_alpha" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Hybrid Search Alpha</label>
+                    <validate>validate-number</validate>
+                    <comment>Weight of the vector match: 0 = keyword only, 1 = vector only.</comment>
+                    <depends>
+                        <field id="hybrid_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="hybrid_distance_threshold" translate="label comment" type="text" sortOrder="50"
+                       showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Hybrid Search Distance Threshold</label>
+                    <validate>validate-number</validate>
+                    <comment>Drops vector matches farther than this distance; empty = no limit.</comment>
+                    <depends>
+                        <field id="hybrid_enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+
             <!-- Conversational Search (AI) -->
             <group id="conversational_search" translate="label" type="text" sortOrder="70"
                    showInDefault="1" showInWebsite="1" showInStore="1">
@@ -582,12 +623,6 @@
                        showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>System Prompt</label>
                     <comment>Instructions for the AI assistant. Controls tone, scope, and behavior.</comment>
-                </field>
-                <field id="embedding_fields" translate="label comment" type="multiselect" sortOrder="50"
-                       showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Embedding Source Fields</label>
-                    <source_model>RunAsRoot\TypeSense\Model\Config\Source\EmbeddingFieldSource</source_model>
-                    <comment>Product fields used to generate semantic embeddings. Changes require a full product reindex.</comment>
                 </field>
                 <field id="conversation_ttl" translate="label comment" type="text" sortOrder="60"
                        showInDefault="1" showInWebsite="0" showInStore="0">

@@ -466,6 +466,25 @@ test('the no-results products never count for the popular-queries analytics', as
     assert.equal(typeof suggested.params['x-typesense-user-id'], 'string');
 });
 
+test('the no-results products never use the vector query of a hybrid search', async () => {
+    const env = createEnvironment('?q=xyz');
+    env.responder = body => ({ results: body.searches.map(() => ({ found: 0, hits: [], facet_counts: [] })) });
+    const requestParams = {
+        query_by: 'name,embedding', query_by_weights: '10,0', infix: 'off',
+        vector_query: 'embedding:([], alpha: 0.3)', exclude_fields: 'embedding',
+    };
+    const listing = env.listing({ context: 'search', noResultsCategoryId: 7, requestParams });
+    listing.init();
+    await settle();
+
+    const suggested = env.requests.find(request => request.searches[0].filter_by.startsWith('category_ids:=7')).searches[0];
+    assert.equal(suggested.vector_query, undefined);
+    assert.equal(suggested.query_by, 'name');
+    assert.equal(suggested.query_by_weights, '10');
+    assert.equal(suggested.exclude_fields, undefined);
+    assert.equal(env.requests[0].searches[0].vector_query, 'embedding:([], alpha: 0.3)', 'the keyword search keeps it');
+});
+
 test('a tile click dispatches select-item with the GA4 item at its listing position', async () => {
     const env = createEnvironment('?page=2');
     env.responder = results(30, [hit(1), hit(2)]);

@@ -16,6 +16,9 @@
     const IN_STOCK_SORT = 'in_stock:desc';
     const NETWORK_CODES = ['ECONNABORTED', 'ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'ETIMEDOUT', 'ERR_NETWORK'];
     const NETWORK_MESSAGE = /network|failed to fetch|load failed|could not be loaded|timeout|timed out|aborted/i;
+    const EMBEDDING_FIELD = 'embedding';
+    // Request params with one comma-separated entry per query_by field.
+    const PER_FIELD_PARAMS = ['query_by_weights', 'infix'];
 
     // A trailing backslash would escape the closing backtick and silently match nothing.
     function quoteValue(value) {
@@ -314,6 +317,44 @@
         return Object.assign(search, { enable_analytics: false });
     }
 
+    function isWildcardQuery(q) {
+        const text = String(q || '').trim();
+
+        return text === '' || text === '*';
+    }
+
+    /**
+     * A copy of the request params without the vector part of a hybrid search, which the server appends last:
+     * a wildcard query has no text to embed, and direct matches must match the query words themselves.
+     */
+    function withoutHybridSearch(params) {
+        const search = Object.assign({}, params);
+        delete search.vector_query;
+
+        const queryBy = String(search.query_by || '').split(',');
+        if (queryBy.length > 1 && queryBy[queryBy.length - 1] === EMBEDDING_FIELD) {
+            search.query_by = queryBy.slice(0, -1).join(',');
+            for (const key of PER_FIELD_PARAMS) {
+                // A single value such as infix "off" applies to every field and stays as it is.
+                const values = typeof search[key] === 'string' ? search[key].split(',') : [];
+                if (values.length === queryBy.length) {
+                    search[key] = values.slice(0, -1).join(',');
+                }
+            }
+        }
+
+        if (typeof search.exclude_fields === 'string') {
+            const excluded = search.exclude_fields.split(',').filter(field => field !== EMBEDDING_FIELD);
+            if (excluded.length > 0) {
+                search.exclude_fields = excluded.join(',');
+            } else {
+                delete search.exclude_fields;
+            }
+        }
+
+        return search;
+    }
+
     const VISITOR_ID_KEY = 'typesense-visitor-id';
     let pageVisitorId = null;
 
@@ -358,6 +399,8 @@
 
     function searchContext(state, config) {
         const q = String(state.q || '').trim();
+        // Keyword facet searches keep the vector query, so their counts match the results.
+        const requestParams = isWildcardQuery(q) ? withoutHybridSearch(config.requestParams) : config.requestParams;
 
         return {
             q,
@@ -366,7 +409,7 @@
             facetQueries: state.facetQueries || {},
             booleans: booleanFacetFields(config),
             numerics: numericFacetFields(config),
-            common: Object.assign({}, config.requestParams, config.cacheParams, {
+            common: Object.assign({}, requestParams, config.cacheParams, {
                 collection: config.productCollection,
                 q: q || '*',
             }),
@@ -416,7 +459,7 @@
         // Direct matches can only be merged into page 1 of a relevance-ordered keyword search.
         if (config.context === 'search' && config.directMatchesFirst && q !== '' && page <= 1
             && isRelevance(resolveSort(state.sort, config))) {
-            searches.push(withoutAnalytics(Object.assign({}, main, { enable_synonyms: false, page: 1 })));
+            searches.push(withoutAnalytics(withoutHybridSearch(Object.assign({}, main, { enable_synonyms: false, page: 1 }))));
         }
 
         const own = [];
@@ -1168,7 +1211,8 @@
         const sources = { products: 0, direct: null, suggestions: null, categories: null, pages: null };
         const add = search => searches.push(search) - 1;
 
-        const product = Object.assign({}, config.requestParams, {
+        const requestParams = isWildcardQuery(query) ? withoutHybridSearch(config.requestParams) : config.requestParams;
+        const product = Object.assign({}, requestParams, {
             collection: config.productCollection,
             q: query,
             filter_by: 'visibility:[3,4]',
@@ -1187,7 +1231,7 @@
         }
         add(product);
         if (config.directMatchesFirst) {
-            sources.direct = add(withoutAnalytics(Object.assign({}, product, { enable_synonyms: false })));
+            sources.direct = add(withoutAnalytics(withoutHybridSearch(Object.assign({}, product, { enable_synonyms: false }))));
         }
         if (config.suggestionCollection) {
             sources.suggestions = add({
@@ -1607,6 +1651,7 @@
         cmsPageUrl,
         flattenGroupedResult,
         buildAutocompleteSearches,
+        withoutHybridSearch,
         autocompleteResults,
         metaLine,
         buildCrossSellSearches,

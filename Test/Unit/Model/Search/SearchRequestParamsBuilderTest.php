@@ -123,6 +123,83 @@ final class SearchRequestParamsBuilderTest extends TestCase
         self::assertSame($search, $this->sut->build(SearchRequestParamsBuilder::CONTEXT_CATEGORY));
     }
 
+    public function test_hybrid_search_adds_embedding_with_vector_query(): void
+    {
+        $this->givenHybridSearch(['name', 'embedding'], 0.18);
+        $this->config->method('isInfixEnabled')->willReturn(true);
+        $this->config->method('getInfixFields')->willReturn(['name']);
+        $this->config->method('getInfixMode')->willReturn('fallback');
+
+        $params = $this->sut->build(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2);
+
+        self::assertSame('name,sku,description,embedding', $params['query_by']);
+        self::assertSame('10,9,1,0', $params['query_by_weights']);
+        self::assertSame('fallback,off,off,off', $params['infix']);
+        self::assertSame('embedding:([], alpha: 0.3, distance_threshold: 0.18)', $params['vector_query']);
+        self::assertSame('embedding', $params['exclude_fields']);
+    }
+
+    public function test_hybrid_vector_query_without_threshold(): void
+    {
+        $this->givenHybridSearch(['name', 'embedding'], null, 1.0);
+
+        $params = $this->sut->build(SearchRequestParamsBuilder::CONTEXT_AUTOCOMPLETE, 2);
+
+        self::assertSame('embedding:([], alpha: 1)', $params['vector_query']);
+        self::assertSame('off', $params['infix']);
+    }
+
+    public function test_hybrid_search_appends_embedding_to_excluded_fields(): void
+    {
+        $this->givenHybridSearch(['name', 'embedding'], null);
+        $this->searchParametersProvider = $this->createMock(SearchParametersProvider::class);
+        $this->searchParametersProvider->method('getParameters')->willReturn(['exclude_fields' => 'children']);
+        $sut = new SearchRequestParamsBuilder(
+            $this->searchParametersProvider,
+            $this->searchableAttributesProvider,
+            $this->config,
+            $this->boostSortBuilder,
+            $this->storeManager,
+            $this->collectionNameResolver,
+            $this->fieldProvider,
+        );
+
+        self::assertSame('children,embedding', $sut->build(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2)['exclude_fields']);
+    }
+
+    public function test_category_context_never_uses_hybrid(): void
+    {
+        $this->givenHybridSearch(['name', 'embedding'], 0.18);
+
+        $params = $this->sut->build(SearchRequestParamsBuilder::CONTEXT_CATEGORY, 2);
+
+        self::assertSame('name,sku,description', $params['query_by']);
+        self::assertArrayNotHasKey('vector_query', $params);
+        self::assertArrayNotHasKey('exclude_fields', $params);
+    }
+
+    public function test_hybrid_off_changes_nothing(): void
+    {
+        $this->searchParametersProvider->method('getParameters')->willReturn([]);
+        $this->config->method('isHybridSearchEnabled')->with(2)->willReturn(false);
+        $this->collectionNameResolver->expects(self::never())->method('resolve');
+
+        self::assertSame(
+            ['query_by' => 'name,sku,description', 'query_by_weights' => '10,9,1', 'infix' => 'off'],
+            $this->sut->build(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2),
+        );
+    }
+
+    public function test_no_hybrid_without_the_embedding_field_in_the_collection(): void
+    {
+        $this->givenHybridSearch(['name', 'price'], 0.18);
+
+        $params = $this->sut->build(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2);
+
+        self::assertSame('name,sku,description', $params['query_by']);
+        self::assertArrayNotHasKey('vector_query', $params);
+    }
+
     public function test_relevance_sort_by_is_null_without_boost_rules(): void
     {
         $this->boostSortBuilder->method('buildEvalClause')->willReturn(null);
@@ -199,6 +276,20 @@ final class SearchRequestParamsBuilderTest extends TestCase
         $this->fieldProvider->expects(self::never())->method('getFieldNames');
 
         self::assertNull($this->sut->getRelevanceSortBy(SearchRequestParamsBuilder::CONTEXT_SEARCH, 2));
+    }
+
+    /** @param list<string> $collectionFields */
+    private function givenHybridSearch(array $collectionFields, ?float $distanceThreshold, float $alpha = 0.3): void
+    {
+        $store = $this->createMock(StoreInterface::class);
+        $store->method('getCode')->willReturn('de');
+        $this->storeManager->method('getStore')->with(2)->willReturn($store);
+        $this->searchParametersProvider->method('getParameters')->willReturn([]);
+        $this->config->method('isHybridSearchEnabled')->with(2)->willReturn(true);
+        $this->config->method('getHybridAlpha')->with(2)->willReturn($alpha);
+        $this->config->method('getHybridDistanceThreshold')->with(2)->willReturn($distanceThreshold);
+        $this->collectionNameResolver->method('resolve')->with('product', 'de', 2)->willReturn('rar_product_de');
+        $this->fieldProvider->method('getFieldNames')->with('rar_product_de')->willReturn($collectionFields);
     }
 
     /** @param list<string> $fields */

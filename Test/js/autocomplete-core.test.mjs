@@ -445,3 +445,23 @@ test('popular searches are the store\'s most counted queries, linked to the sear
     assert.deepEqual(core.popularResults({ code: 404, error: 'Not found' }, config), []);
     assert.deepEqual(core.popularResults(undefined, config), []);
 });
+
+test('buildAutocompleteSearches drops the vector query of a hybrid search without a query', () => {
+    const requestParams = {
+        query_by: 'name,sku,embedding', query_by_weights: '10,9,0', infix: 'off',
+        vector_query: 'embedding:([], alpha: 0.3)', exclude_fields: 'embedding',
+    };
+
+    for (const q of ['', '*']) {
+        const product = core.buildAutocompleteSearches(q, acConfig({ requestParams })).searches[0];
+        assert.equal(product.vector_query, undefined);
+        assert.equal(product.query_by, 'name,sku');
+        assert.equal(product.query_by_weights, '10,9');
+        assert.equal(product.infix, 'off');
+        assert.equal(product.exclude_fields, undefined);
+    }
+
+    const keyword = core.buildAutocompleteSearches('gin', acConfig({ requestParams })).searches[0];
+    assert.equal(keyword.vector_query, 'embedding:([], alpha: 0.3)');
+    assert.equal(keyword.query_by, 'name,sku,embedding');
+});

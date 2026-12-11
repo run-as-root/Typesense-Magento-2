@@ -112,7 +112,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                 }
                 const id = sequencers().suggested.next();
                 this.isLoadingSuggested = true;
-                const search = Object.assign({}, this.config.requestParams, this.config.cacheParams, {
+                const search = Object.assign({}, listing.withoutHybridSearch(this.config.requestParams), this.config.cacheParams, {
                     collection: this.config.productCollection,
                     q: '*',
                     filter_by: 'category_ids:=' + categoryId + ' && visibility:[2,4]',

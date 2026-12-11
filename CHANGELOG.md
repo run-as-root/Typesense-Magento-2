@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Group "Semantic & Hybrid Search" with "Embedding Model" (default `ts/all-MiniLM-L12-v2`; multilingual stores should pick a model such as `ts/multilingual-e5-small`), "Embedding Source Fields", "Enable Hybrid Search" (default No), "Hybrid Search Alpha" (default 0.3) and "Hybrid Search Distance Threshold" (default empty). Hybrid search combines keyword and vector matches on the search page and in the autocomplete (`query_by` gets `embedding`, plus `vector_query` and `exclude_fields`); category pages, the no-results suggested products, wildcard searches and the direct-matches search stay keyword only. The `embedding` field is indexed when hybrid or conversational search is on. Run a full product reindex after enabling it or after changing the model or the source fields.
 - Setting "Show Suggestions on Category Pages" (Instant Search, default Yes) that turns off the no-results suggested products on category pages while search pages keep them. The suggested products are paged when the category holds more than fit on one page, and their GA4 item indexes continue across pages.
 - CLI command `typesense:suggestions:import --source=PATTERN [--store=CODE]` that imports the search suggestions of an existing Typesense collection (`{store}` in the pattern is replaced by each store code) into the suggestion collection, then prunes it. Terms already present keep their count.
 - CLI command `typesense:synonyms:import --source=PATTERN [--entity=product|category] [--store=CODE] [--dry-run]` that imports the synonyms of an existing Typesense collection (`{store}` in the pattern is replaced by each store code) into the synonym manager and pushes them to the store view's collection.
@@ -19,7 +20,12 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- "Embedding Source Fields" moved from Conversational Search to the new group "Semantic & Hybrid Search" (`run_as_root_typesense/semantic_search/embedding_fields`), can be set per website and store view and offers the searchable attribute options. `setup:upgrade` moves the saved values of every scope (patch `MoveEmbeddingFieldsSetting`). `TypeSenseConfigInterface` has `getEmbeddingModel()`, `isHybridSearchEnabled()`, `getHybridAlpha()` and `getHybridDistanceThreshold()`; classes that implement it must follow.
 - `SalesCountResolverInterface` has `preload(array $productIds, int $storeId)` and `getSalesCount(int $productId, int $storeId)` (the store view is new); `SalesCountResolver` takes `TypeSenseConfigInterface` and `TimezoneInterface`, `TypeSenseConfigInterface` has `getSalesCountPeriodDays()` and `ProductDataBuilder` has `preloadSalesCounts()`. Classes that implement or create these must follow.
+
+### Removed
+
+- `Model/Config/Source/EmbeddingFieldSource`, the former options of "Embedding Source Fields"; the setting uses `SearchableAttributeOptions`.
 
 ### Fixed
 

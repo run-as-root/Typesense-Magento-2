@@ -126,19 +126,39 @@ class ProductSchemaProvider implements ProductSchemaProviderInterface
             $this->appendExtensionFields($fields),
         );
 
-        // Auto-embedding for conversational/semantic search
-        if ($this->config->isConversationalSearchEnabled()) {
-            $fields[] = [
-                'name' => 'embedding',
-                'type' => 'float[]',
-                'embed' => [
-                    'from' => $this->config->getEmbeddingFields(),
-                    'model_config' => [
-                        'model_name' => 'ts/all-MiniLM-L12-v2',
-                    ],
-                ],
-            ];
+        // Auto-embedding for conversational and hybrid search
+        if ($this->config->isConversationalSearchEnabled() || $this->config->isHybridSearchEnabled()) {
+            $fields = $this->appendEmbeddingField($fields);
         }
+
+        return $fields;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $fields
+     * @return array<int, array<string, mixed>>
+     */
+    private function appendEmbeddingField(array $fields): array
+    {
+        $sourceFields = $this->config->getEmbeddingFields();
+        if ($sourceFields === []) {
+            $this->logger->warning(
+                'Typesense product schema has no embedding field: no embedding source fields are configured.',
+            );
+
+            return $fields;
+        }
+
+        $fields[] = [
+            'name' => 'embedding',
+            'type' => 'float[]',
+            'embed' => [
+                'from' => $sourceFields,
+                'model_config' => [
+                    'model_name' => $this->config->getEmbeddingModel(),
+                ],
+            ],
+        ];
 
         return $fields;
     }

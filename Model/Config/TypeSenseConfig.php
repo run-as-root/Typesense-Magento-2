@@ -577,15 +577,45 @@ class TypeSenseConfig implements TypeSenseConfigInterface
         return (string) $this->getValue('conversational_search/system_prompt', $storeId);
     }
 
-    public function getEmbeddingFields(?int $storeId = null): array
-    {
-        $value = (string) $this->getValue('conversational_search/embedding_fields', $storeId);
-        return $value !== '' ? explode(',', $value) : ['name', 'description'];
-    }
-
     public function getConversationTtl(?int $storeId = null): int
     {
         return (int) ($this->getValue('conversational_search/conversation_ttl', $storeId) ?: 86400);
+    }
+
+    // Semantic & Hybrid Search
+    public function getEmbeddingFields(?int $storeId = null): array
+    {
+        $value = (string) $this->getValue('semantic_search/embedding_fields', $storeId);
+        return $value !== '' ? explode(',', $value) : ['name', 'description'];
+    }
+
+    public function getEmbeddingModel(?int $storeId = null): string
+    {
+        $model = trim((string) $this->getValue('semantic_search/model_name', $storeId));
+
+        return $model !== '' ? $model : 'ts/all-MiniLM-L12-v2';
+    }
+
+    public function isHybridSearchEnabled(?int $storeId = null): bool
+    {
+        return $this->getFlag('semantic_search/hybrid_enabled', $storeId);
+    }
+
+    public function getHybridAlpha(?int $storeId = null): float
+    {
+        $alpha = $this->getValue('semantic_search/hybrid_alpha', $storeId);
+        if (!is_numeric($alpha)) {
+            return 0.3;
+        }
+
+        return min(1.0, max(0.0, (float) $alpha));
+    }
+
+    public function getHybridDistanceThreshold(?int $storeId = null): ?float
+    {
+        $threshold = $this->getValue('semantic_search/hybrid_distance_threshold', $storeId);
+
+        return is_numeric($threshold) ? (float) $threshold : null;
     }
 
     // Recommendations

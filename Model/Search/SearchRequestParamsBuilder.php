@@ -17,6 +17,8 @@ class SearchRequestParamsBuilder
     public const string CONTEXT_CATEGORY = 'category';
 
     private const string RECOMMENDED_SORT = 'recommended_score:desc';
+    private const string EMBEDDING_FIELD = 'embedding';
+    private const array HYBRID_CONTEXTS = [self::CONTEXT_SEARCH, self::CONTEXT_AUTOCOMPLETE];
 
     public function __construct(
         private readonly SearchParametersProvider $searchParametersProvider,
@@ -39,7 +41,7 @@ class SearchRequestParamsBuilder
     {
         $fields = $this->searchableAttributesProvider->getWeightedFields($storeId);
 
-        return array_merge(
+        $params = array_merge(
             $this->searchParametersProvider->getParameters($storeId),
             [
                 'query_by' => implode(',', array_keys($fields)),
@@ -47,6 +49,8 @@ class SearchRequestParamsBuilder
                 'infix' => $this->buildInfix(array_keys($fields), $storeId),
             ],
         );
+
+        return $this->usesHybridSearch($context, $storeId) ? $this->withHybridSearch($params, $storeId) : $params;
     }
 
     /**
@@ -90,6 +94,57 @@ class SearchRequestParamsBuilder
         $collection = $this->collectionNameResolver->resolve('product', $store->getCode(), $storeId);
 
         return in_array('recommended_score', $this->fieldProvider->getFieldNames($collection), true);
+    }
+
+    // A collection built before hybrid search was enabled has no embedding field, and Typesense rejects the request.
+    private function usesHybridSearch(string $context, ?int $storeId): bool
+    {
+        if (!in_array($context, self::HYBRID_CONTEXTS, true) || !$this->config->isHybridSearchEnabled($storeId)) {
+            return false;
+        }
+
+        $storeId ??= (int) $this->storeManager->getStore()->getId();
+        $store = $this->storeManager->getStore($storeId);
+        $collection = $this->collectionNameResolver->resolve('product', $store->getCode(), $storeId);
+
+        return in_array(self::EMBEDDING_FIELD, $this->fieldProvider->getFieldNames($collection), true);
+    }
+
+    /**
+     * The embedding field joins query_by with weight 0 (the vector match is weighted by alpha instead); every
+     * per-field list gets its entry too, or Typesense rejects the request.
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function withHybridSearch(array $params, ?int $storeId): array
+    {
+        $params['query_by'] .= ',' . self::EMBEDDING_FIELD;
+        $params['query_by_weights'] .= ',0';
+        if ($params['infix'] !== 'off') {
+            $params['infix'] .= ',off';
+        }
+
+        $vectorOptions = 'alpha: ' . $this->formatNumber($this->config->getHybridAlpha($storeId));
+        $distanceThreshold = $this->config->getHybridDistanceThreshold($storeId);
+        if ($distanceThreshold !== null) {
+            $vectorOptions .= ', distance_threshold: ' . $this->formatNumber($distanceThreshold);
+        }
+        $params['vector_query'] = sprintf('%s:([], %s)', self::EMBEDDING_FIELD, $vectorOptions);
+
+        // The vectors are large and never displayed.
+        $excludedFields = (string) ($params['exclude_fields'] ?? '');
+        $params['exclude_fields'] = $excludedFields === ''
+            ? self::EMBEDDING_FIELD
+            : $excludedFields . ',' . self::EMBEDDING_FIELD;
+
+        return $params;
+    }
+
+    // Plain decimals without exponent or trailing zeros: 0.3, 0.18, 1.
+    private function formatNumber(float $number): string
+    {
+        return rtrim(rtrim(sprintf('%.6F', $number), '0'), '.');
     }
 
     /** @param string[] $queryBy */

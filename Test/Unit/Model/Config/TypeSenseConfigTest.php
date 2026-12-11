@@ -145,7 +145,7 @@ final class TypeSenseConfigTest extends TestCase
     {
         $this->scopeConfig->method('getValue')
             ->willReturnMap([
-                ['run_as_root_typesense/conversational_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, 'name,description,sku'],
+                ['run_as_root_typesense/semantic_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, 'name,description,sku'],
             ]);
 
         self::assertSame(['name', 'description', 'sku'], $this->sut->getEmbeddingFields());
@@ -155,10 +155,65 @@ final class TypeSenseConfigTest extends TestCase
     {
         $this->scopeConfig->method('getValue')
             ->willReturnMap([
-                ['run_as_root_typesense/conversational_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, ''],
+                ['run_as_root_typesense/semantic_search/embedding_fields', ScopeInterface::SCOPE_STORE, null, ''],
             ]);
 
         self::assertSame(['name', 'description'], $this->sut->getEmbeddingFields());
+    }
+
+    public function test_semantic_search_settings_read_semantic_group_per_store(): void
+    {
+        $this->scopeConfig->method('getValue')
+            ->willReturnMap([
+                ['run_as_root_typesense/semantic_search/model_name', ScopeInterface::SCOPE_STORE, 2, 'ts/multilingual-e5-small'],
+                ['run_as_root_typesense/semantic_search/hybrid_alpha', ScopeInterface::SCOPE_STORE, 2, '0.45'],
+                ['run_as_root_typesense/semantic_search/hybrid_distance_threshold', ScopeInterface::SCOPE_STORE, 2, '0.18'],
+            ]);
+        $this->scopeConfig->method('isSetFlag')
+            ->willReturnCallback(static fn (string $path, string $scope, ?int $storeId): bool => $path === 'run_as_root_typesense/semantic_search/hybrid_enabled' && $storeId === 2);
+
+        self::assertSame('ts/multilingual-e5-small', $this->sut->getEmbeddingModel(2));
+        self::assertTrue($this->sut->isHybridSearchEnabled(2));
+        self::assertFalse($this->sut->isHybridSearchEnabled(3));
+        self::assertSame(0.45, $this->sut->getHybridAlpha(2));
+        self::assertSame(0.18, $this->sut->getHybridDistanceThreshold(2));
+    }
+
+    public function test_semantic_search_settings_fall_back_to_defaults_when_empty(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn('');
+
+        self::assertSame('ts/all-MiniLM-L12-v2', $this->sut->getEmbeddingModel());
+        self::assertSame(0.3, $this->sut->getHybridAlpha());
+        self::assertNull($this->sut->getHybridDistanceThreshold());
+    }
+
+    /** @dataProvider alphaProvider */
+    #[DataProvider('alphaProvider')]
+    public function test_hybrid_alpha_is_kept_between_zero_and_one(?string $value, float $expected): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn($value);
+
+        self::assertSame($expected, $this->sut->getHybridAlpha());
+    }
+
+    /** @return array<string, array{?string, float}> */
+    public static function alphaProvider(): array
+    {
+        return [
+            'above one' => ['1.5', 1.0],
+            'negative' => ['-0.2', 0.0],
+            'zero' => ['0', 0.0],
+            'unset' => [null, 0.3],
+            'not a number' => ['abc', 0.3],
+        ];
+    }
+
+    public function test_hybrid_distance_threshold_is_null_when_not_a_number(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturn('far');
+
+        self::assertNull($this->sut->getHybridDistanceThreshold());
     }
 
     public function test_is_recommendations_enabled_returns_true_when_all_conditions_met(): void
