@@ -152,11 +152,11 @@ Typesense treats each `collections` entry as a regular expression that must matc
 | Zero-Downtime Reindex | Yes | Use alias swap strategy for live reindexing |
 | Enable Cron Reindex | No | Schedule automatic reindexing |
 | Cron Schedule | `0 2 * * *` | Cron expression for scheduled reindex |
-| Use Message Queue | No | The Magento indexers only queue their work: `bin/magento indexer:reindex typesense_*`, the admin reindex, "Update on Save" and the "Update by Schedule" changes publish to `typesense.reindex` and return; the `typesenseReindexConsumer` consumer (cron consumers runner or a supervisor process) reindexes. A full reindex is published as one message per indexable store view, so several `typesenseReindexConsumer` processes rebuild stores in parallel; a partial update stays one message. `bin/magento typesense:reindex` and the nightly cron job always reindex directly |
+| Use Message Queue | No | The Magento indexers only queue their work: `bin/magento indexer:reindex typesense_*`, the admin reindex, "Update on Save" and the "Update by Schedule" changes publish to `typesense.reindex` and return; the `typesenseReindexConsumer` consumer (cron consumers runner or a supervisor process) reindexes. A full reindex is published as one message per indexable store view, so several `typesenseReindexConsumer` processes rebuild stores in parallel (with the cron consumers runner set `cron_consumers_runner` → `multiple_processes` → `typesenseReindexConsumer: N` in `app/etc/env.php`, or run N supervisor programs); a partial update stays one message. `bin/magento typesense:reindex` and the nightly cron job always reindex directly |
 
 ### Recommended Sort Settings
 
-Store-view scope. The weighted average of these signals is indexed as `recommended_score` (0 to 10000). Run a full product reindex after changing any of them.
+Store-view scope. The weighted average of these signals is indexed as `recommended_score` (0 to 10000). Run a full product reindex after changing any of them. The first reindex that adds `recommended_score` needs a new collection: without Zero-Downtime Reindex delete the product collections first (see [Search Settings](#search-settings)).
 
 | Setting | Default | Description |
 |---|---|---|
@@ -170,7 +170,7 @@ With all weights 0 no `recommended_score` is indexed. Modules add signals, see [
 
 ### Search Settings
 
-Store-view scope. These drive the search page, autocomplete product results and (with "Replace Category Pages") category listings. Settings marked "Reindex" change the collection schema: run `bin/magento typesense:reindex --entity=product` after changing them. Searches can fail until that reindex has finished. Schema changes (infix, stemming, decompounding) only take effect with Zero-Downtime Reindex enabled, which builds a new collection; without it the existing collection is reused, so delete it first (`typesense:collection:delete`). A full reindex whose schema differs from the previously live collection cleans the full page cache by itself, because cached pages still send the old search parameters; flush it manually after changing settings that need no reindex.
+Store-view scope. These drive the search page, autocomplete product results and (with "Replace Category Pages") category listings. Settings marked "Reindex" change the collection schema: run `bin/magento typesense:reindex --entity=product` after changing them. Searches can fail until that reindex has finished. Schema changes (infix, stemming and its additional fields, decompounding, and new fields such as `recommended_score` or `embedding`) only take effect with Zero-Downtime Reindex enabled, which builds a new collection; without it the existing collection is reused, so delete it first (`typesense:collection:delete`). A full reindex whose schema differs from the previously live collection cleans the full page cache by itself, because cached pages still send the old search parameters; flush it manually after changing settings that need no reindex.
 
 | Setting | Default | Description |
 |---|---|---|
@@ -188,7 +188,7 @@ Store-view scope. These drive the search page, autocomplete product results and 
 | Enable Infix Search | No | Match query words inside other words. Reindex |
 | Infix Search Fields | name | Fields that get the infix flag; the `infix` request parameter is `off` for every other `query_by` field. Reindex |
 | Infix Search Mode | Fallback | `fallback` uses infix matching only when the normal search finds nothing; `always` combines both |
-| Enable Stemming | Yes | `stem` flag on the full-text fields (name, description, short description, categories text, "Name (decompounded)"), so word variants match. SKU, category paths, type and additional (facet) attributes stay unstemmed unless added under Additional Stemmed Fields, so their filters stay exact. Reindex |
+| Enable Stemming | Yes | `stem` flag on the full-text fields (name, description, short description, categories text, "Name (decompounded)"), so word variants match. SKU and additional (facet) attributes stay unstemmed unless added under Additional Stemmed Fields, and category paths and type always stay unstemmed, so their filters stay exact. Reindex |
 | Additional Stemmed Fields | — | Fields that also get the `stem` flag, e.g. SKU or a filter attribute; only applies while Enable Stemming is on. A stemmed facet field also matches word variants when filtering. Reindex |
 | Show Direct Matches First | Yes | Products matching the query itself rank above synonym-only matches (search page and autocomplete, relevance sort only). Costs one extra search per query |
 | Enable Server-Side Search Cache | Yes | Typesense caches identical search requests in memory (`use_cache`) |
@@ -214,7 +214,7 @@ Store-view scope. These drive the search page, autocomplete product results and 
 | Image Type | `category_page_grid` | Magento image id used for the indexed, resized `image_url` |
 | Image Width / Height | 300 | `width`/`height` attributes of tile images |
 | No Results: Suggested Products Category ID | — | Products of this category are shown below the "no results" message |
-| Show Suggestions on Category Pages | Yes | When off, a category page without products shows only the empty message; search pages keep the suggestions. With more suggested products than fit on one page, a pager below them loads the other pages without reloading the listing |
+| Show Suggested Products on Category Pages | Yes | When off, a category page without products shows only the empty message; search pages keep the suggestions. With more suggested products than fit on one page, a pager below them loads the other pages without reloading the listing |
 | SEO Text Selector | `.page-bottom .category-description` | Element hidden on category pages after the first page |
 
 ### Autocomplete Settings
@@ -243,19 +243,19 @@ Store-view scope. These drive the search page, autocomplete product results and 
 
 ### Semantic & Hybrid Search Settings
 
-Store-view scope. The product schema gets an `embedding` field, generated by Typesense from the source fields, when Hybrid Search or Conversational Search is enabled. Run a full product reindex (`bin/magento typesense:reindex --entity=product`) after enabling either of them or after changing the model or the source fields. Source fields that are not text fields of the product schema (e.g. "Name (decompounded)" while German Decompounding is off) are left out with a warning in the log. The search page and autocomplete send the vector query once the live collection has the `embedding` field: after the reindex this can take up to the 5-minute field cache plus a full page cache flush.
+Store-view scope. The product schema gets an `embedding` field, generated by Typesense from the source fields, when Hybrid Search or Conversational Search is enabled. Run a full product reindex (`bin/magento typesense:reindex --entity=product`) after enabling either of them or after changing the model or the source fields; without Zero-Downtime Reindex delete the product collections first, as the existing collection is reused (see [Search Settings](#search-settings)). Source fields that are not text fields of the product schema (e.g. "Name (decompounded)" while German Decompounding is off) are left out with a warning in the log. The search page and autocomplete send the vector query once the live collection has the `embedding` field: after the reindex this can take up to the 5-minute field cache plus a full page cache flush.
 
 | Setting | Default | Description |
 |---|---|---|
 | Embedding Model | `ts/all-MiniLM-L12-v2` | Typesense built-in model that generates the embeddings. It understands English only: stores in other languages should pick a multilingual model such as `ts/multilingual-e5-small`. Reindex |
 | Embedding Source Fields | name, description | Product fields the embeddings are generated from: the searchable attribute options (core text fields and additional indexed attributes). Reindex |
-| Enable Hybrid Search | No | Search page and autocomplete combine keyword and vector matches: `query_by` gets `embedding` (weight 0, infix `off`), `vector_query` is `embedding:([], alpha: A[, distance_threshold: D])` and `exclude_fields` gets `embedding`. Reindex |
+| Enable Hybrid Search | No | Search page and autocomplete combine keyword and vector matches: `query_by` gets `embedding` (weight 0, infix `off`), `vector_query` is `embedding:([], alpha: A[, distance_threshold: D])`. Reindex |
 | Hybrid Search Alpha | 0.3 | Weight of the vector match: 0 = keyword only, 1 = vector only (kept between 0 and 1) |
 | Hybrid Search Distance Threshold | — | Drops vector matches farther than this distance; empty = no limit |
 
 Set a distance threshold: without one the vector match returns its nearest products for nearly every query, so the search rarely shows "no results" and the suggestion pruning (which checks each term with the search parameters) keeps almost every term.
 
-Category pages and the no-results suggested products never use hybrid search, and neither do searches without a query (`*`, e.g. the facet counts of an empty search) or the direct-matches search. A search with a query also sends the vector query with its facet searches, so the facet counts match the results.
+Category pages and the no-results suggested products never use hybrid search, and neither do searches without a query (`*`, e.g. the facet counts of an empty search) or the direct-matches search. A search with a query also sends the vector query with its facet searches, so the facet counts match the results. Once the live collection has the `embedding` field, every product search (category pages included, with hybrid search on or off) adds it to `exclude_fields`, so the hits never carry the vectors.
 
 ### Conversational Search (AI) Settings
 
@@ -317,7 +317,7 @@ Choose which sort options are available to customers on search results and categ
 | Best Selling | Based on sales order data |
 | Top Rated | Based on review ratings |
 | Most Reviewed | Based on review count |
-| Recommended | Highest `recommended_score` first (see [Recommended Sort](#recommended-sort-settings)); not enabled by default, and also offered as a category sort code, so a category can use it as its default sort |
+| Recommended | Highest `recommended_score` first (see [Recommended Sort](#recommended-sort-settings)); not enabled by default, and also offered as a category sort code in the admin category form, so a category can use it as its default sort |
 | *Attribute* (ascending / descending) | One pair per product attribute with "Used for Sorting in Product Listing" = Yes (e.g. "Alcohol Vol.-% (ascending)", key `attr:volume_percent:asc`) |
 
 Options appear in the order they are configured (store-view scope).
@@ -375,7 +375,7 @@ The indexer pipeline is split into three layers:
 2. **IndexerOrchestrator** — coordinates collection creation, batched import, and alias management
 3. **BatchImportService** — chunks documents and sends them to Typesense's bulk import API
 
-Every full rebuild of a store view holds a lock (`typesense_reindex_<entity>_<store id>`): a rebuild that is already running for the same store view makes a second one skip that store view with a warning.
+Every full rebuild of a store view holds a lock (`typesense_reindex_<entity>_<store id>`): a rebuild that is already running for the same store view (started by the CLI, cron or a consumer) makes a second one skip that store view with a warning in the log. A deploy script that needs the rebuild should therefore check the log or run it again.
 
 ### Entity Types
 
@@ -404,11 +404,11 @@ This means the live alias (`rar_product`) always points at a fully populated col
 
 ### Magento Indexer Integration
 
-The module registers standard Magento indexers and supports incremental updates via MView (MySQL change log). After configuration changes or new product saves, the relevant indexer is flagged and can be reindexed via the standard `bin/magento indexer:reindex` command. The product index depends on the price index (`catalog_product_price`), and its MView also subscribes to media gallery and tier price changes (`catalog_product_entity_media_gallery_value`, `catalog_product_entity_tier_price`).
+The module registers standard Magento indexers and supports incremental updates via MView (MySQL change log). After configuration changes or new product saves, the relevant indexer is flagged and can be reindexed via the standard `bin/magento indexer:reindex` command. The product index depends on the price index (`catalog_product_price`), as `catalogsearch_fulltext` does: invalidating the price index, also after catalog price rules are applied, invalidates `typesense_product`, and `indexer_reindex_all_invalid` then runs a full product rebuild. Its MView also subscribes to media gallery and tier price changes (`catalog_product_entity_media_gallery_value`, `catalog_product_entity_tier_price`).
 
 ### Synonyms
 
-`bin/magento typesense:synonyms:import --source=PATTERN [--entity=product|category] [--store=CODE] [--dry-run]` copies the synonyms of an existing Typesense collection (for example one created by another Typesense module) into the synonym manager, so they survive zero-downtime reindexes and can be edited in Stores > TypeSense > Synonyms. `PATTERN` is the source collection name with `{store}` standing for the store code, e.g. `--source='shop_{store}-products'`. Per enabled store view (or the one given with `--store`) the synonyms are saved for that store view's collection of the entity (default `product`) and pushed to it. A synonym with a root becomes a one-way synonym, any other a multi-way one. Synonyms that are already stored with the same words and root are left alone, so the command can run again; `--dry-run` only reports the counts. A store view whose source collection does not exist is skipped with a warning. The command exits with a failure code when a store view or a synonym fails.
+`bin/magento typesense:synonyms:import --source=PATTERN [--entity=product|category] [--store=CODE] [--dry-run]` copies the synonyms of an existing Typesense collection (for example one created by another Typesense module) into the synonym manager, so they survive zero-downtime reindexes and can be edited in Stores > TypeSense > Synonyms. `PATTERN` is the source collection name with `{store}` standing for the store code, e.g. `--source='shop_{store}-products'`. Per enabled store view (or the one given with `--store`) the synonyms are saved for that store view's collection of the entity (default `product`) and pushed to it. The source is read with the default-scope Typesense connection, the same one synonyms are pushed with (the suggestion import uses each store view's connection). A synonym with a root becomes a one-way synonym, any other a multi-way one. Synonyms that are already stored with the same words and root are left alone, so the command can run again; `--dry-run` only reports the counts. A store view whose source collection does not exist is skipped with a warning. The command exits with a failure code when a store view or a synonym fails, or when no store view finds its source collection (usually a mistyped pattern).
 
 ### Search Suggestions
 
@@ -427,7 +427,7 @@ The documents are written by Typesense on every analytics flush: `{"id": "<wyhas
 
 **Seed.** `bin/magento typesense:suggestions:seed [--limit=N] [--store=CODE]` carries existing search history over: per store view it reads the top N rows of `search_query` (`num_results > 0`, `is_active = 1`, by popularity, one `LIMIT` query; N defaults to and is capped at Suggestion Limit) and creates `{id, q, count: popularity}` documents under the id Typesense analytics use themselves (wyhash v5 of the normalized query as an unsigned decimal, as in Typesense's `QueryAnalytics::serialize_as_docs`). Later analytics counts therefore add to the seeded document instead of duplicating it. Documents are created with `action=create`: terms already present keep their count, so the seed is idempotent. Seeded counts are Magento's lifetime popularity, so they outrank new terms until those catch up.
 
-**Import from a Typesense collection.** `bin/magento typesense:suggestions:import --source=PATTERN [--store=CODE]` copies the suggestions of an existing Typesense collection (for example one created by another Typesense module) into the suggestion collections. `PATTERN` is the source collection name with `{store}` standing for the store code, e.g. `--source='shop_{store}-suggestions'`; the source is read from the Typesense server of the store view. Per enabled store view with suggestions enabled (or the one given with `--store`) the command exports the `q` and `count` of the source documents, keeps the top Suggestion Limit terms by count, and imports them like the seed does: terms are normalized and checked against the term filter, and documents are created with `action=create`, so terms already present keep their count and the command can run again. The suggestion collection is then pruned. A store view whose source collection does not exist is skipped with a warning. The command exits with a failure code when a store view or a document fails.
+**Import from a Typesense collection.** `bin/magento typesense:suggestions:import --source=PATTERN [--store=CODE]` copies the suggestions of an existing Typesense collection (for example one created by another Typesense module) into the suggestion collections. `PATTERN` is the source collection name with `{store}` standing for the store code, e.g. `--source='shop_{store}-suggestions'`; the source is read from the Typesense server of the store view. Per enabled store view with suggestions enabled (or the one given with `--store`) the command exports the `q` and `count` of the source documents, keeps the top Suggestion Limit terms by count, and imports them like the seed does: terms are normalized and checked against the term filter, and documents are created with `action=create`, so terms already present keep their count and the command can run again. The suggestion collection is then pruned. A store view whose source collection does not exist is skipped with a warning. The command exits with a failure code when a store view or a document fails, or when no store view finds its source collection (usually a mistyped pattern).
 
 **What is counted.** Only the query a shopper typed: the header search's product search and the search page's main search on page load. Every other search sends `enable_analytics: false`, including `q=*` listings, facet and direct-match copies of a search, paging/sorting/filtering (which re-send the counted term), cross-sells, no-results products, recommendations, the suggestion and popular-search lookups and the admin searches and the AI answer search. Typesense finalizes a visitor's query after a 4-second pause, so "b", "bi", "bir", "birne" count once as "birne". `expand_query` then replaces a prefix the visitor stopped at by the token the top hit matched in the first `query_by` field ("bir" → "birne"); when the matched tokens don't map onto every typed token it keeps the query as typed (e.g. with SKU as the first Searchable Attribute, prefixes stayed as typed in testing). A matched token that doesn't start with the typed one (stemming, typo correction) can leave an empty `q`; the storefront skips such documents.
 
