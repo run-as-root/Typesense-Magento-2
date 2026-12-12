@@ -1,8 +1,14 @@
 {
   "name": "run-as-root-magento2-typesense",
   "private": true,
-  "description": "Unit tests for the RunAsRoot TypeSense storefront JavaScript",
+  "description": "JS unit tests and Playwright e2e suite for the RunAsRoot TypeSense module",
   "scripts": {
-    "test": "node --test \"Test/js/**/*.test.mjs\""
+    "test": "node --test \"Test/js/**/*.test.mjs\"",
+    "test:e2e": "playwright test --config Test/e2e",
+    "test:e2e:admin": "playwright test --config Test/e2e --project=admin",
+    "test:e2e:frontend": "playwright test --config Test/e2e --project=frontend"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
   }
 }
