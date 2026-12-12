@@ -65,6 +65,9 @@ export default async function globalSetup(): Promise<void> {
   };
 
   const config: Record<string, string> = {
+    // The job installs without URL rewrites: the admin cookie path then is /index.php/admin, and
+    // the specs' /admin/... URLs never send it, so every admin page bounces back to the login.
+    'web/seo/use_rewrites': '1',
     'run_as_root_typesense/general/enabled': '1',
     'run_as_root_typesense/general/protocol': 'http',
     'run_as_root_typesense/general/host': 'typesense',
