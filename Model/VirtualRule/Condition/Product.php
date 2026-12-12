@@ -53,16 +53,17 @@ class Product extends CatalogRuleProduct
      * Confirmed via a live bootstrapped Magento run (see class docblock): "name" and "price" ship
      * with is_used_for_promo_rules=0 by default, so AbstractProduct::loadAttributeOptions() drops
      * them before our array_intersect_key ever runs — intersect can only remove keys, it can never
-     * restore ones the parent already dropped. "category_ids" doesn't need this treatment because
+     * restore ones the parent already dropped. "sku" ships with the flag off on a clean install too;
+     * only the Luma sample data turns it on. "category_ids" doesn't need this treatment because
      * AbstractProduct::_addSpecialAttributes() already injects it unconditionally after that same
-     * filter, and "sku" ships with the flag enabled by default. We deliberately do NOT fix this by
-     * flipping is_used_for_promo_rules on the shared EAV attribute, since that flag is also read by
-     * Catalog Price Rule / Cart Price Rule condition dropdowns elsewhere in admin — flipping it
-     * would leak "name"/"price" into those unrelated core screens as a side effect of installing
-     * this extension. Instead we mirror Magento's own _addSpecialAttributes() pattern: inject these
-     * two unconditionally, the same way it unconditionally injects category_ids.
+     * filter. We deliberately do NOT fix this by flipping is_used_for_promo_rules on the shared EAV
+     * attribute, since that flag is also read by Catalog Price Rule / Cart Price Rule condition
+     * dropdowns elsewhere in admin — flipping it would leak these attributes into those unrelated
+     * core screens as a side effect of installing this extension. Instead we mirror Magento's own
+     * _addSpecialAttributes() pattern: inject them unconditionally, the same way it unconditionally
+     * injects category_ids.
      */
-    private const UNCONDITIONAL_CORE_ATTRIBUTES = ['name', 'price'];
+    private const UNCONDITIONAL_CORE_ATTRIBUTES = ['name', 'sku', 'price'];
 
     private readonly TypeSenseConfigInterface $typeSenseConfig;
 

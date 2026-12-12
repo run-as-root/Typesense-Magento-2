@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Virtual category rules offer SKU as a condition on stores without the Luma sample data, where `sku` is not used for promo rules.
+
+### Changed
+
+- The Playwright suite moved to `Test/e2e` and runs in CI through graycoreio/github-actions-magento2's `e2e-test` job.
+
 ## [0.7.1] - 2026-12-11
 
 ### Fixed
