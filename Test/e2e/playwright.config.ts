@@ -1,14 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const BASE_URL = process.env.BASE_URL || 'https://app.mage-os-typesense.test';
-// NOTE: this must be the admin frontName root ("/backend/") without a trailing "admin/" segment.
-// Playwright resolves a *relative* (no leading slash) goto() path against this baseURL by simple
-// path concatenation, so any extra "admin/" here would land every admin page object one directory
-// too deep (e.g. "/backend/admin/catalog/category/edit/..." instead of the real
-// "/backend/catalog/category/edit/..." route) and any *leading-slash* goto() path resolves against
-// the origin root regardless of this value. Confirmed against a live Warden instance: navigating
-// admin page objects relative to "/backend/admin/" 404s or bounces back to the login screen.
-const ADMIN_URL = process.env.ADMIN_URL || `${BASE_URL}/backend/`;
+import { ADMIN_URL, AUTH_FILE, BASE_URL } from './env';
+
 const HYVA_AVAILABLE = !!process.env.HYVA_AVAILABLE;
 
 const projects: any[] = [
@@ -30,7 +23,7 @@ const projects: any[] = [
     dependencies: ['admin-auth'],
     use: {
       ...devices['Desktop Chrome'],
-      storageState: '.auth/admin.json',
+      storageState: AUTH_FILE,
       baseURL: ADMIN_URL,
     },
   },
@@ -48,6 +41,8 @@ if (HYVA_AVAILABLE || !process.env.CI) {
 
 export default defineConfig({
   testDir: './tests',
+  // CI only: starts Typesense next to the check-extension job's store and configures the module.
+  globalSetup: './global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

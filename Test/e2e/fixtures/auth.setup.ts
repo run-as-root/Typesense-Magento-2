@@ -1,11 +1,6 @@
 import { test as setup, expect } from '@playwright/test';
 
-const ADMIN_USER = process.env.ADMIN_USER || 'david';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Admin12345!';
-const BASE_URL = process.env.BASE_URL || 'https://app.mage-os-typesense.test';
-// Must match playwright.config.ts's ADMIN_URL: the admin frontName root without a trailing
-// "admin/" segment (see that file for why the extra segment breaks every relative admin goto()).
-const ADMIN_URL = process.env.ADMIN_URL || `${BASE_URL}/backend/`;
+import { ADMIN_PASSWORD, ADMIN_URL, ADMIN_USER, AUTH_FILE } from '../env';
 
 setup('authenticate as admin', async ({ page }) => {
   setup.setTimeout(120_000);
@@ -38,5 +33,5 @@ setup('authenticate as admin', async ({ page }) => {
     throw new Error(`Admin login failed, still on login page: ${message}`);
   }
 
-  await page.context().storageState({ path: '.auth/admin.json' });
+  await page.context().storageState({ path: AUTH_FILE });
 });
