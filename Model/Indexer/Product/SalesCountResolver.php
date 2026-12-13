@@ -45,7 +45,7 @@ class SalesCountResolver implements SalesCountResolverInterface
         $childIdsByParent = $this->loadChildIds($productIds);
         $queriedIds = $productIds;
         foreach ($childIdsByParent as $childIds) {
-            $queriedIds = [...$queriedIds, ...$childIds];
+            array_push($queriedIds, ...$childIds);
         }
 
         $select = $connection->select()

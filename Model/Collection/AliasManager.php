@@ -17,9 +17,9 @@ class AliasManager implements AliasManagerInterface
     ) {
     }
 
-    public function upsertAlias(string $aliasName, string $collectionName): array
+    public function upsertAlias(string $aliasName, string $collectionName, ?int $storeId = null): array
     {
-        $result = $this->clientFactory->create()->aliases->upsert($aliasName, [
+        $result = $this->clientFactory->create($storeId)->aliases->upsert($aliasName, [
             'collection_name' => $collectionName,
         ]);
         $this->logger->info("Upserted alias {$aliasName} → {$collectionName}");
@@ -27,28 +27,28 @@ class AliasManager implements AliasManagerInterface
         return $result;
     }
 
-    public function getAlias(string $aliasName): array
+    public function getAlias(string $aliasName, ?int $storeId = null): array
     {
-        return $this->clientFactory->create()->aliases[$aliasName]->retrieve();
+        return $this->clientFactory->create($storeId)->aliases[$aliasName]->retrieve();
     }
 
-    public function deleteAlias(string $aliasName): array
+    public function deleteAlias(string $aliasName, ?int $storeId = null): array
     {
-        $result = $this->clientFactory->create()->aliases[$aliasName]->delete();
+        $result = $this->clientFactory->create($storeId)->aliases[$aliasName]->delete();
         $this->logger->info("Deleted alias: {$aliasName}");
 
         return $result;
     }
 
-    public function listAliases(): array
+    public function listAliases(?int $storeId = null): array
     {
-        return $this->clientFactory->create()->aliases->retrieve();
+        return $this->clientFactory->create($storeId)->aliases->retrieve();
     }
 
-    public function aliasExists(string $aliasName): bool
+    public function aliasExists(string $aliasName, ?int $storeId = null): bool
     {
         try {
-            $this->getAlias($aliasName);
+            $this->getAlias($aliasName, $storeId);
             return true;
         } catch (ObjectNotFound) {
             return false;

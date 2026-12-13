@@ -93,13 +93,13 @@ class SearchRequestParamsBuilder
     private function hasRecommendedTiebreak(int $storeId): bool
     {
         return $this->config->isRecommendedTiebreakEnabled($storeId)
-            && $this->fieldProvider->hasField($this->resolveProductCollection($storeId), 'recommended_score');
+            && $this->fieldProvider->hasField($this->resolveProductCollection($storeId), 'recommended_score', $storeId);
     }
 
     // A collection built before hybrid search was enabled has no embedding field, and Typesense rejects the request.
     private function collectionHasEmbedding(?int $storeId): bool
     {
-        return $this->fieldProvider->hasField($this->resolveProductCollection($storeId), self::EMBEDDING_FIELD);
+        return $this->fieldProvider->hasField($this->resolveProductCollection($storeId), self::EMBEDDING_FIELD, $storeId);
     }
 
     private function usesHybridSearch(string $context, ?int $storeId): bool

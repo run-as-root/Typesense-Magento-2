@@ -49,4 +49,20 @@ class DocumentDeleter
 
         return $deleted;
     }
+
+    /** @return array<int|string, true> */
+    public function existingIds(string $collectionName, int $storeId): array
+    {
+        $documents = $this->clientFactory->create($storeId)->collections[$collectionName]->documents;
+        $lines = $documents->export(['include_fields' => 'id']);
+        $ids = [];
+        foreach (explode("\n", $lines) as $line) {
+            if (trim($line) !== '') {
+                $row = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+                $ids[$row['id']] = true;
+            }
+        }
+
+        return $ids;
+    }
 }

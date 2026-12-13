@@ -749,11 +749,11 @@ final class IndexerOrchestratorTest extends TestCase
         $this->sut->reindexStore('product', 99);
     }
 
-    public function test_full_store_rebuild_is_skipped_while_locked(): void
+    public function test_a_lock_timeout_never_reports_a_successful_rebuild(): void
     {
         $this->lockManager = $this->createMock(LockManagerInterface::class);
         $this->lockManager->expects(self::once())->method('lock')
-            ->with('typesense_reindex_product_3', 0)
+            ->with('typesense_reindex_product_3', 300)
             ->willReturn(false);
         $this->lockManager->expects(self::never())->method('unlock');
         $this->sut = $this->buildSut();
@@ -761,8 +761,8 @@ final class IndexerOrchestratorTest extends TestCase
 
         $this->zeroDowntimeService->expects(self::never())->method('startReindex');
         $this->batchImportService->expects(self::never())->method('import');
-        $this->logger->expects(self::once())->method('warning')
-            ->with(self::logicalAnd(self::stringContains('product'), self::stringContains('3')));
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Timed out waiting to update product');
 
         $this->sut->reindexStore('product', 3);
     }
@@ -782,11 +782,11 @@ final class IndexerOrchestratorTest extends TestCase
         $this->sut->reindexStore('product', 3);
     }
 
-    public function test_partial_reindex_takes_no_lock(): void
+    public function test_partial_reindex_waits_for_the_store_rebuild_lock(): void
     {
         $this->lockManager = $this->createMock(LockManagerInterface::class);
-        $this->lockManager->expects(self::never())->method('lock');
-        $this->lockManager->expects(self::never())->method('unlock');
+        $this->lockManager->expects(self::once())->method('lock')->with('typesense_reindex_product_3', 300)->willReturn(true);
+        $this->lockManager->expects(self::once())->method('unlock')->with('typesense_reindex_product_3');
         $this->sut = $this->buildSut();
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->aliasManager->method('aliasExists')->willReturn(true);
@@ -803,12 +803,13 @@ final class IndexerOrchestratorTest extends TestCase
         $this->lockManager->method('lock')->willReturnCallback(
             static function (string $name, int $timeout) use (&$locked): bool {
                 $locked[] = $name;
-                return $name !== 'typesense_reindex_product_3';
+                return true;
             },
         );
         $this->sut = $this->buildSut();
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
-        $this->zeroDowntimeService->expects(self::once())->method('startReindex')->willReturn('rar_product_at_v2');
+        $this->zeroDowntimeService->expects(self::exactly(2))->method('startReindex')
+            ->willReturnOnConsecutiveCalls('rar_product_de_v2', 'rar_product_at_v2');
         $this->zeroDowntimeService->method('finishReindex')->willReturn(false);
         $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
 
@@ -821,7 +822,7 @@ final class IndexerOrchestratorTest extends TestCase
     {
         $indexer = $this->useSelfMaintainedIndexer();
         $this->lockManager = $this->createMock(LockManagerInterface::class);
-        $this->lockManager->expects(self::once())->method('lock')->with('typesense_reindex_product_3', 0)->willReturn(true);
+        $this->lockManager->expects(self::once())->method('lock')->with('typesense_reindex_product_3', 300)->willReturn(true);
         $this->lockManager->expects(self::once())->method('unlock')->with('typesense_reindex_product_3');
         $this->sut = $this->buildSut();
 
@@ -879,6 +880,39 @@ final class IndexerOrchestratorTest extends TestCase
             static fn (string $entityType, string $storeCode): string => "rar_{$entityType}_{$storeCode}",
         );
         $this->sut = $this->buildSut();
+    }
+
+    public function test_rejected_rows_abort_the_swap_and_discard_the_staging_collection(): void
+    {
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->method('startReindex')->willReturn('staging');
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 1, 'total' => 2]);
+        $this->collectionManager->expects(self::once())->method('deleteCollection')->with('staging');
+        $this->zeroDowntimeService->expects(self::never())->method('finishReindex');
+        $this->expectExceptionMessage('rejected 1 of 2');
+        $this->sut->reindex('product');
+    }
+
+    public function test_rejected_partial_is_retryable_and_never_deletes(): void
+    {
+        $this->aliasManager->method('aliasExists')->willReturn(true);
+        $this->batchImportService->method('import')->willReturn(['success' => 0, 'failed' => 1, 'total' => 1]);
+        $this->documentDeleter->expects(self::never())->method('deleteByIds');
+        $this->expectExceptionMessage('rejected 1 of 1');
+        $this->sut->reindex('product', [5]);
+    }
+
+    public function test_plain_rebuild_only_deletes_documents_missing_from_a_successful_scan(): void
+    {
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(false);
+        $this->collectionManager->method('collectionExists')->willReturn(true);
+        $this->documentDeleter->method('existingIds')->willReturn([1 => true, 5 => true]);
+        $this->batchImportService->method('import')->willReturnCallback(static function ($name, iterable $docs) {
+            self::assertSame([['id' => '5']], iterator_to_array($docs));
+            return ['success' => 1, 'failed' => 0, 'total' => 1];
+        });
+        $this->documentDeleter->expects(self::once())->method('deleteByIds')->with(self::anything(), [1], 3);
+        $this->sut->reindex('product');
     }
 
     private function createAppState(): \Magento\Framework\App\State

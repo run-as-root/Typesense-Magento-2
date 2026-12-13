@@ -34,6 +34,10 @@ class BatchImportService
         foreach (self::chunkIterable($documents, $batchSize) as $batch) {
             $results = $client->collections[$collectionName]->documents->import($batch, ['action' => 'upsert']);
 
+            if (count($results) !== count($batch)) {
+                throw new \RuntimeException("Incomplete document import response for {$collectionName}");
+            }
+
             foreach ($results as $result) {
                 $total++;
                 if (($result['success'] ?? false) === true) {

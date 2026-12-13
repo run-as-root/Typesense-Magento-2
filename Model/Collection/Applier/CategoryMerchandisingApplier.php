@@ -29,10 +29,12 @@ class CategoryMerchandisingApplier implements PostSwapApplierInterface
 
         $categoryIds = $this->getCategoryIds($storeId);
 
+        $failure = null;
         foreach ($categoryIds as $categoryId) {
             try {
                 $this->sync->sync($categoryId, $storeId, $storeCode, $collectionName);
             } catch (\Throwable $e) {
+                $failure ??= $e;
                 $this->logger->error(sprintf(
                     'Failed to apply category merchandising for category %d / store %d to %s: %s',
                     $categoryId,
@@ -41,6 +43,10 @@ class CategoryMerchandisingApplier implements PostSwapApplierInterface
                     $e->getMessage(),
                 ));
             }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 

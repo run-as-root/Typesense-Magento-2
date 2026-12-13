@@ -8,6 +8,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\CategoryPositionResolver;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductDataBuilder;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductEntityIndexer;
@@ -18,6 +19,7 @@ final class ProductEntityIndexerTest extends TestCase
     private ProductDataBuilder&MockObject $dataBuilder;
     private ProductSchemaProviderInterface&MockObject $schemaProvider;
     private CategoryPositionResolver&MockObject $positionResolver;
+    private TypeSenseConfigInterface $config;
     private ProductEntityIndexer $sut;
 
     protected function setUp(): void
@@ -27,7 +29,9 @@ final class ProductEntityIndexerTest extends TestCase
         $this->positionResolver = $this->createMock(CategoryPositionResolver::class);
         $this->positionResolver->method('toFields')->willReturn([]);
 
-        $this->sut = new ProductEntityIndexer($this->dataBuilder, $this->schemaProvider, $this->positionResolver);
+        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config->method('getBatchSize')->willReturn(2);
+        $this->sut = new ProductEntityIndexer($this->dataBuilder, $this->schemaProvider, $this->positionResolver, $this->config);
     }
 
     public function test_products_without_a_document_are_not_yielded(): void
@@ -139,7 +143,7 @@ final class ProductEntityIndexerTest extends TestCase
             [[10 => 3], [10], ['category_position_10' => 3]],
             [[], [], []],
         ]);
-        $sut = new ProductEntityIndexer($this->dataBuilder, $this->schemaProvider, $positionResolver);
+        $sut = new ProductEntityIndexer($this->dataBuilder, $this->schemaProvider, $positionResolver, $this->config);
 
         self::assertSame(
             [
@@ -164,5 +168,31 @@ final class ProductEntityIndexerTest extends TestCase
             ],
             $this->sut->getSchemaFields(),
         );
+    }
+
+    public function test_full_reindex_seeks_in_bounded_collections(): void
+    {
+        $batches = [];
+        foreach ([[10, 11], [14]] as $i => $ids) {
+            $products = [];
+            foreach ($ids as $id) {
+                $product = $this->createMock(Product::class);
+                $product->method('getId')->willReturn((string) $id);
+                $products[$id] = $product;
+            }
+            $select = $this->createMock(\Magento\Framework\DB\Select::class);
+            $select->expects(self::once())->method('where')->with('e.entity_id > ?', $i ? 11 : 0)->willReturnSelf();
+            $select->expects(self::once())->method('order')->with('e.entity_id ASC');
+            $collection = $this->createMock(ProductCollection::class);
+            $collection->method('getSelect')->willReturn($select);
+            $collection->expects(self::once())->method('setPageSize')->with(2);
+            $collection->method('getItems')->willReturn($products);
+            $collection->method('getIterator')->willReturn(new \ArrayIterator($products));
+            $collection->expects(self::once())->method('clear');
+            $batches[] = $collection;
+        }
+        $this->dataBuilder->method('getProductCollection')->willReturnOnConsecutiveCalls(...$batches);
+        $this->dataBuilder->method('build')->willReturnCallback(fn ($p) => ['id' => $p->getId()]);
+        self::assertSame(['10', '11', '14'], array_column(iterator_to_array($this->sut->buildDocuments([], 2), false), 'id'));
     }
 }

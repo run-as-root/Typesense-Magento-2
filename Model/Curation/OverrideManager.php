@@ -17,17 +17,17 @@ class OverrideManager implements OverrideManagerInterface
     ) {
     }
 
-    public function createOverride(string $collection, string $overrideId, array $rule): array
+    public function createOverride(string $collection, string $overrideId, array $rule, ?int $storeId = null): array
     {
-        $client = $this->clientFactory->create();
+        $client = $this->clientFactory->create($storeId);
         $result = $client->collections[$collection]->overrides->upsert($overrideId, $rule);
         $this->logger->info("Upserted override {$overrideId} on collection {$collection}");
         return $result;
     }
 
-    public function deleteOverride(string $collection, string $overrideId): array
+    public function deleteOverride(string $collection, string $overrideId, ?int $storeId = null): array
     {
-        $client = $this->clientFactory->create();
+        $client = $this->clientFactory->create($storeId);
 
         try {
             $result = $client->collections[$collection]->overrides[$overrideId]->delete();
@@ -39,9 +39,9 @@ class OverrideManager implements OverrideManagerInterface
         }
     }
 
-    public function listOverrides(string $collection): array
+    public function listOverrides(string $collection, ?int $storeId = null): array
     {
-        $client = $this->clientFactory->create();
+        $client = $this->clientFactory->create($storeId);
         return $client->collections[$collection]->overrides->retrieve();
     }
 }

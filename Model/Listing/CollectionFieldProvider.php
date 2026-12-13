@@ -28,17 +28,17 @@ class CollectionFieldProvider
     ) {
     }
 
-    public function hasField(string $collection, string $field): bool
+    public function hasField(string $collection, string $field, ?int $storeId = null): bool
     {
-        return in_array($field, $this->getFieldNames($collection), true);
+        return in_array($field, $this->getFieldNames($collection, $storeId), true);
     }
 
     /**
      * @return list<string> empty when the schema could not be read
      */
-    public function getFieldNames(string $collection): array
+    public function getFieldNames(string $collection, ?int $storeId = null): array
     {
-        return $this->fieldNames[$collection] ??= $this->loadFieldNames($collection);
+        return $this->fieldNames[$collection] ??= $this->loadFieldNames($collection, $storeId);
     }
 
     public function invalidate(string $collection): void
@@ -50,7 +50,7 @@ class CollectionFieldProvider
     /**
      * @return list<string>
      */
-    private function loadFieldNames(string $collection): array
+    private function loadFieldNames(string $collection, ?int $storeId): array
     {
         $cacheKey = self::CACHE_KEY_PREFIX . $collection;
         $cached = $this->cache->load($cacheKey);
@@ -60,7 +60,7 @@ class CollectionFieldProvider
         }
 
         try {
-            $schema = $this->clientFactory->create()->collections[$collection]->retrieve();
+            $schema = $this->clientFactory->create($storeId)->collections[$collection]->retrieve();
         } catch (\Throwable $e) {
             $this->logger->warning(
                 sprintf('Typesense: could not read the fields of collection %s: %s', $collection, $e->getMessage()),

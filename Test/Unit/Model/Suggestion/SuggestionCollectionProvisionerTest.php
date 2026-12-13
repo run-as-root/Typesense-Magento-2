@@ -57,11 +57,11 @@ final class SuggestionCollectionProvisionerTest extends TestCase
 
     public function test_creates_missing_collection_and_points_a_popular_queries_rule_from_the_product_alias_at_it(): void
     {
-        $this->collectionManager->method('collectionExists')->with('rar_suggestion_de')->willReturn(false);
+        $this->collectionManager->method('collectionExists')->with('rar_suggestion_de', 3)->willReturn(false);
 
         $this->collectionManager->expects(self::once())
             ->method('createCollection')
-            ->with('rar_suggestion_de', self::SCHEMA);
+            ->with('rar_suggestion_de', self::SCHEMA, 3);
         $this->ruleManager->expects(self::once())
             ->method('ensure')
             ->with(
@@ -107,7 +107,7 @@ final class SuggestionCollectionProvisionerTest extends TestCase
         ]);
 
         $this->collectionManager->expects(self::once())->method('deleteCollection')->with('rar_suggestion_de');
-        $this->collectionManager->expects(self::once())->method('createCollection')->with('rar_suggestion_de', self::SCHEMA);
+        $this->collectionManager->expects(self::once())->method('createCollection')->with('rar_suggestion_de', self::SCHEMA, 3);
 
         self::assertTrue($this->sut->ensure(3, 'de'));
     }
@@ -122,7 +122,7 @@ final class SuggestionCollectionProvisionerTest extends TestCase
             ['name' => 'rar_product_de_v3'],
         ]);
 
-        $this->aliasManager->expects(self::once())->method('deleteAlias')->with('rar_suggestion_de');
+        $this->aliasManager->expects(self::once())->method('deleteAlias')->with('rar_suggestion_de', 3);
         $deleted = [];
         $this->collectionManager->method('deleteCollection')->willReturnCallback(
             static function (string $name) use (&$deleted): array {
@@ -131,7 +131,7 @@ final class SuggestionCollectionProvisionerTest extends TestCase
                 return [];
             },
         );
-        $this->collectionManager->expects(self::once())->method('createCollection')->with('rar_suggestion_de', self::SCHEMA);
+        $this->collectionManager->expects(self::once())->method('createCollection')->with('rar_suggestion_de', self::SCHEMA, 3);
 
         self::assertTrue($this->sut->ensure(3, 'de'));
         self::assertSame(['rar_suggestion_de_v2', 'rar_suggestion_de_v3'], $deleted);

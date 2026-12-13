@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Model\Indexer\Product;
 
 use Magento\Catalog\Model\Product;
+use Magento\Catalog\Model\ResourceModel\Product\Collection;
+use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Api\CollectionSettingsProviderInterface;
 use RunAsRoot\TypeSense\Api\EntityIndexerInterface;
 
@@ -14,6 +16,7 @@ class ProductEntityIndexer implements EntityIndexerInterface, CollectionSettings
         private readonly ProductDataBuilder $dataBuilder,
         private readonly ProductSchemaProviderInterface $schemaProvider,
         private readonly CategoryPositionResolver $positionResolver,
+        private readonly TypeSenseConfigInterface $config,
     ) {
     }
 
@@ -39,7 +42,34 @@ class ProductEntityIndexer implements EntityIndexerInterface, CollectionSettings
 
     public function buildDocuments(array $entityIds, int $storeId): iterable
     {
-        $collection = $this->dataBuilder->getProductCollection($entityIds, $storeId);
+        $size = max(1, $this->config->getBatchSize($storeId));
+        if ($entityIds !== []) {
+            foreach (array_chunk($entityIds, $size) as $ids) {
+                yield from $this->buildBatch($this->dataBuilder->getProductCollection($ids, $storeId), $storeId);
+            }
+            return;
+        }
+
+        // A fresh collection releases EAV values and children between batches. Seek past the last
+        // primary key so concurrent deletions cannot shift an offset and skip the next product.
+        $lastId = 0;
+        do {
+            $collection = $this->dataBuilder->getProductCollection([], $storeId);
+            $collection->getSelect()->where('e.entity_id > ?', $lastId)->order('e.entity_id ASC');
+            $collection->setPageSize($size);
+            $ids = array_keys($collection->getItems());
+            if ($ids === []) {
+                return;
+            }
+            $lastId = (int) max($ids);
+            yield from $this->buildBatch($collection, $storeId);
+            $collection->clear();
+        } while (count($ids) === $size);
+    }
+
+    /** @return \Generator<int, array<string, mixed>> */
+    private function buildBatch(Collection $collection, int $storeId): \Generator
+    {
         $this->dataBuilder->preloadChildren($collection, $storeId);
         $this->dataBuilder->preloadCrossSells($collection);
         $this->dataBuilder->preloadSalesCounts($collection, $storeId);

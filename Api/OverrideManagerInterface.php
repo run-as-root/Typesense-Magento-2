@@ -12,7 +12,7 @@ interface OverrideManagerInterface
      * @param array{rule: array, includes?: array, excludes?: array} $rule Override rule payload
      * @return array The created/updated override
      */
-    public function createOverride(string $collection, string $overrideId, array $rule): array;
+    public function createOverride(string $collection, string $overrideId, array $rule, ?int $storeId = null): array;
 
     /**
      * Deletes an override. No-op if the override does not exist.
@@ -21,11 +21,11 @@ interface OverrideManagerInterface
      * @param string $overrideId Override identifier to delete
      * @return array The deleted override, or empty array if not found
      */
-    public function deleteOverride(string $collection, string $overrideId): array;
+    public function deleteOverride(string $collection, string $overrideId, ?int $storeId = null): array;
 
     /**
      * @param string $collection Collection name or alias
      * @return array List of overrides for the collection
      */
-    public function listOverrides(string $collection): array;
+    public function listOverrides(string $collection, ?int $storeId = null): array;
 }

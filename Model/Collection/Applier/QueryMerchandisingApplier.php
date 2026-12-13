@@ -29,10 +29,12 @@ class QueryMerchandisingApplier implements PostSwapApplierInterface
 
         $queryIds = $this->getQueryIds($storeId);
 
+        $failure = null;
         foreach ($queryIds as $queryId) {
             try {
                 $this->sync->sync($queryId, $storeId, $storeCode, $collectionName);
             } catch (\Throwable $e) {
+                $failure ??= $e;
                 $this->logger->error(sprintf(
                     'Failed to apply query merchandising %d / store %d to %s: %s',
                     $queryId,
@@ -41,6 +43,10 @@ class QueryMerchandisingApplier implements PostSwapApplierInterface
                     $e->getMessage(),
                 ));
             }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 

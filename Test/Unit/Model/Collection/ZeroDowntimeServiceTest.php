@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Collection;
 
+use Magento\Framework\FlagManager;
+use Magento\Framework\Lock\LockManagerInterface;
+use RunAsRoot\TypeSense\Model\Indexer\SchemaChangeHandler;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -22,6 +25,9 @@ final class ZeroDowntimeServiceTest extends TestCase
     private CollectionNameResolverInterface&MockObject $nameResolver;
     private LoggerInterface&MockObject $logger;
     private PostSwapApplierInterface&MockObject $applier;
+    private FlagManager&MockObject $flags;
+    private LockManagerInterface&MockObject $locks;
+    private SchemaChangeHandler&MockObject $cache;
     private ZeroDowntimeService $sut;
 
     protected function setUp(): void
@@ -32,11 +38,18 @@ final class ZeroDowntimeServiceTest extends TestCase
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->applier = $this->createMock(PostSwapApplierInterface::class);
 
+        $this->flags = $this->createMock(FlagManager::class);
+        $this->cache = $this->createMock(SchemaChangeHandler::class);
+        $this->locks = $this->createMock(LockManagerInterface::class);
+        $this->locks->method('lock')->willReturn(true);
         $this->sut = new ZeroDowntimeService(
             $this->collectionManager,
             $this->aliasManager,
             $this->nameResolver,
             $this->logger,
+            $this->flags,
+            $this->cache,
+            $this->locks,
             ['synonyms' => $this->applier],
         );
     }
@@ -177,6 +190,9 @@ final class ZeroDowntimeServiceTest extends TestCase
 
     public function test_rollback_points_alias_to_previous_version(): void
     {
+        $this->flags->method('getFlagData')->willReturn(['current' => 'rar_p_v10', 'previous' => 'rar_p_v9']);
+        $this->collectionManager->method('collectionExists')->with('rar_p_v9')->willReturn(true);
+        $this->cache->expects(self::once())->method('handle')->with(['rar_p']);
         $this->nameResolver->method('resolve')->willReturn('rar_p');
         $this->aliasManager->method('getAlias')->willReturn(['collection_name' => 'rar_p_v10']);
         $this->collectionManager->method('listCollections')->willReturn([
@@ -244,6 +260,9 @@ final class ZeroDowntimeServiceTest extends TestCase
             $this->aliasManager,
             $this->nameResolver,
             $this->logger,
+            $this->flags,
+            $this->cache,
+            $this->locks,
             ['synonyms' => $this->applier, 'category_merchandising' => $second],
         );
         $this->nameResolver->method('resolve')->willReturn('rar_product_de');
@@ -295,6 +314,9 @@ final class ZeroDowntimeServiceTest extends TestCase
 
     public function test_reindex_after_rollback_keeps_rolled_back_to_version(): void
     {
+        $this->flags->method('getFlagData')->willReturn(['current' => 'rar_p_v6', 'previous' => 'rar_p_v5']);
+        $this->collectionManager->method('collectionExists')->with('rar_p_v5')->willReturn(true);
+        $this->cache->expects(self::once())->method('handle')->with(['rar_p']);
         $aliasTarget = 'rar_p_v6';
         $collections = ['rar_p_v5', 'rar_p_v6'];
         $deleted = [];
@@ -345,28 +367,31 @@ final class ZeroDowntimeServiceTest extends TestCase
         self::assertSame(['rar_p_v5', 'rar_p_v7'], $collections);
     }
 
-    public function test_rollback_picks_highest_version_below_current_when_several_exist(): void
+    public function test_rollback_only_uses_the_recorded_live_version_when_several_exist(): void
     {
+        $this->flags->method('getFlagData')->willReturn(['current' => 'rar_p_v7', 'previous' => 'rar_p_v5']);
+        $this->collectionManager->method('collectionExists')->with('rar_p_v5')->willReturn(true);
+        $this->cache->expects(self::once())->method('handle')->with(['rar_p']);
         $this->nameResolver->method('resolve')->willReturn('rar_p');
         $this->aliasManager->method('getAlias')->willReturn(['collection_name' => 'rar_p_v7']);
         $this->collectionManager->method('listCollections')->willReturn([
             ['name' => 'rar_p_v5'], ['name' => 'rar_p_v6'], ['name' => 'rar_p_v7'], ['name' => 'rar_p_v9'],
         ]);
-        $this->aliasManager->expects(self::once())->method('upsertAlias')->with('rar_p', 'rar_p_v6');
+        $this->aliasManager->expects(self::once())->method('upsertAlias')->with('rar_p', 'rar_p_v5');
 
-        self::assertSame('rar_p_v6', $this->sut->rollback('p', 'de'));
+        self::assertSame('rar_p_v5', $this->sut->rollback('p', 'de'));
     }
 
-    public function test_rollback_falls_forward_to_other_version_when_none_below(): void
+    public function test_rollback_refuses_unverified_higher_versions(): void
     {
         $this->nameResolver->method('resolve')->willReturn('rar_p');
         $this->aliasManager->method('getAlias')->willReturn(['collection_name' => 'rar_p_v5']);
         $this->collectionManager->method('listCollections')->willReturn([
             ['name' => 'rar_p_v5'], ['name' => 'rar_p_v6'], ['name' => 'rar_p_v8'],
         ]);
-        $this->aliasManager->expects(self::once())->method('upsertAlias')->with('rar_p', 'rar_p_v8');
-
-        self::assertSame('rar_p_v8', $this->sut->rollback('p', 'de'));
+        $this->aliasManager->expects(self::never())->method('upsertAlias');
+        $this->expectException(\RuntimeException::class);
+        $this->sut->rollback('p', 'de');
     }
 
     public function test_failing_applier_keeps_the_live_alias_and_throws(): void
@@ -377,6 +402,9 @@ final class ZeroDowntimeServiceTest extends TestCase
             $this->aliasManager,
             $this->nameResolver,
             $this->logger,
+            $this->flags,
+            $this->cache,
+            $this->locks,
             ['synonyms' => $this->applier, 'category_merchandising' => $second],
         );
         $this->nameResolver->method('resolve')->willReturn('rar_product_de');
@@ -412,7 +440,7 @@ final class ZeroDowntimeServiceTest extends TestCase
         $this->sut->finishReindex('p', 'de', 'rar_p_v1', 3);
     }
 
-    public function test_fields_created_by_a_pattern_field_do_not_count_as_a_schema_change(): void
+    public function test_fields_created_by_a_pattern_field_count_as_a_schema_change(): void
     {
         $pattern = ['name' => 'category_position_.*', 'type' => 'int32', 'sort' => true];
         $this->useLiveCollectionWithFields(
@@ -421,7 +449,7 @@ final class ZeroDowntimeServiceTest extends TestCase
                 ['name' => 'category_position_9', 'type' => 'int32', 'sort' => true]],
         );
 
-        self::assertFalse($this->sut->finishReindex('product', 'de', 'rar_product_de_v2', 3));
+        self::assertTrue($this->sut->finishReindex('product', 'de', 'rar_product_de_v2', 3));
     }
 
     public function test_an_added_pattern_field_counts_as_a_schema_change(): void
@@ -496,8 +524,26 @@ final class ZeroDowntimeServiceTest extends TestCase
             ['name' => 'rar_product_de_v1'], ['name' => 'rar_product_de_v2'],
         ]);
         $this->collectionManager->method('getCollection')->willReturnMap([
-            ['rar_product_de_v1', ['name' => 'rar_product_de_v1', 'fields' => $liveFields]],
-            ['rar_product_de_v2', ['name' => 'rar_product_de_v2', 'fields' => $newFields]],
+            ['rar_product_de_v1', 3, ['name' => 'rar_product_de_v1', 'fields' => $liveFields]],
+            ['rar_product_de_v2', 3, ['name' => 'rar_product_de_v2', 'fields' => $newFields]],
         ]);
+    }
+
+    public function test_cleanup_failure_still_reports_the_live_schema_change(): void
+    {
+        $this->nameResolver->method('resolve')->willReturn('rar_product_de');
+        $this->aliasManager->method('getAlias')->willReturn(['collection_name' => 'rar_product_de_v1']);
+        $this->collectionManager->method('getCollection')->willReturnOnConsecutiveCalls(
+            ['fields' => []],
+            ['fields' => [['name' => 'added', 'type' => 'string']]],
+        );
+        $this->collectionManager->method('listCollections')->willReturn([['name' => 'rar_product_de_v0']]);
+        $this->collectionManager->expects(self::once())->method('deleteCollection')
+            ->willThrowException(new \RuntimeException('offline'));
+        $this->flags->expects(self::once())->method('saveFlag')->with(self::anything(), [
+            'current' => 'rar_product_de_v2', 'previous' => 'rar_product_de_v1',
+        ]);
+
+        self::assertTrue($this->sut->finishReindex('product', 'de', 'rar_product_de_v2', 3));
     }
 }

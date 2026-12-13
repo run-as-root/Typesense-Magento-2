@@ -14,7 +14,7 @@ class SynonymPusher
     ) {
     }
 
-    public function push(SynonymInterface $synonym, string $collectionName): void
+    public function push(SynonymInterface $synonym, string $collectionName, ?int $storeId = null): void
     {
         $payload = ['synonyms' => $synonym->getSynonyms()];
 
@@ -23,7 +23,7 @@ class SynonymPusher
             $payload['root'] = (string) $synonym->getRoot();
         }
 
-        $client = $this->clientFactory->create();
+        $client = $this->clientFactory->create($storeId);
         $client->collections[$collectionName]->synonyms->upsert($synonym->getTypesenseId(), $payload);
     }
 }

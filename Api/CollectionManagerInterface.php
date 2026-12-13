@@ -6,9 +6,9 @@ namespace RunAsRoot\TypeSense\Api;
 
 interface CollectionManagerInterface
 {
-    public function createCollection(string $name, array $schema): array;
-    public function deleteCollection(string $name): array;
-    public function getCollection(string $name): array;
-    public function listCollections(): array;
-    public function collectionExists(string $name): bool;
+    public function createCollection(string $name, array $schema, ?int $storeId = null): array;
+    public function deleteCollection(string $name, ?int $storeId = null): array;
+    public function getCollection(string $name, ?int $storeId = null): array;
+    public function listCollections(?int $storeId = null): array;
+    public function collectionExists(string $name, ?int $storeId = null): bool;
 }

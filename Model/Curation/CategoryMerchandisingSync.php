@@ -49,7 +49,7 @@ class CategoryMerchandisingSync
                 $storeId,
                 $overrideId,
             ));
-            $this->overrideManager->deleteOverride($collectionName, $overrideId);
+            $this->overrideManager->deleteOverride($collectionName, $overrideId, $storeId);
             return;
         }
 
@@ -80,6 +80,6 @@ class CategoryMerchandisingSync
             count($hideRules),
         ));
 
-        $this->overrideManager->createOverride($collectionName, $overrideId, $payload);
+        $this->overrideManager->createOverride($collectionName, $overrideId, $payload, $storeId);
     }
 }

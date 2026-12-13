@@ -150,8 +150,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     }
 
     /**
-     * Full rebuilds of a store take a lock, so concurrent runs (consumers, cron, CLI) cannot collide on the
-     * collection version. A store whose rebuild is already running is skipped.
+     * Partial writes must read their documents after a pending swap. A timeout is a retryable failure.
      */
     private function guardedStoreReindex(
         EntityIndexerInterface $indexer,
@@ -160,16 +159,9 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         int $storeId,
         array $entityIds,
     ): bool {
-        if ($entityIds !== []) {
-            return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
-        }
-
         $lockName = "typesense_reindex_{$entityType}_{$storeId}";
-        if (!$this->lockManager->lock($lockName, 0)) {
-            $this->logger->warning(
-                "Skipping {$entityType} for store {$storeCode} (ID: {$storeId}): a reindex of it is already running",
-            );
-            return false;
+        if (!$this->lockManager->lock($lockName, 300)) {
+            throw new \RuntimeException("Timed out waiting to update {$entityType} for store {$storeCode}");
         }
 
         try {
@@ -238,6 +230,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         }
         $zeroDowntime = $this->config->isZeroDowntimeEnabled($storeId);
         $schemaChanged = false;
+        $existing = [];
 
         if ($zeroDowntime) {
             $collectionName = $this->zeroDowntimeService->startReindex($entityType, $storeCode, $schema, $storeId);
@@ -245,18 +238,27 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             $collectionName = $this->nameResolver->resolve($entityType, $storeCode, $storeId);
 
             // An existing collection is reused as it is, so only a new one can bring a new schema.
-            if (!$this->collectionManager->collectionExists($collectionName)) {
-                $this->collectionManager->createCollection($collectionName, ['name' => $collectionName] + $schema);
+            if (!$this->collectionManager->collectionExists($collectionName, $storeId)) {
+                $this->collectionManager->createCollection($collectionName, ['name' => $collectionName] + $schema, $storeId);
                 $schemaChanged = true;
+            } else {
+                $existing = $this->documentDeleter->existingIds($collectionName, $storeId);
             }
         }
 
         try {
             $documents = $indexer->buildDocuments([], $storeId);
-            $stats = $this->batchImportService->import($collectionName, $documents, $storeId);
+            if ($existing !== []) {
+                $documents = $this->trackRemaining($documents, $existing);
+            }
+            $stats = $this->importChecked($collectionName, $documents, $storeId);
+            // Never prune a live collection after an incomplete scan or a rejected import.
+            if ($existing !== []) {
+                $this->documentDeleter->deleteByIds($collectionName, array_keys($existing), $storeId);
+            }
         } catch (\Throwable $e) {
             if ($zeroDowntime) {
-                $this->discardFailedBuild($collectionName);
+                $this->discardFailedBuild($collectionName, $storeId);
             }
             throw $e;
         }
@@ -271,7 +273,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
                 );
             } catch (ApplierFailedException $e) {
                 // Only this failure is raised before the swap; after it the new collection is live.
-                $this->discardFailedBuild($collectionName);
+                $this->discardFailedBuild($collectionName, $storeId);
                 throw $e;
             }
         }
@@ -281,10 +283,10 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         return $schemaChanged;
     }
 
-    private function discardFailedBuild(string $collectionName): void
+    private function discardFailedBuild(string $collectionName, int $storeId): void
     {
         try {
-            $this->collectionManager->deleteCollection($collectionName);
+            $this->collectionManager->deleteCollection($collectionName, $storeId);
             $this->logger->warning("Deleted partially built collection {$collectionName} after a failed reindex");
         } catch (\Throwable $e) {
             $this->logger->error(
@@ -304,8 +306,8 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         $collectionName = $this->nameResolver->resolve($entityType, $storeCode, $storeId);
 
         // A partial import into a missing target would create an index holding only the changed documents.
-        if (!$this->aliasManager->aliasExists($collectionName)
-            && !$this->collectionManager->collectionExists($collectionName)
+        if (!$this->aliasManager->aliasExists($collectionName, $storeId)
+            && !$this->collectionManager->collectionExists($collectionName, $storeId)
         ) {
             $this->logger->info(
                 "No index {$collectionName} for {$entityType}/{$storeCode}: full reindex required, skipping partial update",
@@ -315,7 +317,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
 
         $yieldedIds = [];
         $documents = $this->collectYieldedIds($indexer->buildDocuments($entityIds, $storeId), $yieldedIds);
-        $stats = $this->batchImportService->import($collectionName, $documents, $storeId);
+        $stats = $this->importChecked($collectionName, $documents, $storeId);
 
         // Entities the indexer no longer yields (deleted, disabled, out of scope) must not linger in the live index.
         $staleIds = array_values(array_diff(array_map($indexer->getDocumentId(...), $entityIds), $yieldedIds));
@@ -342,5 +344,37 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     private function logComplete(string $entityType, string $storeCode, array $stats): void
     {
         $this->logger->info("Reindex complete for {$entityType}/{$storeCode}: {$stats['success']}/{$stats['total']} docs");
+    }
+
+    /**
+     * @param iterable<array<string, mixed>> $documents
+     * @param array<int|string, true> $remaining
+     * @return \Generator<int, array<string, mixed>>
+     */
+    private function trackRemaining(iterable $documents, array &$remaining): \Generator
+    {
+        foreach ($documents as $document) {
+            unset($remaining[$document['id']]);
+            yield $document;
+        }
+    }
+
+    /**
+     * @param iterable<array<string, mixed>> $documents
+     * @return array{total: int, success: int, failed: int}
+     */
+    private function importChecked(string $collectionName, iterable $documents, int $storeId): array
+    {
+        $stats = $this->batchImportService->import($collectionName, $documents, $storeId);
+        if ($stats['failed'] > 0) {
+            throw new \RuntimeException(sprintf(
+                'Typesense rejected %d of %d documents in %s',
+                $stats['failed'],
+                $stats['total'],
+                $collectionName,
+            ));
+        }
+
+        return $stats;
     }
 }

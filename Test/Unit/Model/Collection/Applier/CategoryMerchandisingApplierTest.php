@@ -88,6 +88,7 @@ final class CategoryMerchandisingApplierTest extends TestCase
             });
         $this->logger->expects(self::once())->method('error');
 
+        $this->expectException(\RuntimeException::class);
         $this->sut->apply('product', 3, 'de', 'rar_product_de_v2');
     }
 

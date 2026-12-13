@@ -103,6 +103,7 @@ final class SynonymApplierTest extends TestCase
             });
         $this->logger->expects(self::once())->method('error')->with(self::stringContains('syn_1'));
 
+        $this->expectException(\RuntimeException::class);
         $this->sut->apply('product', 3, 'de', 'rar_product_de_v2');
     }
 }

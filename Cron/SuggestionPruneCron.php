@@ -42,6 +42,7 @@ class SuggestionPruneCron
                 // Not provisioned yet: the suggestion reindex creates and prunes it.
                 if (!$this->collectionManager->collectionExists(
                     $this->nameResolver->resolve('suggestion', $storeCode, $storeId),
+                    $storeId,
                 )) {
                     continue;
                 }

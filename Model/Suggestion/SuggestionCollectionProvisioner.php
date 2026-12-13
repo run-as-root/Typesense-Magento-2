@@ -36,7 +36,7 @@ class SuggestionCollectionProvisioner
     public function ensure(int $storeId, string $storeCode): bool
     {
         $collectionName = $this->nameResolver->resolve('suggestion', $storeCode, $storeId);
-        $created = $this->ensureCollection($collectionName);
+        $created = $this->ensureCollection($collectionName, $storeId);
 
         // Typesense matches the source by the collection name a search names, and storefront searches name the
         // product alias: the rule keeps counting across zero-downtime swaps without being re-pointed.
@@ -58,21 +58,22 @@ class SuggestionCollectionProvisioner
         return $collectionName . '_popular';
     }
 
-    private function ensureCollection(string $collectionName): bool
+    private function ensureCollection(string $collectionName, int $storeId): bool
     {
-        if ($this->aliasManager->aliasExists($collectionName)) {
-            $this->dropVersionedExport($collectionName);
-        } elseif ($this->collectionManager->collectionExists($collectionName)) {
-            if ($this->hasAnalyticsSchema($this->collectionManager->getCollection($collectionName))) {
+        if ($this->aliasManager->aliasExists($collectionName, $storeId)) {
+            $this->dropVersionedExport($collectionName, $storeId);
+        } elseif ($this->collectionManager->collectionExists($collectionName, $storeId)) {
+            if ($this->hasAnalyticsSchema($this->collectionManager->getCollection($collectionName, $storeId))) {
                 return false;
             }
-            $this->collectionManager->deleteCollection($collectionName);
+            $this->collectionManager->deleteCollection($collectionName, $storeId);
             $this->logger->info("Replaced the search term export {$collectionName} by an analytics collection");
         }
 
         $this->collectionManager->createCollection(
             $collectionName,
             ['name' => $collectionName, 'fields' => $this->schemaProvider->getFields()],
+            $storeId,
         );
 
         return true;
@@ -81,15 +82,15 @@ class SuggestionCollectionProvisioner
     /**
      * Before analytics, suggestions were rebuilt like any entity: versioned collections behind an alias.
      */
-    private function dropVersionedExport(string $aliasName): void
+    private function dropVersionedExport(string $aliasName, int $storeId): void
     {
-        $this->aliasManager->deleteAlias($aliasName);
-        $collections = $this->collectionManager->listCollections();
+        $this->aliasManager->deleteAlias($aliasName, $storeId);
+        $collections = $this->collectionManager->listCollections($storeId);
         $pattern = '/^' . preg_quote($aliasName, '/') . '_v\d+$/';
 
         foreach ($collections as $collection) {
             if (preg_match($pattern, (string) ($collection['name'] ?? '')) === 1) {
-                $this->collectionManager->deleteCollection($collection['name']);
+                $this->collectionManager->deleteCollection($collection['name'], $storeId);
             }
         }
 

@@ -27,7 +27,7 @@ class CategoryPositionSortBuilder
     public function build(int $categoryId, int $storeId, string $collection): ?string
     {
         $field = CategoryPositionResolver::fieldName($categoryId);
-        if (!$this->fieldProvider->hasField($collection, $field)) {
+        if (!$this->fieldProvider->hasField($collection, $field, $storeId)) {
             return null;
         }
 

@@ -25,10 +25,12 @@ class SynonymApplier implements PostSwapApplierInterface
         $aliasName = $this->nameResolver->resolve($entityType, $storeCode, $storeId);
         $synonyms = $this->repository->getByCollection($aliasName);
 
+        $failure = null;
         foreach ($synonyms as $synonym) {
             try {
-                $this->pusher->push($synonym, $collectionName);
+                $this->pusher->push($synonym, $collectionName, $storeId);
             } catch (\Throwable $e) {
+                $failure ??= $e;
                 $this->logger->error(sprintf(
                     'Failed to apply synonym %s to collection %s: %s',
                     $synonym->getTypesenseId(),
@@ -36,6 +38,10 @@ class SynonymApplier implements PostSwapApplierInterface
                     $e->getMessage(),
                 ));
             }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 }

@@ -17,37 +17,37 @@ class CollectionManager implements CollectionManagerInterface
     ) {
     }
 
-    public function createCollection(string $name, array $schema): array
+    public function createCollection(string $name, array $schema, ?int $storeId = null): array
     {
         $schema['name'] = $name;
-        $result = $this->clientFactory->create()->collections->create($schema);
+        $result = $this->clientFactory->create($storeId)->collections->create($schema);
         $this->logger->info("Created Typesense collection: {$name}");
 
         return $result;
     }
 
-    public function deleteCollection(string $name): array
+    public function deleteCollection(string $name, ?int $storeId = null): array
     {
-        $result = $this->clientFactory->create()->collections[$name]->delete();
+        $result = $this->clientFactory->create($storeId)->collections[$name]->delete();
         $this->logger->info("Deleted Typesense collection: {$name}");
 
         return $result;
     }
 
-    public function getCollection(string $name): array
+    public function getCollection(string $name, ?int $storeId = null): array
     {
-        return $this->clientFactory->create()->collections[$name]->retrieve();
+        return $this->clientFactory->create($storeId)->collections[$name]->retrieve();
     }
 
-    public function listCollections(): array
+    public function listCollections(?int $storeId = null): array
     {
-        return $this->clientFactory->create()->collections->retrieve();
+        return $this->clientFactory->create($storeId)->collections->retrieve();
     }
 
-    public function collectionExists(string $name): bool
+    public function collectionExists(string $name, ?int $storeId = null): bool
     {
         try {
-            $this->getCollection($name);
+            $this->getCollection($name, $storeId);
             return true;
         } catch (ObjectNotFound) {
             return false;
