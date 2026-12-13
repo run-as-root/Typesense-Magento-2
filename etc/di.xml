@@ -2,6 +2,12 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
 
+    <type name="Magento\Customer\Model\Session">
+        <plugin name="typesense_public_catalog_rules" type="RunAsRoot\TypeSense\Model\Indexer\Product\PublicPriceContext"/>
+    </type>
+    <type name="Magento\Customer\Model\Group\RetrieverInterface">
+        <plugin name="typesense_public_tier_prices" type="RunAsRoot\TypeSense\Model\Indexer\Product\PublicPriceContext"/>
+    </type>
     <type name="Magento\InventoryIndexer\Model\Queue\UpdateIndexSalabilityStatus">
         <plugin name="typesense_reservation_change" type="RunAsRoot\TypeSense\Plugin\Catalog\ReservationChange"/>
     </type>

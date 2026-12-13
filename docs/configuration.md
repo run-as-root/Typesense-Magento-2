@@ -24,6 +24,7 @@ Use **Default Config** for logging, batch size, the suggestion check schedule, z
 | Admin API Key | — | Server-side key for indexing and managing collections, synonyms, overrides and analytics rules. Magento stores it encrypted. |
 | Search-Only API Key | — | Public browser key for the store’s searchable collections. |
 | Index Prefix | `rar` | Namespace for collection names. Use a distinct prefix per environment. Changing it requires new key permissions and a full reindex. |
+| Hide Search Prices for Customer Groups | None | Select groups that receive negotiated prices. The [storefront](storefront.md#customer-group-prices) hides public prices and price controls for them. |
 | Enable Logging | No | Exposes a configuration flag. In 1.0, indexing warnings and failures go to Magento’s logger independently of this setting. |
 | Frontend Search Protocol | Automatic | Uses the resolved indexing protocol. Select HTTPS for an HTTPS storefront if indexing uses HTTP. |
 | Frontend Search Host | — | Browser hostname. Falls back to Host. |

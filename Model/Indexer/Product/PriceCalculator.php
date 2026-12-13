@@ -11,6 +11,10 @@ use RunAsRoot\TypeSense\Model\Listing\CurrencyRate;
 
 class PriceCalculator implements PriceCalculatorInterface
 {
+    public function __construct(private readonly PublicPriceContext $context)
+    {
+    }
+
     public function getFinalPrice(Product $product): float
     {
         return $this->getAmount($product, FinalPrice::PRICE_CODE);
@@ -23,7 +27,9 @@ class PriceCalculator implements PriceCalculatorInterface
 
     private function getAmount(Product $product, string $priceCode): float
     {
-        $amount = (float) $product->getPriceInfo()->getPrice($priceCode)->getAmount()->getValue();
+        $amount = $this->context->asGuest(
+            static fn (): float => (float) $product->getPriceInfo()->getPrice($priceCode)->getAmount()->getValue(),
+        );
         // A realtime update can run inside a request with a non-default currency selected.
         $rate = CurrencyRate::forStore($product->getStore());
         return $rate === 1.0 ? $amount : round($amount / $rate, 2);

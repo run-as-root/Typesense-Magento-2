@@ -12,6 +12,7 @@ use Magento\Store\Model\Store;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\PriceCalculator;
+use RunAsRoot\TypeSense\Model\Indexer\Product\PublicPriceContext;
 
 final class PriceCalculatorTest extends TestCase
 {
@@ -19,7 +20,25 @@ final class PriceCalculatorTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->sut = new PriceCalculator();
+        $this->sut = new PriceCalculator(new PublicPriceContext());
+    }
+
+    public function test_nested_price_lookups_restore_the_session_group_even_on_failure(): void
+    {
+        $context = new PublicPriceContext();
+        $session = new \stdClass();
+        $group = static fn () => $context->afterGetCustomerGroupId($session, '2');
+        try {
+            $context->asGuest(static function () use ($context, $group): float {
+                self::assertSame(0.0, $context->asGuest(static fn (): float => (float) $group()));
+                self::assertSame(0, $group());
+                throw new \RuntimeException('Pricing failed');
+            });
+            self::fail('Pricing failure expected.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Pricing failed', $error->getMessage());
+        }
+        self::assertSame('2', $group());
     }
 
     public function test_final_price_is_the_final_price_amount(): void

@@ -18,4 +18,13 @@
         <plugin name="run_as_root_typesense_cacheable_search_result"
                 type="RunAsRoot\TypeSense\Plugin\CatalogSearch\CacheableSearchResultPlugin"/>
     </type>
+    <type name="RunAsRoot\TypeSense\ViewModel\Frontend\ListingConfigViewModel">
+        <plugin name="typesense_customer_group_prices" type="RunAsRoot\TypeSense\Plugin\Catalog\CustomerGroupPrices"/>
+    </type>
+    <type name="RunAsRoot\TypeSense\ViewModel\Frontend\AutocompleteConfigViewModel">
+        <plugin name="typesense_customer_group_prices" type="RunAsRoot\TypeSense\Plugin\Catalog\CustomerGroupPrices"/>
+    </type>
+    <type name="RunAsRoot\TypeSense\ViewModel\Frontend\RecommendationsConfigViewModel">
+        <plugin name="typesense_customer_group_prices" type="RunAsRoot\TypeSense\Plugin\Catalog\CustomerGroupPrices"/>
+    </type>
 </config>

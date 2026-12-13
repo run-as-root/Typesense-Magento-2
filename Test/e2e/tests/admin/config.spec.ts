@@ -26,6 +26,7 @@ test.describe('Admin Configuration', () => {
     await expect(config.field('general', 'host')).toBeVisible();
     await expect(config.field('general', 'port')).toBeVisible();
     await expect(config.field('general', 'search_only_api_key')).toBeVisible();
+    await expect(config.field('general', 'hide_prices_for_groups')).toBeVisible();
   });
 
   test('indexing group has additional attributes multiselect', async () => {

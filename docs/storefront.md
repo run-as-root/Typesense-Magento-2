@@ -6,6 +6,14 @@ The storefront uses Alpine.js and a public [search-only key](configuration.md#se
 
 On the first `getClient()` call, `js/client-loader.phtml` loads the Typesense JavaScript client from jsDelivr with a Subresource Integrity hash. The [CSP allowlist](../etc/csp_whitelist.xml) includes `cdn.jsdelivr.net`. When troubleshooting an empty listing, check the script request as well as `multi_search` in the browser.
 
+## Customer group prices
+
+The shared product index uses guest prices in the store’s default display currency. The storefront converts them to the selected currency. For groups with negotiated prices, select **General Settings → Hide Search Prices for Customer Groups** at the appropriate store scope. Clear full-page caches after changing this setting.
+
+Selected groups see products without prices in autocomplete, cross-sells, recommendations, search results and category listings. Price filters and price sorting are hidden. Magento shows the customer’s price on the product page. Magento’s HTTP customer group context keeps the cached listing configuration separate for each group. Custom themes should respect `showPrices` too.
+
+This setting controls presentation. All fields in the shared index remain public. Keep negotiated prices out of extra attributes and document observers.
+
 ## Hyvä Tailwind CSS
 
 1. From the Magento root, run `bin/magento hyva:config:generate`. Check that `app/etc/hyva-themes.json` lists `vendor/run-as-root/magento2-typesense` or the symlinked extension directory. The module [registers with Hyvä](https://docs.hyva.io/hyva-themes/working-with-tailwindcss/registering-a-module-for-tailwind-compilation.html) through `hyva_config_generate_before`.

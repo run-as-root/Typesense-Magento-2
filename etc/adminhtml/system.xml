@@ -71,6 +71,13 @@
                     <validate>validate-digits</validate>
                     <comment>Frontend Search Node — Port for browser-side requests (e.g., 443 for HTTPS). Leave empty to use the server port above.</comment>
                 </field>
+                <field id="hide_prices_for_groups" translate="label comment" type="multiselect"
+                       sortOrder="105" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Hide Search Prices for Customer Groups</label>
+                    <source_model>Magento\Customer\Model\Config\Source\Group\Multiselect</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <comment>For groups with negotiated prices, hide public prices, price sorting and filters on Typesense listings, autocomplete and recommendations. Magento shows the customer’s price on the product page.</comment>
+                </field>
                 <field id="log_enabled" translate="label" type="select"
                        sortOrder="110" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Enable Logging</label>
