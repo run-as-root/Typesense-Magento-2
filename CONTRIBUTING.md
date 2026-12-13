@@ -42,6 +42,14 @@ TYPESENSE_TEST_MAGENTO_ROOT="$PWD" vendor/bin/phpunit --no-configuration \
 
 Without `TYPESENSE_TEST_MAGENTO_ROOT` the suite skips these tests. Check the assertion and skip counts. The fixture verifies a temporary prefix before writing documents. After an interrupted run, check for leftover collections starting with `integration_` on the test server.
 
+### Reproduce the Mage-OS job
+
+From the module checkout on a machine with Bash, Docker and OpenSSL, run `bash Test/ci/mage-os.sh`. The job installs this checkout in Mage-OS 4.1.0 on PHP 8.4 with MariaDB 11.8, OpenSearch 3 and Typesense 29. It compiles DI, seeds three synthetic products, verifies suggestion analytics and public pricing, then runs the integration suite with notices, skipped tests and an empty suite treated as failures.
+
+The services run on a temporary Docker network without published ports. The script removes the containers, volumes and network on exit. No Magento credentials are required. Set `MAGE_OS_COMPOSER_CACHE` to an absolute, writable directory to reuse downloads between runs.
+
+Mage-OS 4.1.0 requires Predis 2. The disposable project excludes advisories `PKSA-f9j7-4qg7-xnh7` and `PKSA-b567-hr8h-6y87` from Composer’s dependency blocking for this job only. The test store runs without Redis. Keep these exceptions out of merchant projects and remove them when the dependency constraint allows a patched version.
+
 ## JavaScript and browser checks
 
 Run Node commands from the **module checkout**. CI uses Node 22.

@@ -65,6 +65,18 @@ jobs:
           curl -sSL -o phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.1.33/phpstan.phar
           php phpstan.phar analyse -c vendor/run-as-root/magento2-typesense/phpstan.neon --autoload-file vendor/autoload.php --no-progress
 
+  mage-os-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run Mage-OS 4 with Typesense 29 analytics and strict PHPUnit
+        run: bash Test/ci/mage-os.sh
+
   js-unit:
     runs-on: ubuntu-latest
     steps:

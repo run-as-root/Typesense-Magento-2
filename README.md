@@ -18,7 +18,7 @@ Magento indexes each store view separately. The browser queries [Typesense](http
 
 ## Requirements
 
-- **PHP 8.3+** and **Magento Open Source 2.4.7+** or a compatible **Mage-OS** release with Magento Inventory enabled. [CI](.github/workflows/ci.yml) covers Magento 2.4.7-p10 and 2.4.8-p5.
+- **PHP 8.3+** and **Magento Open Source 2.4.7+** or a compatible **Mage-OS** release with Magento Inventory enabled. [CI](.github/workflows/ci.yml) covers Magento 2.4.7-p10 and 2.4.8-p5, plus a Mage-OS 4.1.0 installation with Typesense 29.
 - **Hyvä 1.3+** for the Alpine.js storefront components.
 - **Typesense 27+** for catalog search. For the default setup, use **Typesense 29.x** with [search analytics](docs/indexing.md#search-suggestions). If your server lacks the 29.x analytics API, turn off **Enable Search Suggestions** before the first reindex.
 

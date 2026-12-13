@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- [Check and repair selected product documents](docs/indexing.md#checking-and-repairing-products) and inspect per-store index health in Admin.
+- [Validate search rankings](docs/indexing.md#search-checks-before-a-swap) before replacing a live product alias.
+- Hide search prices for selected customer groups and retry failed Hyvä listings with the current filters.
+
+### Fixed
+
+- Refresh availability after MSI salability changes, handle product changes across mixed indexer modes and refresh review summaries in long-running workers.
+- Calculate public prices in the guest group during indexing. Batch category, tier price and review lookups.
+- Purge collections on each store’s configured server and discard malformed reindex messages.
+- Run the live integration suite without PHPUnit notices and cover Mage-OS 4.1.0 with Typesense 29 analytics in CI.
+
 ## [1.0.1] - 2026-12-13
 
 ### Security
