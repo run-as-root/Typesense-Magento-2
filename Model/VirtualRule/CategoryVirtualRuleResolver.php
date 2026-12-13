@@ -65,15 +65,17 @@ class CategoryVirtualRuleResolver
         int $storeId,
         array $visitedPath,
     ): string {
-        $ownFilter = $this->compiler->compile($this->decodeConditions($rule));
+        $ownFilter = $this->compiler->compile($this->decodeConditions($rule), $storeId);
 
         $rootId = $rule->getVirtualCategoryRootId();
         if ($rootId !== null) {
             $rootFilter = $this->resolve($rootId, $storeId, $visitedPath);
-            $ownFilter = "({$rootFilter}) && ({$ownFilter})";
+            $ownFilter = $ownFilter === ConditionsToFilterByCompiler::NO_MATCH_FILTER
+                ? $rootFilter
+                : "({$rootFilter}) && ({$ownFilter})";
         }
 
-        $childIds = $this->getDirectChildIds($rule->getCategoryId());
+        $childIds = $this->getDirectChildIds($rule->getCategoryId(), $storeId);
         if ($childIds === []) {
             return $ownFilter;
         }
@@ -102,9 +104,10 @@ class CategoryVirtualRuleResolver
     /**
      * @return int[]
      */
-    private function getDirectChildIds(int $categoryId): array
+    private function getDirectChildIds(int $categoryId, int $storeId): array
     {
         $collection = $this->categoryCollectionFactory->create();
+        $collection->setStoreId($storeId);
         $collection->addAttributeToFilter('is_active', ['eq' => 1]);
         $collection->addFieldToFilter('parent_id', $categoryId);
 

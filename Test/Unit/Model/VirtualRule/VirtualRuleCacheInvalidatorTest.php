@@ -23,9 +23,13 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
         $this->categoryRepository = $this->createMock(CategoryRepositoryInterface::class);
         $this->ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
 
+        $factory = $this->createMock(\Magento\Framework\Indexer\CacheContextFactory::class);
+        $factory->method('create')->willReturn($this->createMock(\Magento\Framework\Indexer\CacheContext::class));
         $this->sut = new VirtualRuleCacheInvalidator(
             $this->categoryRepository,
             $this->ruleRepository,
+            $factory,
+            $this->createMock(\Magento\Framework\Event\ManagerInterface::class),
         );
     }
 
@@ -34,7 +38,7 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
         // Path: root(1) / grandparent(2) / parent(5) / this category(30)
         $category = $this->createMock(CategoryInterface::class);
         $category->method('getPath')->willReturn('1/2/5/30');
-        $this->categoryRepository->method('get')->with(30)->willReturn($category);
+        $this->categoryRepository->method('get')->willReturn($category);
 
         $leafRule = $this->createMock(CategoryVirtualRuleInterface::class);
         $leafRule->method('getCompiledFilterCache')->willReturn('leaf-filter');
@@ -62,7 +66,7 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
     {
         $category = $this->createMock(CategoryInterface::class);
         $category->method('getPath')->willReturn('1/30');
-        $this->categoryRepository->method('get')->with(30)->willReturn($category);
+        $this->categoryRepository->method('get')->willReturn($category);
 
         $this->ruleRepository->method('findByCategoryAndStore')->willReturn(null);
         $this->ruleRepository->expects(self::never())->method('save');
@@ -74,7 +78,7 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
     {
         $category = $this->createMock(CategoryInterface::class);
         $category->method('getPath')->willReturn('1/30');
-        $this->categoryRepository->method('get')->with(30)->willReturn($category);
+        $this->categoryRepository->method('get')->willReturn($category);
 
         $rule = $this->createMock(CategoryVirtualRuleInterface::class);
         $rule->method('getCompiledFilterCache')->willReturn(null);
@@ -91,7 +95,7 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
         // Category A (30) is edited; category B (40) mirrors A via virtual_category_root_id.
         $category = $this->createMock(CategoryInterface::class);
         $category->method('getPath')->willReturn('1/30');
-        $this->categoryRepository->method('get')->with(30)->willReturn($category);
+        $this->categoryRepository->method('get')->willReturn($category);
 
         // A's own cache was already nulled by Save.php before invalidate() runs.
         $this->ruleRepository->method('findByCategoryAndStore')->willReturn(null);
@@ -119,7 +123,7 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
         // C (30) mirrors B (20), which mirrors A (10). Editing A must clear both B and C.
         $category = $this->createMock(CategoryInterface::class);
         $category->method('getPath')->willReturn('1/10');
-        $this->categoryRepository->method('get')->with(10)->willReturn($category);
+        $this->categoryRepository->method('get')->willReturn($category);
 
         $this->ruleRepository->method('findByCategoryAndStore')->willReturn(null);
 
@@ -153,7 +157,7 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
         // traversal must not loop on, regardless of whether the resolver would allow saving it.
         $category = $this->createMock(CategoryInterface::class);
         $category->method('getPath')->willReturn('1/10');
-        $this->categoryRepository->method('get')->with(10)->willReturn($category);
+        $this->categoryRepository->method('get')->willReturn($category);
 
         $this->ruleRepository->method('findByCategoryAndStore')->willReturn(null);
 
@@ -180,5 +184,26 @@ final class VirtualRuleCacheInvalidatorTest extends TestCase
         $cleared = $this->sut->invalidate(10, 1);
 
         self::assertSame([20], $cleared);
+    }
+
+    public function test_clears_the_parent_of_a_mirror(): void
+    {
+        $this->categoryRepository->method('get')->willReturnCallback(function ($id) {
+            $category = $this->createMock(CategoryInterface::class);
+            $category->method('getPath')->willReturn($id === 40 ? '1/8/40' : '1/' . $id);
+            return $category;
+        });
+        $mirror = $this->createMock(CategoryVirtualRuleInterface::class);
+        $mirror->method('getCategoryId')->willReturn(40);
+        $parent = $this->createMock(CategoryVirtualRuleInterface::class);
+        $parent->method('getCompiledFilterCache')->willReturn('old');
+        $this->ruleRepository->method('findByCategoryAndStore')->willReturnCallback(
+            fn ($id) => $id === 8 ? $parent : null,
+        );
+        $this->ruleRepository->method('findRulesByVirtualCategoryRootId')->willReturnCallback(
+            fn ($id) => $id === 30 ? [$mirror] : [],
+        );
+        $parent->expects(self::once())->method('setCompiledFilterCache')->with(null);
+        self::assertSame([8], $this->sut->invalidate(30, 1));
     }
 }

@@ -39,7 +39,7 @@ final class OptimizerConverterTest extends TestCase
         $this->config = $this->createMock(TypeSenseConfigInterface::class);
         $this->config->method('getAdditionalAttributes')->willReturn(['trade_name', 'color']);
 
-        $this->sut = new OptimizerConverter($this->catalogLookup, $this->config, new ConditionsToFilterByCompiler());
+        $this->sut = new OptimizerConverter($this->catalogLookup, $this->config, new ConditionsToFilterByCompiler($this->createMock(\Magento\Eav\Model\Config::class)));
     }
 
     public function test_constant_score_sku_contains_on_an_exact_sku_becomes_an_is_one_of_condition(): void

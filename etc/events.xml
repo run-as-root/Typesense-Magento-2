@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="catalog_category_save_commit_after">
+        <observer name="typesense_catalog_change" instance="RunAsRoot\TypeSense\Observer\CatalogChange"/>
+    </event>
+    <event name="catalog_category_delete_commit_after">
+        <observer name="typesense_catalog_change" instance="RunAsRoot\TypeSense\Observer\CatalogChange"/>
+    </event>
+    <event name="category_move">
+        <observer name="typesense_catalog_change" instance="RunAsRoot\TypeSense\Observer\CatalogChange"/>
+    </event>
+    <event name="cms_page_save_commit_after">
+        <observer name="typesense_catalog_change" instance="RunAsRoot\TypeSense\Observer\CatalogChange"/>
+    </event>
+    <event name="cms_page_delete_commit_after">
+        <observer name="typesense_catalog_change" instance="RunAsRoot\TypeSense\Observer\CatalogChange"/>
+    </event>
+</config>

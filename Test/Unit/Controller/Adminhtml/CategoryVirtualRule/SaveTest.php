@@ -87,6 +87,9 @@ final class SaveTest extends TestCase
             $this->merchandisingSync,
             $this->storeManager,
             new AllowedAttributeValidator($this->config),
+            new \RunAsRoot\TypeSense\Model\VirtualRule\ConditionsToFilterByCompiler(
+                $this->createMock(\Magento\Eav\Model\Config::class),
+            ),
             $this->logger,
         );
     }
@@ -333,5 +336,13 @@ final class SaveTest extends TestCase
         $combine = $this->createMock(Combine::class);
         $combine->method('asArray')->willReturn($conditionsArray);
         $conditionsRule->method('getConditions')->willReturn($combine);
+    }
+
+    public function test_rejects_an_unsupported_operator_before_persistence(): void
+    {
+        $this->params = ['category_id' => 5, 'store_id' => 1, 'is_virtual' => 1];
+        $this->stubParsedConditions(['attribute' => 'sku', 'operator' => '{}', 'value' => 'shoe']);
+        $this->ruleRepository->expects(self::never())->method('save');
+        $this->sut->execute();
     }
 }

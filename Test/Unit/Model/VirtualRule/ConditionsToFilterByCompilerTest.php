@@ -14,7 +14,7 @@ final class ConditionsToFilterByCompilerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->sut = new ConditionsToFilterByCompiler();
+        $this->sut = new ConditionsToFilterByCompiler($this->createMock(\Magento\Eav\Model\Config::class));
     }
 
     public function test_compiles_equals_operator_with_string_value(): void
@@ -49,7 +49,7 @@ final class ConditionsToFilterByCompilerTest extends TestCase
     {
         $node = ['attribute' => 'color', 'operator' => '()', 'value' => 'red,blue,green'];
 
-        self::assertSame('color:[`red`,`blue`,`green`]', $this->sut->compile($node));
+        self::assertSame('color:=[`red`,`blue`,`green`]', $this->sut->compile($node));
     }
 
     public function test_compiles_not_in_list_operator(): void
@@ -156,5 +156,36 @@ final class ConditionsToFilterByCompilerTest extends TestCase
         $this->expectException(LocalizedException::class);
 
         $this->sut->compile(['attribute' => 'name', 'operator' => '==', 'value' => 'A`B']);
+    }
+
+    public function test_false_combine_negates_each_child_and_nested_join(): void
+    {
+        $sku = ['attribute' => 'sku', 'operator' => '==', 'value' => 'ABC'];
+        $price = ['attribute' => 'price', 'operator' => '>', 'value' => '20'];
+        $group = ['aggregator' => 'any', 'value' => '1', 'conditions' => [$sku, $price]];
+        self::assertSame(
+            '(sku:!=`ABC`) && ((sku:!=`ABC`) && (price:<=20))',
+            $this->sut->compile(['aggregator' => 'all', 'value' => '0', 'conditions' => [$sku, $group]]),
+        );
+    }
+
+    public function test_option_uses_the_store_label_and_restores_the_original_store(): void
+    {
+        $source = $this->createMock(\Magento\Eav\Model\Entity\Attribute\Source\Table::class);
+        $attribute = $this->createMock(\Magento\Catalog\Model\ResourceModel\Eav\Attribute::class);
+        $attribute->method('getFrontendInput')->willReturn('select');
+        $attribute->method('getData')->with('store_id')->willReturn(1);
+        $calls = [];
+        $attribute->method('setData')->willReturnCallback(static function ($key, $id) use (&$calls) {
+            $calls[] = $id;
+        });
+        $attribute->method('getSource')->willReturn($source);
+        $source->method('getOptionText')->with('47')->willReturn('Rot');
+        $config = $this->createMock(\Magento\Eav\Model\Config::class);
+        $config->method('getAttribute')->willReturn($attribute);
+
+        $filter = (new ConditionsToFilterByCompiler($config))->compile(['attribute' => 'color', 'value' => '47'], 3);
+        self::assertSame('color:=`Rot`', $filter);
+        self::assertSame([3, 1], $calls);
     }
 }

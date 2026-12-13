@@ -159,4 +159,17 @@ class Product extends CatalogRuleProduct
 
         return (string) $attribute->getFrontendLabel();
     }
+
+    /** @return list<array{value: string, label: mixed}> */
+    public function getOperatorSelectOptions()
+    {
+        $allowed = $this->getAttribute() === 'price'
+            ? ['==', '!=', '()', '!()', '>=', '<=', '>', '<']
+            : ['==', '!=', '()', '!()'];
+
+        return array_values(array_filter(
+            parent::getOperatorSelectOptions(),
+            static fn (array $option): bool => in_array($option['value'], $allowed, true),
+        ));
+    }
 }

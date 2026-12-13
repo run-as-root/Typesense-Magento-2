@@ -96,7 +96,7 @@ class BoostSortBuilder
         }
 
         try {
-            $filter = $this->compiler->compile($rule->getConditions());
+            $filter = $this->compiler->compile($rule->getConditions(), $storeId);
         } catch (\Throwable $e) {
             $this->logger->warning(
                 sprintf(

@@ -49,11 +49,16 @@ class CategoryResolver implements CategoryResolverInterface
         $categoryIdsInt = [];
         $anchorIds = [];
         $paths = [0 => [], 1 => [], 2 => []];
-        $storeId = (int) $this->storeManager->getStore()->getId();
+        /** @var \Magento\Store\Model\Store $store */
+        $store = $this->storeManager->getStore();
+        $storeId = (int) $store->getId();
+        $root = '1/' . (int) $store->getRootCategoryId();
 
         foreach ($categoryIds as $categoryId) {
             $category = $this->loadCategory((int) $categoryId, $storeId);
-            if ($category === null) {
+            if ($category === null || ($category->getPath() !== $root
+                && !str_starts_with((string) $category->getPath(), $root . '/'))
+            ) {
                 continue;
             }
 

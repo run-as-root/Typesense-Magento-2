@@ -77,6 +77,9 @@ final class SaveTest extends TestCase
             $this->ruleFactory,
             $this->conditionsRuleFactory,
             new AllowedAttributeValidator($this->config),
+            new \RunAsRoot\TypeSense\Model\VirtualRule\ConditionsToFilterByCompiler(
+                $this->createMock(\Magento\Eav\Model\Config::class),
+            ),
             $dateFilter,
             $this->cacheTypeList,
             $this->logger,

@@ -14,6 +14,7 @@ use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CategoryVirtualRuleRepositoryInterface;
 use RunAsRoot\TypeSense\Model\Curation\CategoryMerchandisingSync;
 use RunAsRoot\TypeSense\Model\VirtualRule\AllowedAttributeValidator;
+use RunAsRoot\TypeSense\Model\VirtualRule\ConditionsToFilterByCompiler;
 use RunAsRoot\TypeSense\Model\VirtualRule\CategoryVirtualRuleFactory;
 use RunAsRoot\TypeSense\Model\VirtualRule\Condition\ConditionsRuleFactory;
 use RunAsRoot\TypeSense\Model\VirtualRule\VirtualRuleCacheInvalidator;
@@ -56,6 +57,7 @@ class Save extends Action implements HttpPostActionInterface
         private readonly CategoryMerchandisingSync $merchandisingSync,
         private readonly StoreManagerInterface $storeManager,
         private readonly AllowedAttributeValidator $allowedAttributeValidator,
+        private readonly ConditionsToFilterByCompiler $compiler,
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct($context);
@@ -105,6 +107,10 @@ class Save extends Action implements HttpPostActionInterface
         }
 
         try {
+            if ($this->getVirtualCategoryRootId() === $categoryId) {
+                throw new \Magento\Framework\Exception\LocalizedException(__('A category cannot mirror itself.'));
+            }
+            $this->compiler->compile($conditionsArray, $storeId);
             $conditionsSerialized = json_encode($conditionsArray, JSON_THROW_ON_ERROR);
 
             $rule = $this->ruleRepository->findByCategoryAndStore($categoryId, $storeId)

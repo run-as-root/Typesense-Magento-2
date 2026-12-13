@@ -15,6 +15,7 @@ use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\BoostRuleRepositoryInterface;
 use RunAsRoot\TypeSense\Model\Boost\BoostRuleFactory;
 use RunAsRoot\TypeSense\Model\VirtualRule\AllowedAttributeValidator;
+use RunAsRoot\TypeSense\Model\VirtualRule\ConditionsToFilterByCompiler;
 use RunAsRoot\TypeSense\Model\VirtualRule\Condition\ConditionsRuleFactory;
 
 class Save extends Action implements HttpPostActionInterface
@@ -30,6 +31,7 @@ class Save extends Action implements HttpPostActionInterface
         private readonly BoostRuleFactory $ruleFactory,
         private readonly ConditionsRuleFactory $conditionsRuleFactory,
         private readonly AllowedAttributeValidator $allowedAttributeValidator,
+        private readonly ConditionsToFilterByCompiler $compiler,
         private readonly DateFilter $dateFilter,
         private readonly TypeListInterface $cacheTypeList,
         private readonly LoggerInterface $logger,
@@ -85,6 +87,7 @@ class Save extends Action implements HttpPostActionInterface
         }
 
         try {
+            $this->compiler->compile($conditions, $storeId ?: null);
             $fromDate = $this->filterDate($this->getRequest()->getParam('from_date'));
             $toDate = $this->filterDate($this->getRequest()->getParam('to_date'));
 

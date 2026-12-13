@@ -75,7 +75,7 @@ class OptimizerConverter
         $this->notes = [];
         try {
             $conditions = $this->convertNode($tree, $storeId);
-            $filter = $this->compiler->compile($conditions);
+            $filter = $this->compiler->compile($conditions, $storeId);
         } catch (UnsupportedConditionException $e) {
             return OptimizerConversion::skipped($e->getMessage());
         } catch (\Throwable $e) {

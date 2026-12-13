@@ -182,4 +182,19 @@ final class CategoryVirtualRuleResolverTest extends TestCase
 
         $this->sut->resolveFilter(10, 1);
     }
+
+    public function test_root_only_rule_uses_the_mirrored_store_filter(): void
+    {
+        $rule = $this->createMock(CategoryVirtualRuleInterface::class);
+        $rule->method('getCategoryId')->willReturn(7);
+        $rule->method('getVirtualCategoryRootId')->willReturn(11);
+        $rule->method('isVirtual')->willReturn(true);
+        $this->ruleRepository->method('findByCategoryAndStore')->willReturnMap([[7, 3, $rule], [11, 3, null]]);
+        $this->compiler->method('compile')->willReturn(ConditionsToFilterByCompiler::NO_MATCH_FILTER);
+        $collection = $this->createMock(Collection::class);
+        $collection->expects(self::once())->method('setStoreId')->with(3);
+        $collection->method('getAllIds')->willReturn([]);
+        $this->categoryCollectionFactory->method('create')->willReturn($collection);
+        self::assertSame('category_ids:=11', $this->sut->resolveFilter(7, 3));
+    }
 }

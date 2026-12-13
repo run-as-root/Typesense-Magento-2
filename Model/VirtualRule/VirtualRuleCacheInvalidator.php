@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Model\VirtualRule;
 
 use Magento\Catalog\Api\CategoryRepositoryInterface;
+use Magento\Catalog\Model\Category;
+use Magento\Framework\Event\ManagerInterface;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Indexer\CacheContextFactory;
 use RunAsRoot\TypeSense\Api\CategoryVirtualRuleRepositoryInterface;
 
 class VirtualRuleCacheInvalidator
@@ -12,6 +16,8 @@ class VirtualRuleCacheInvalidator
     public function __construct(
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly CategoryVirtualRuleRepositoryInterface $ruleRepository,
+        private readonly CacheContextFactory $cacheContextFactory,
+        private readonly ManagerInterface $events,
     ) {
     }
 
@@ -23,61 +29,38 @@ class VirtualRuleCacheInvalidator
     public function invalidate(int $categoryId, int $storeId): array
     {
         $cleared = [];
-
-        foreach ([$categoryId, ...$this->getAncestorIds($categoryId)] as $id) {
-            $this->clearRuleCache($id, $storeId, $cleared);
-        }
-
-        // Reverse-mirror cascade: anything that mirrors the changed category itself (even if its
-        // own cache was already null by the time we got here — Save.php nulls it before calling
-        // invalidate()) or any ancestor we just cleared must also be invalidated, and so on
-        // transitively for mirror-of-a-mirror chains. Guard with a visited set: the resolver
-        // already rejects true root cycles at save time, but the invalidator shouldn't assume the
-        // data is always clean.
         $visited = [];
-        $queue = [];
+        $queue = [$categoryId => null];
 
-        foreach (array_unique([$categoryId, ...$cleared]) as $id) {
-            $visited[$id] = true;
-            $queue[] = $id;
-        }
-
+        // Every embedded filter can have both parents and mirrors, including a mirror's parents.
         while ($queue !== []) {
-            $id = array_shift($queue);
+            $id = array_key_first($queue);
+            $rule = $queue[$id];
+            unset($queue[$id]);
+            if (isset($visited[$id])) {
+                continue;
+            }
+            $visited[$id] = true;
+            $rule ??= $this->ruleRepository->findByCategoryAndStore($id, $storeId);
+            if ($rule !== null && $rule->getCompiledFilterCache() !== null) {
+                $rule->setCompiledFilterCache(null);
+                $this->ruleRepository->save($rule);
+                $cleared[] = $id;
+            }
 
-            foreach ($this->ruleRepository->findRulesByVirtualCategoryRootId($id, $storeId) as $mirrorRule) {
-                $mirrorCategoryId = $mirrorRule->getCategoryId();
-
-                if (isset($visited[$mirrorCategoryId])) {
-                    continue;
-                }
-                $visited[$mirrorCategoryId] = true;
-
-                if ($mirrorRule->getCompiledFilterCache() !== null) {
-                    $mirrorRule->setCompiledFilterCache(null);
-                    $this->ruleRepository->save($mirrorRule);
-                    $cleared[] = $mirrorCategoryId;
-                }
-
-                $queue[] = $mirrorCategoryId;
+            foreach ($this->getAncestorIds($id) as $ancestor) {
+                $queue[$ancestor] ??= null;
+            }
+            foreach ($this->ruleRepository->findRulesByVirtualCategoryRootId($id, $storeId) as $mirror) {
+                $queue[$mirror->getCategoryId()] = $mirror;
             }
         }
 
+        $context = $this->cacheContextFactory->create();
+        $context->registerEntities(Category::CACHE_TAG, array_keys($visited));
+        $this->events->dispatch('clean_cache_by_tags', ['object' => $context]);
+
         return $cleared;
-    }
-
-    /**
-     * @param int[] $cleared
-     */
-    private function clearRuleCache(int $categoryId, int $storeId, array &$cleared): void
-    {
-        $rule = $this->ruleRepository->findByCategoryAndStore($categoryId, $storeId);
-
-        if ($rule !== null && $rule->getCompiledFilterCache() !== null) {
-            $rule->setCompiledFilterCache(null);
-            $this->ruleRepository->save($rule);
-            $cleared[] = $categoryId;
-        }
     }
 
     /**
@@ -85,7 +68,12 @@ class VirtualRuleCacheInvalidator
      */
     private function getAncestorIds(int $categoryId): array
     {
-        $category = $this->categoryRepository->get($categoryId);
+        try {
+            $category = $this->categoryRepository->get($categoryId);
+        } catch (NoSuchEntityException) {
+            // Deletions can still have mirrors. The observer supplies the previous parent separately.
+            return [];
+        }
         $pathIds = array_map('intval', explode('/', (string) $category->getPath()));
 
         // Drop the category itself (last path segment) and the root/store-root placeholders (id <= 1)

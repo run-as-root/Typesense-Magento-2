@@ -31,6 +31,7 @@ final class CategoryResolverTest extends TestCase
         80 => ['Seasonal', 2, 2, true, false],
         81 => ['Pumpkin', 3, 80, true, true],
         82 => ['Hidden', 3, 50, true, false],
+        83 => ['Other site', 2, 22, true, true],
     ];
     // store id => id => [name, is_active]: store-view values that differ from store 1.
     private const array STORE_VALUES = [
@@ -59,6 +60,9 @@ final class CategoryResolverTest extends TestCase
                 static fn (string $key = '') => $key === 'is_anchor' ? (int) $isAnchor : null,
             );
             $category->method('getIsActive')->willReturn($isActive);
+            $category->method('getPath')->willReturn(match ($id) {
+                2 => '1/2', 83 => '1/22/83', default => '1/2/' . $id,
+            });
             $category->method('getName')->willReturn($name);
             $category->method('getLevel')->willReturn($level);
             $category->method('getParentId')->willReturn($parentId);
@@ -68,6 +72,7 @@ final class CategoryResolverTest extends TestCase
         $storeManager = $this->createMock(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturnCallback(function (): Store {
             $store = $this->createMock(Store::class);
+            $store->method('getRootCategoryId')->willReturn(2);
             $store->method('getId')->willReturn($this->storeId);
 
             return $store;
@@ -171,5 +176,12 @@ final class CategoryResolverTest extends TestCase
         $product->method('getCategoryIds')->willReturn($categoryIds);
 
         return $product;
+    }
+
+    public function test_other_website_roots_are_excluded_even_with_a_shared_prefix(): void
+    {
+        $data = $this->sut->getCategoryData($this->product([10, 83]));
+        self::assertSame([10], $data['category_ids']);
+        self::assertSame(['Fruit'], $data['categories']);
     }
 }

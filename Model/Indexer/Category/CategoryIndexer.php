@@ -12,6 +12,7 @@ class CategoryIndexer implements ActionInterface, MviewActionInterface
 {
     public function __construct(
         private readonly ReindexDispatcher $dispatcher,
+        private readonly CategoryProducts $products,
     ) {
     }
 
@@ -27,7 +28,7 @@ class CategoryIndexer implements ActionInterface, MviewActionInterface
 
     public function executeRow($id): void
     {
-        $this->dispatcher->dispatch('category', [(int) $id]);
+        $this->reindexIds([(int) $id]);
     }
 
     public function execute($ids): void
@@ -45,6 +46,8 @@ class CategoryIndexer implements ActionInterface, MviewActionInterface
             return;
         }
 
-        $this->dispatcher->dispatch('category', array_map('intval', $ids));
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $this->dispatcher->dispatch('category', $ids);
+        $this->products->refresh($ids);
     }
 }
