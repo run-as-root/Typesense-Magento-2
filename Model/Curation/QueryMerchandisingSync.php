@@ -9,6 +9,7 @@ use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Api\OverrideManagerInterface;
 use RunAsRoot\TypeSense\Api\QueryMerchandisingRepositoryInterface;
+use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 
 class QueryMerchandisingSync
 {
@@ -17,6 +18,7 @@ class QueryMerchandisingSync
         private readonly CollectionNameResolverInterface $collectionNameResolver,
         private readonly QueryMerchandisingRepositoryInterface $repository,
         private readonly LoggerInterface $logger,
+        private readonly TypeSenseConfigInterface $config,
     ) {
     }
 
@@ -38,17 +40,19 @@ class QueryMerchandisingSync
                 $queryMerchandisingId,
                 $overrideId,
             ));
-            $this->overrideManager->deleteOverride($collectionName, $overrideId);
+            $this->overrideManager->deleteOverride($collectionName, $overrideId, $storeId);
             return;
         }
 
-        if (!$queryRule->isActive()) {
+        if (!$this->config->isQueryMerchandiserEnabled($storeId) || !$queryRule->isActive()
+            || $queryRule->getStoreId() !== $storeId
+        ) {
             $this->logger->info(sprintf(
-                'Query merchandising rule %d is inactive — deleting override %s',
+                'Query merchandising rule %d is disabled for this store — deleting override %s',
                 $queryMerchandisingId,
                 $overrideId,
             ));
-            $this->overrideManager->deleteOverride($collectionName, $overrideId);
+            $this->overrideManager->deleteOverride($collectionName, $overrideId, $storeId);
             return;
         }
 
@@ -57,8 +61,8 @@ class QueryMerchandisingSync
                 'query' => $queryRule->getQuery(),
                 'match' => $queryRule->getMatchType(),
             ],
-            'includes' => $queryRule->getIncludes(),
-            'excludes' => $queryRule->getExcludes(),
+            'includes' => $this->withStringIds($queryRule->getIncludes()),
+            'excludes' => $this->withStringIds($queryRule->getExcludes()),
         ];
 
         $this->logger->info(sprintf(
@@ -68,6 +72,24 @@ class QueryMerchandisingSync
             $queryRule->getQuery(),
         ));
 
-        $this->overrideManager->createOverride($collectionName, $overrideId, $payload);
+        $this->overrideManager->createOverride($collectionName, $overrideId, $payload, $storeId);
+    }
+
+    public function remove(int $ruleId, int $storeId, string $storeCode): void
+    {
+        $this->overrideManager->deleteOverride(
+            $this->collectionNameResolver->resolve('product', $storeCode, $storeId),
+            sprintf('query_merch_%d', $ruleId),
+            $storeId,
+        );
+    }
+
+    /** Legacy records used numeric Magento IDs. Typesense requires string document IDs. */
+    private function withStringIds(array $products): array
+    {
+        foreach ($products as $key => $product) {
+            $products[$key]['id'] = (string) $product['id'];
+        }
+        return $products;
     }
 }

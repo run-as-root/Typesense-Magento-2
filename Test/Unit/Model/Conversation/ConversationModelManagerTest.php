@@ -48,4 +48,14 @@ final class ConversationModelManagerTest extends TestCase
         self::assertSame(16384, $modelConfig['max_bytes']);
         self::assertSame(86400, $modelConfig['ttl']);
     }
+
+    public function test_stores_sharing_a_server_have_distinct_models_and_history(): void
+    {
+        $this->config->method('getIndexPrefix')->willReturn('catalog');
+        $model = $this->sut->getModelConfig(2);
+        self::assertSame('catalog-product-assistant-2', $model['id']);
+        self::assertSame($this->sut->getModelId(2), $model['id']);
+        self::assertNotSame($this->sut->getModelId(1), $model['id']);
+        self::assertSame('catalog_conversation_history_2', $model['history_collection']);
+    }
 }

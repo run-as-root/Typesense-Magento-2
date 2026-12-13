@@ -15,7 +15,7 @@
                 <class>back</class>
                 <label translate="true">Back</label>
             </button>
-            <button name="delete" class="RunAsRoot\TypeSense\Block\Adminhtml\BoostRule\Edit\DeleteButton"/>
+            <button name="delete" class="RunAsRoot\TypeSense\Block\Adminhtml\Rule\Edit\DeleteButton"/>
             <button name="save">
                 <class>save primary</class>
                 <label translate="true">Save</label>

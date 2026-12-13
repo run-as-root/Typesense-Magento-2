@@ -1,9 +1,10 @@
-define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
+define(['jquery', 'uiComponent', 'uiRegistry', 'mage/translate', 'jquery-ui-modules/sortable'],
+function ($, Component, registry, $t) {
     'use strict';
 
     var state = {
         searchUrl: null,
-        storeId: null,
+        provider: null,
         includes: [],  // [{id, position, name, sku, image_url}]
         excludes: [],  // [{id, name, sku, image_url}]
         searchTimeout: null
@@ -19,7 +20,7 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
     function renderIncludeCard(product, index) {
         var position = index + 1;
         var imageHtml = product.image_url
-            ? '<img src="' + $('<div/>').text(product.image_url).html() + '" alt="" class="merchandiser-product-image"/>'
+            ? '<img src="' + $('<div/>').text(product.image_url).html().replace(/"/g, '&quot;') + '" alt="" class="merchandiser-product-image"/>'
             : '<div class="merchandiser-product-image-placeholder"></div>';
 
         return '<div class="merchandiser-product merchandiser-pinned" data-product-id="' + parseInt(product.id, 10) + '">' +
@@ -28,7 +29,7 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
             imageHtml +
             '<div class="merchandiser-product-info">' +
             '<span class="merchandiser-product-name">' + $('<div/>').text(product.name).html() + '</span>' +
-            '<span class="merchandiser-product-sku">' + $t('SKU:') + ' ' + $('<div/>').text(product.sku).html() + '</span>' +
+            (product.sku ? '<span class="merchandiser-product-sku">' + $t('SKU:') + ' ' + $('<div/>').text(product.sku).html() + '</span>' : '') +
             '<span class="merchandiser-badge merchandiser-badge-pin">' + $t('Pinned') + '</span>' +
             '</div>' +
             '<div class="merchandiser-product-actions">' +
@@ -45,14 +46,14 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
      */
     function renderExcludeCard(product) {
         var imageHtml = product.image_url
-            ? '<img src="' + $('<div/>').text(product.image_url).html() + '" alt="" class="merchandiser-product-image"/>'
+            ? '<img src="' + $('<div/>').text(product.image_url).html().replace(/"/g, '&quot;') + '" alt="" class="merchandiser-product-image"/>'
             : '<div class="merchandiser-product-image-placeholder"></div>';
 
         return '<div class="merchandiser-product merchandiser-hidden" data-product-id="' + parseInt(product.id, 10) + '">' +
             imageHtml +
             '<div class="merchandiser-product-info">' +
             '<span class="merchandiser-product-name">' + $('<div/>').text(product.name).html() + '</span>' +
-            '<span class="merchandiser-product-sku">' + $t('SKU:') + ' ' + $('<div/>').text(product.sku).html() + '</span>' +
+            (product.sku ? '<span class="merchandiser-product-sku">' + $t('SKU:') + ' ' + $('<div/>').text(product.sku).html() + '</span>' : '') +
             '<span class="merchandiser-badge merchandiser-badge-hide">' + $t('Hidden') + '</span>' +
             '</div>' +
             '<div class="merchandiser-product-actions">' +
@@ -66,7 +67,9 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
      */
     function renderIncludes() {
         var $list = $('#qm-includes-list');
-        $list.sortable('destroy');
+        if ($list.hasClass('ui-sortable')) {
+            $list.sortable('destroy');
+        }
         $list.empty();
 
         if (state.includes.length === 0) {
@@ -85,7 +88,7 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
             });
         }
 
-        syncHiddenFields();
+        syncProvider();
     }
 
     /**
@@ -103,23 +106,23 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
             });
         }
 
-        syncHiddenFields();
+        syncProvider();
     }
 
     /**
-     * Sync state into the hidden form inputs so they are submitted with the form.
+     * Magento submits the provider's data, including fields without a visible input.
      */
-    function syncHiddenFields() {
+    function syncProvider() {
         var includesPayload = state.includes.map(function (product, index) {
-            return { id: parseInt(product.id, 10), position: index + 1 };
+            return { id: String(product.id), position: index + 1 };
         });
 
         var excludesPayload = state.excludes.map(function (product) {
-            return { id: parseInt(product.id, 10) };
+            return { id: String(product.id) };
         });
 
-        $('input[name="includes"]').val(JSON.stringify(includesPayload));
-        $('input[name="excludes"]').val(JSON.stringify(excludesPayload));
+        state.provider.set('data.includes', JSON.stringify(includesPayload));
+        state.provider.set('data.excludes', JSON.stringify(excludesPayload));
     }
 
     /**
@@ -141,7 +144,7 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
 
         state.includes = ordered;
         updateIncludePositionNumbers();
-        syncHiddenFields();
+        syncProvider();
     }
 
     /**
@@ -238,7 +241,7 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
         $.ajax({
             url: state.searchUrl,
             type: 'GET',
-            data: { q: query, store_id: state.storeId },
+            data: { q: query, store_id: state.provider.get('data.store_id') },
             dataType: 'json',
             success: function (results) {
                 renderSearchResults(results || [], targetAction, $results);
@@ -267,7 +270,7 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
 
         $.each(results, function (i, product) {
             var $item = $('<div class="merchandiser-search-item" role="button" tabindex="0"/>');
-            $item.data('product', product);
+            $item.attr('data-product-id', product.id);
             $item.html(
                 '<span class="merchandiser-search-item-name">' + $('<div/>').text(product.name).html() + '</span>' +
                 '<span class="merchandiser-search-item-sku">' + $('<div/>').text(product.sku).html() + '</span>'
@@ -291,11 +294,11 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
     }
 
     /**
-     * Load existing includes and excludes from the hidden form fields.
+     * Load existing includes and excludes from the form provider.
      */
-    function loadFromHiddenFields() {
-        var includesRaw = $('input[name="includes"]').val() || '[]';
-        var excludesRaw = $('input[name="excludes"]').val() || '[]';
+    function loadFromProvider() {
+        var includesRaw = state.provider.get('data.includes') || '[]';
+        var excludesRaw = state.provider.get('data.excludes') || '[]';
 
         try {
             var includesData = JSON.parse(includesRaw);
@@ -386,59 +389,18 @@ define(['jquery', 'jquery/ui', 'mage/translate'], function ($, jqueryUi, $t) {
         });
     }
 
-    /**
-     * Inject the merchandiser HTML into the given container element.
-     *
-     * @param {jQuery} $container
-     */
-    function buildUI($container) {
-        $container.html(
-            '<div id="typesense-query-merchandiser">' +
-                '<div class="qm-section">' +
-                    '<h4>' + $t('Pinned Products (Includes)') + '</h4>' +
-                    '<p class="qm-section-desc">' + $t('These products will be pinned at the top of results for this query, in the order listed.') + '</p>' +
-                    '<div class="merchandiser-search-wrap">' +
-                        '<input type="text" id="qm-include-search" class="admin__control-text" placeholder="' + $t('Search products to pin...') + '"/>' +
-                        '<div id="qm-include-search-results" class="merchandiser-search-results" style="display:none;"></div>' +
-                    '</div>' +
-                    '<div id="qm-includes-list" class="merchandiser-product-list"></div>' +
-                '</div>' +
-                '<div class="qm-section">' +
-                    '<h4>' + $t('Hidden Products (Excludes)') + '</h4>' +
-                    '<p class="qm-section-desc">' + $t('These products will be hidden from results for this query.') + '</p>' +
-                    '<div class="merchandiser-search-wrap">' +
-                        '<input type="text" id="qm-exclude-search" class="admin__control-text" placeholder="' + $t('Search products to hide...') + '"/>' +
-                        '<div id="qm-exclude-search-results" class="merchandiser-search-results" style="display:none;"></div>' +
-                    '</div>' +
-                    '<div id="qm-excludes-list" class="merchandiser-product-list"></div>' +
-                '</div>' +
-            '</div>'
-        );
-    }
+    return Component.extend({
+        mount: function () {
+            var searchUrl = this.searchUrl;
 
-    return {
-        /**
-         * Initialise the query merchandiser widget.
-         *
-         * @param {string} containerId
-         * @param {string} searchUrl
-         * @param {number} storeId
-         */
-        init: function (containerId, searchUrl, storeId) {
-            var $container = $('#' + containerId);
-
-            if ($container.length === 0) {
-                return;
-            }
-
-            state.searchUrl = searchUrl;
-            state.storeId = storeId || 0;
-
-            buildUI($container);
-            loadFromHiddenFields();
-            bindEvents();
-            renderIncludes();
-            renderExcludes();
+            registry.async(this.provider)(function (provider) {
+                state.provider = provider;
+                state.searchUrl = searchUrl;
+                loadFromProvider();
+                bindEvents();
+                renderIncludes();
+                renderExcludes();
+            });
         }
-    };
+    });
 });

@@ -15,14 +15,7 @@
                 <class>back</class>
                 <label translate="true">Back</label>
             </button>
-            <button name="delete">
-                <class>delete</class>
-                <label translate="true">Delete</label>
-                <aclResource>RunAsRoot_TypeSense::query_merchandiser</aclResource>
-                <url path="*/*/delete">
-                    <param name="id">${ $.$data.id }</param>
-                </url>
-            </button>
+            <button name="delete" class="RunAsRoot\TypeSense\Block\Adminhtml\Rule\Edit\DeleteButton"/>
             <button name="save">
                 <class>save primary</class>
                 <label translate="true">Save</label>
@@ -84,16 +77,7 @@
             <formElements>
                 <select>
                     <settings>
-                        <options>
-                            <option name="exact" xsi:type="array">
-                                <item name="value" xsi:type="string">exact</item>
-                                <item name="label" xsi:type="string" translate="true">Exact</item>
-                            </option>
-                            <option name="contains" xsi:type="array">
-                                <item name="value" xsi:type="string">contains</item>
-                                <item name="label" xsi:type="string" translate="true">Contains</item>
-                            </option>
-                        </options>
+                        <options class="RunAsRoot\TypeSense\Model\Config\Source\QueryMatchType"/>
                     </settings>
                 </select>
             </formElements>
@@ -152,32 +136,13 @@
             <opened>true</opened>
             <label translate="true">Product Merchandising</label>
         </settings>
-        <field name="includes" formElement="input">
-            <settings>
-                <dataType>text</dataType>
-                <visible>false</visible>
-                <label translate="true">Includes (JSON)</label>
-            </settings>
-        </field>
-        <field name="excludes" formElement="input">
-            <settings>
-                <dataType>text</dataType>
-                <visible>false</visible>
-                <label translate="true">Excludes (JSON)</label>
-            </settings>
-        </field>
-        <htmlContent name="query_merchandiser_widget">
-            <argument name="block" xsi:type="object">Magento\Framework\View\Element\Template</argument>
+        <container name="query_merchandiser_widget" component="RunAsRoot_TypeSense/js/query-merchandiser">
             <argument name="data" xsi:type="array">
                 <item name="config" xsi:type="array">
-                    <item name="component" xsi:type="string">Magento_Ui/js/form/components/html</item>
+                    <item name="template" xsi:type="string">RunAsRoot_TypeSense/query-merchandiser</item>
+                    <item name="searchUrl" xsi:type="url" path="typesense/querymerchandiser/productSearch"/>
                 </item>
             </argument>
-            <settings>
-                <additionalClasses>
-                    <class name="typesense-query-merchandiser-container">true</class>
-                </additionalClasses>
-            </settings>
-        </htmlContent>
+        </container>
     </fieldset>
 </form>

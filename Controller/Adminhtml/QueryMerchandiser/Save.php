@@ -63,6 +63,17 @@ class Save extends Action implements HttpPostActionInterface
             $excludes = $this->decodeJsonArray($excludesRaw);
             $banner   = $this->decodeJsonArray($bannerRaw);
 
+            if ($storeId <= 0) {
+                throw new \Magento\Framework\Exception\LocalizedException(__('Select a store view.'));
+            }
+            $storeCode = (string) $this->storeManager->getStore($storeId)->getCode();
+            $oldStoreId = $entity->getStoreId();
+            if ($id && $oldStoreId !== $storeId) {
+                // Keep the original store reference if remote cleanup fails, so a retry can remove it.
+                $oldCode = (string) $this->storeManager->getStore($oldStoreId)->getCode();
+                $this->sync->remove($id, $oldStoreId, $oldCode);
+            }
+
             $entity->setQuery($query);
             $entity->setMatchType($matchType);
             $entity->setStoreId($storeId);
@@ -75,7 +86,6 @@ class Save extends Action implements HttpPostActionInterface
             $savedId = (int) $saved->getId();
 
             // Push override to Typesense
-            $storeCode = $this->storeManager->getStore($storeId)->getCode();
             $this->sync->sync($savedId, $storeId, $storeCode);
 
             $this->messageManager->addSuccessMessage(__('The query merchandiser has been saved.'));

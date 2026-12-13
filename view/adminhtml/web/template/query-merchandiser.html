@@ -1,0 +1,22 @@
+<div id="typesense-query-merchandiser" data-bind="afterRender: mount">
+    <div class="qm-section">
+        <h4 data-bind="i18n: 'Pinned Products (Includes)'"></h4>
+        <p class="qm-section-desc" data-bind="i18n: 'Drag products to set their order at the top of the results.'"></p>
+        <div class="merchandiser-search-wrap">
+            <input id="qm-include-search" type="search" class="admin__control-text"
+                   data-bind="attr: {placeholder: $t('Search products to pin...')}"/>
+            <div id="qm-include-search-results" class="merchandiser-search-results" style="display:none;"></div>
+        </div>
+        <div id="qm-includes-list" class="merchandiser-product-list"></div>
+    </div>
+    <div class="qm-section">
+        <h4 data-bind="i18n: 'Hidden Products (Excludes)'"></h4>
+        <p class="qm-section-desc" data-bind="i18n: 'These products will be hidden from results for this query.'"></p>
+        <div class="merchandiser-search-wrap">
+            <input id="qm-exclude-search" type="search" class="admin__control-text"
+                   data-bind="attr: {placeholder: $t('Search products to hide...')}"/>
+            <div id="qm-exclude-search-results" class="merchandiser-search-results" style="display:none;"></div>
+        </div>
+        <div id="qm-excludes-list" class="merchandiser-product-list"></div>
+    </div>
+</div>

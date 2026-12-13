@@ -19,18 +19,21 @@ class ConversationModelManager
     ) {
     }
 
-    public function getModelId(): string
+    public function getModelId(?int $storeId = null): string
     {
-        return self::CONVERSATION_MODEL_ID;
+        return $storeId === null
+            ? self::CONVERSATION_MODEL_ID
+            : $this->config->getIndexPrefix($storeId) . '-product-assistant-' . $storeId;
     }
 
     public function getModelConfig(?int $storeId = null): array
     {
         return [
-            'id' => self::CONVERSATION_MODEL_ID,
+            'id' => $this->getModelId($storeId),
             'model_name' => $this->config->getOpenAiModel($storeId),
             'api_key' => $this->config->getOpenAiApiKey($storeId),
-            'history_collection' => $this->config->getIndexPrefix($storeId) . '_conversation_history',
+            'history_collection' => $this->config->getIndexPrefix($storeId) . '_conversation_history'
+                . ($storeId === null ? '' : '_' . $storeId),
             'system_prompt' => $this->config->getConversationalSystemPrompt($storeId),
             'max_bytes' => 16384,
             'ttl' => $this->config->getConversationTtl($storeId),
@@ -49,7 +52,7 @@ class ConversationModelManager
             $modelConfig = $this->getModelConfig($storeId);
 
             try {
-                $client->conversations->getModels()[self::CONVERSATION_MODEL_ID]->update($modelConfig);
+                $client->conversations->getModels()[$this->getModelId($storeId)]->update($modelConfig);
             } catch (\Exception $e) {
                 $client->conversations->getModels()->create($modelConfig);
             }
@@ -62,7 +65,7 @@ class ConversationModelManager
     {
         try {
             $client = $this->clientFactory->create($storeId);
-            $client->conversations->getModels()[self::CONVERSATION_MODEL_ID]->delete();
+            $client->conversations->getModels()[$this->getModelId($storeId)]->delete();
         } catch (\Exception $e) {
             // Model may not exist, ignore
         }

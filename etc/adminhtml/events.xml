@@ -2,8 +2,8 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
     <event name="admin_system_config_changed_section_run_as_root_typesense">
-        <observer name="typesense_conversation_config_save"
-                  instance="RunAsRoot\TypeSense\Observer\ConversationConfigSave"/>
+        <observer name="typesense_store_config_save"
+                  instance="RunAsRoot\TypeSense\Observer\StoreConfigSave"/>
     </event>
     <event name="catalog_category_save_after">
         <observer name="typesense_category_facet_display_save"

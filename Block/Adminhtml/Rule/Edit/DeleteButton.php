@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RunAsRoot\TypeSense\Block\Adminhtml\BoostRule\Edit;
+namespace RunAsRoot\TypeSense\Block\Adminhtml\Rule\Edit;
 
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Escaper;
@@ -34,7 +34,7 @@ class DeleteButton implements ButtonProviderInterface
         }
 
         $message = $this->escaper->escapeJs(
-            $this->escaper->escapeHtml(__('Are you sure you want to delete this boosting rule?')),
+            $this->escaper->escapeHtml(__('Are you sure you want to delete this rule?')),
         );
         $url = $this->escaper->escapeJs($this->urlBuilder->getUrl('*/*/delete', ['id' => $id]));
 

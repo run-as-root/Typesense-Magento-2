@@ -12,6 +12,7 @@ use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Api\Data\QueryMerchandisingInterface;
 use RunAsRoot\TypeSense\Api\OverrideManagerInterface;
 use RunAsRoot\TypeSense\Api\QueryMerchandisingRepositoryInterface;
+use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Curation\QueryMerchandisingSync;
 
 final class QueryMerchandisingSyncTest extends TestCase
@@ -20,6 +21,7 @@ final class QueryMerchandisingSyncTest extends TestCase
     private CollectionNameResolverInterface&MockObject $collectionNameResolver;
     private QueryMerchandisingRepositoryInterface&MockObject $repository;
     private LoggerInterface&MockObject $logger;
+    private bool $enabled = true;
     private QueryMerchandisingSync $sut;
 
     protected function setUp(): void
@@ -29,11 +31,14 @@ final class QueryMerchandisingSyncTest extends TestCase
         $this->repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
         $this->logger = $this->createMock(LoggerInterface::class);
 
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('isQueryMerchandiserEnabled')->willReturnCallback(fn() => $this->enabled);
         $this->sut = new QueryMerchandisingSync(
             $this->overrideManager,
             $this->collectionNameResolver,
             $this->repository,
             $this->logger,
+            $config,
         );
     }
 
@@ -41,9 +46,10 @@ final class QueryMerchandisingSyncTest extends TestCase
     {
         $queryRule = $this->createMock(QueryMerchandisingInterface::class);
         $queryRule->method('isActive')->willReturn(true);
+        $queryRule->method('getStoreId')->willReturn(1);
         $queryRule->method('getQuery')->willReturn('red shoes');
         $queryRule->method('getMatchType')->willReturn('exact');
-        $queryRule->method('getIncludes')->willReturn([['id' => '101', 'position' => 1]]);
+        $queryRule->method('getIncludes')->willReturn([['id' => 101, 'position' => 1]]);
         $queryRule->method('getExcludes')->willReturn([['id' => '202']]);
 
         $this->repository->method('getById')->with(5)->willReturn($queryRule);
@@ -102,6 +108,7 @@ final class QueryMerchandisingSyncTest extends TestCase
     {
         $queryRule = $this->createMock(QueryMerchandisingInterface::class);
         $queryRule->method('isActive')->willReturn(true);
+        $queryRule->method('getStoreId')->willReturn(3);
         $queryRule->method('getQuery')->willReturn('test');
         $queryRule->method('getMatchType')->willReturn('contains');
         $queryRule->method('getIncludes')->willReturn([]);
@@ -121,6 +128,7 @@ final class QueryMerchandisingSyncTest extends TestCase
     {
         $queryRule = $this->createMock(QueryMerchandisingInterface::class);
         $queryRule->method('isActive')->willReturn(true);
+        $queryRule->method('getStoreId')->willReturn(3);
         $queryRule->method('getQuery')->willReturn('gin');
         $queryRule->method('getMatchType')->willReturn('exact');
         $queryRule->method('getIncludes')->willReturn([]);
@@ -134,5 +142,18 @@ final class QueryMerchandisingSyncTest extends TestCase
             ->with('rar_product_de_v2', 'query_merch_11', self::anything());
 
         $this->sut->sync(11, 3, 'de', 'rar_product_de_v2');
+    }
+
+    public function test_disabling_merchandising_removes_an_active_override(): void
+    {
+        $this->enabled = false;
+        $rule = $this->createMock(QueryMerchandisingInterface::class);
+        $rule->method('isActive')->willReturn(true);
+        $rule->method('getStoreId')->willReturn(2);
+        $this->repository->method('getById')->willReturn($rule);
+        $this->overrideManager->expects(self::never())->method('createOverride');
+        $this->overrideManager->expects(self::once())->method('deleteOverride')
+            ->with('products', 'query_merch_7', 2);
+        $this->sut->sync(7, 2, 'german', 'products');
     }
 }
