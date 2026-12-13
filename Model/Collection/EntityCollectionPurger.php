@@ -28,9 +28,6 @@ class EntityCollectionPurger
      */
     public function purge(string $entityType): array
     {
-        $collections = $this->collectionManager->listCollections();
-        $collectionNames = array_map(static fn (array $collection): string => (string) $collection['name'], $collections);
-
         $deleted = [];
         $stores = $this->storeRepository->getList();
         foreach ($stores as $store) {
@@ -38,17 +35,26 @@ class EntityCollectionPurger
                 continue;
             }
 
-            $aliasName = $this->nameResolver->resolve($entityType, $store->getCode(), (int) $store->getId());
-            if ($this->aliasManager->aliasExists($aliasName)) {
-                $this->aliasManager->deleteAlias($aliasName);
-                $deleted[] = $aliasName . ' (alias)';
-            }
+            $storeId = (int) $store->getId();
+            $aliasName = $this->nameResolver->resolve($entityType, $store->getCode(), $storeId);
+            try {
+                $names = array_column($this->collectionManager->listCollections($storeId), 'name');
+                if ($this->aliasManager->aliasExists($aliasName, $storeId)) {
+                    $this->aliasManager->deleteAlias($aliasName, $storeId);
+                    $deleted[] = $aliasName . ' (alias)';
+                }
 
-            $pattern = '/^' . preg_quote($aliasName, '/') . '(_v\d+)?$/';
-            $matching = preg_grep($pattern, $collectionNames) ?: [];
-            foreach ($matching as $collectionName) {
-                $this->collectionManager->deleteCollection($collectionName);
-                $deleted[] = $collectionName;
+                $pattern = '/^' . preg_quote($aliasName, '/') . '(_v\d+)?$/D';
+                foreach (preg_grep($pattern, $names) ?: [] as $name) {
+                    $this->collectionManager->deleteCollection($name, $storeId);
+                    $deleted[] = $name;
+                }
+            } catch (\Throwable $e) {
+                throw new \RuntimeException(
+                    sprintf('Could not purge %s for store %s.', $entityType, $store->getCode()),
+                    0,
+                    $e,
+                );
             }
         }
 

@@ -17,7 +17,7 @@ Run commands from the Magento root. The module indexes an entity for a store vie
 | `bin/magento typesense:synonyms:import --source=PATTERN [--entity=product\|category] [--store=CODE] [--dry-run]` | Import stored synonyms into Magento. |
 | `bin/magento typesense:import:elasticsuite [--synonyms] [--boosts] [--positions] [--filters] [--dry-run] [--store=CODE]` | [Migrate from ElasticSuite](merchandising.md#migrating-from-elasticsuite). |
 | `bin/magento typesense:collection:delete NAME --force` | Permanently delete the named collection. Check the alias and rollback target first. |
-| `bin/magento typesense:collection:delete --entity=TYPE --force` | Purge aliases and collections across store views. Disable indexing for that entity everywhere first. Also accepts the retired types `customer`, `order`, `store` and `system_config`. |
+| `bin/magento typesense:collection:delete --entity=TYPE --force` | Purge each store view’s aliases and collections on its configured server. Disable indexing for that entity everywhere first. Also accepts the retired types `customer`, `order`, `store` and `system_config`. |
 
 ## Store views and collections
 
