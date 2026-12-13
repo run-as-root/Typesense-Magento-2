@@ -70,6 +70,8 @@ With **Use Message Queue** enabled, the Admin and Magento indexers publish to `t
 
 Run `typesenseReindexConsumer` with Magento’s cron consumers runner or a process supervisor. To start one worker manually, use `bin/magento queue:consumers:start typesenseReindexConsumer`. For parallel workers, configure `multiple_processes` under `cron_consumers_runner` in `app/etc/env.php`. The queue uses Magento’s default connection, including AMQP, STOMP or the database according to the store configuration.
 
+The consumer discards malformed messages and logs the error without the payload. Custom publishers should use `ReindexPublisher`. Only an explicit null `entity_type` with no store or IDs requests all entities. A partial failure gets up to five attempts in total. Full rebuilds are never automatically retried.
+
 ## Synonyms
 
 Manage synonyms in **Stores → TypeSense → Synonyms**. To bring in another Typesense collection’s synonyms, start with a dry run.
