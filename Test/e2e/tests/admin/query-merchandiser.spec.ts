@@ -1,71 +1,54 @@
 import { test, expect } from '@playwright/test';
 import { QueryMerchandiserPage } from '../../pages/admin/query-merchandiser';
 
-test.describe('Admin Query Merchandiser', () => {
-  let merchandiser: QueryMerchandiserPage;
-
-  test('listing page loads with data grid', async ({ page }) => {
-    merchandiser = new QueryMerchandiserPage(page);
-    await merchandiser.gotoListing();
-    await expect(merchandiser.dataGrid).toBeVisible({ timeout: 10_000 });
+test('a merchant can pin and hide products, reopen the saved rule and delete it', async ({ page, request }) => {
+  const merchandiser = new QueryMerchandiserPage(page);
+  const host = process.env.TYPESENSE_SEARCH_URL || 'https://typesense.mage-os-typesense.test';
+  const collection = process.env.TYPESENSE_PRODUCT_COLLECTION || 'rar_product_default';
+  const key = process.env.TYPESENSE_SEARCH_API_KEY;
+  if (!key) throw new Error('Set TYPESENSE_SEARCH_API_KEY for the indexed test catalog.');
+  const response = await request.get(`${host}/collections/${collection}/documents/search`, {
+    headers: { 'X-TYPESENSE-API-KEY': key },
+    params: { q: '*', query_by: 'name', per_page: 2, include_fields: 'id,sku' },
   });
+  expect(response.ok()).toBe(true);
+  const { hits } = await response.json();
+  expect(hits.length, 'index at least two products for query merchandising').toBe(2);
 
-  test('create new merchandising rule', async ({ page }) => {
-    merchandiser = new QueryMerchandiserPage(page);
-    await merchandiser.gotoListing();
-    await merchandiser.addButton.click();
-    await page.waitForLoadState('domcontentloaded');
-    await expect(merchandiser.queryInput).toBeVisible();
-  });
+  await merchandiser.gotoListing();
+  await expect(merchandiser.dataGrid).toBeVisible();
+  await merchandiser.addButton.click();
+  const query = `test-e2e-${Date.now()}`;
+  await expect(merchandiser.pinSearch).toBeVisible();
+  await merchandiser.queryInput.fill(query);
+  await merchandiser.queryInput.blur();
+  await expect(page.locator('select[name="match_type"]')).toHaveValue('exact');
+  await page.locator('input[name="is_active"] + label').click();
+  const pin = hits[0].document;
+  const hide = hits[1].document;
+  const pinned = page.locator(`#qm-includes-list [data-product-id="${pin.id}"].merchandiser-product`);
+  const hidden = page.locator(`#qm-excludes-list [data-product-id="${hide.id}"].merchandiser-product`);
+  await merchandiser.pinSearch.fill(pin.sku);
+  await page.locator(`#qm-include-search-results [data-product-id="${pin.id}"]`).click();
+  await expect(pinned).toBeVisible();
+  await merchandiser.hideSearch.fill(hide.sku);
+  await page.locator(`#qm-exclude-search-results [data-product-id="${hide.id}"]`).click();
+  await expect(hidden).toBeVisible();
 
-  test('search and pin a product', async ({ page }) => {
-    merchandiser = new QueryMerchandiserPage(page);
-    await merchandiser.gotoListing();
-    await merchandiser.addButton.click();
-    await page.waitForLoadState('domcontentloaded');
+  await expect(merchandiser.queryInput).toHaveValue(query);
+  await merchandiser.saveButton.click();
+  await expect(page.locator('.message-success').first()).toContainText('has been saved');
+  await page.reload();
+  await expect(merchandiser.queryInput).toHaveValue(query);
+  await expect(pinned.locator('.merchandiser-position')).toHaveText('1');
+  await expect(pinned).toContainText(pin.sku);
+  await expect(hidden).toContainText(hide.sku);
 
-    await merchandiser.queryInput.fill('test-e2e-pin-rule');
-    if (await merchandiser.searchProductInput.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await merchandiser.searchProductInput.fill('bag');
-      await page.waitForTimeout(1000);
-      const firstResult = page.locator('[data-role="product-result"], .ts-product-result').first();
-      if (await firstResult.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await firstResult.click();
-      }
-    }
-  });
-
-  test('search and hide a product', async ({ page }) => {
-    merchandiser = new QueryMerchandiserPage(page);
-    await merchandiser.gotoListing();
-    await merchandiser.addButton.click();
-    await page.waitForLoadState('domcontentloaded');
-    await expect(merchandiser.queryInput).toBeVisible();
-    const hideTab = page.locator('text=Hidden, text=Hide, [data-tab="hidden"]').first();
-    if (await hideTab.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await hideTab.click();
-    }
-  });
-
-  test('edit existing rule', async ({ page }) => {
-    merchandiser = new QueryMerchandiserPage(page);
-    await merchandiser.gotoListing();
-    const editLink = page.locator('a:has-text("Edit"), [data-action="edit"]').first();
-    if (await editLink.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await editLink.click();
-      await page.waitForLoadState('domcontentloaded');
-      await expect(merchandiser.queryInput).toBeVisible();
-    }
-  });
-
-  test('delete a rule', async ({ page }) => {
-    merchandiser = new QueryMerchandiserPage(page);
-    await merchandiser.gotoListing();
-    const deleteBtn = page.locator('button:has-text("Delete"), a:has-text("Delete")').first();
-    if (await deleteBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      page.on('dialog', dialog => dialog.accept());
-      await deleteBtn.click();
-      await page.waitForTimeout(1000);
-    }
-  });
+  await merchandiser.deleteButton.click();
+  const deletion = page.waitForRequest(req => req.method() === 'POST' && req.url().includes('querymerchandiser/delete'));
+  await page.locator('.modal-popup._show .action-accept').click();
+  await deletion;
+  await expect(page.locator('.message-success').first()).toContainText('has been deleted');
+  await expect(merchandiser.dataGrid).toBeVisible();
+  await expect(merchandiser.dataGrid).not.toContainText(query);
 });

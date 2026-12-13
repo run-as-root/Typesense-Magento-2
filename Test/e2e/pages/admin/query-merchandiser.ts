@@ -5,7 +5,8 @@ export class QueryMerchandiserPage {
   readonly dataGrid: Locator;
   readonly addButton: Locator;
   readonly queryInput: Locator;
-  readonly searchProductInput: Locator;
+  readonly pinSearch: Locator;
+  readonly hideSearch: Locator;
   readonly saveButton: Locator;
   readonly deleteButton: Locator;
 
@@ -13,10 +14,11 @@ export class QueryMerchandiserPage {
     this.page = page;
     this.dataGrid = page.locator('.admin__data-grid-outer-wrap[data-bind*="typesense_query_merchandiser_listing"]');
     this.addButton = page.locator('button:has-text("Add New"), #add');
-    this.queryInput = page.locator('[name="query"]');
-    this.searchProductInput = page.locator('[data-role="product-search"], input[placeholder*="product"]');
-    this.saveButton = page.locator('button:has-text("Save"), #save');
-    this.deleteButton = page.locator('button:has-text("Delete")');
+    this.queryInput = page.locator('input[name="query"]:visible');
+    this.pinSearch = page.locator('#qm-include-search');
+    this.hideSearch = page.locator('#qm-exclude-search');
+    this.saveButton = page.locator('#save');
+    this.deleteButton = page.locator('#delete');
   }
 
   async gotoListing() {

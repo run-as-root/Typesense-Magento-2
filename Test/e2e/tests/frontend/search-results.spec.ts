@@ -44,7 +44,9 @@ test.describe('Search Results Page', () => {
     const searchPage = new SearchResultsPage(page);
     await searchPage.gotoQuery('bag', '&page=999&sort=bogus&color=%3Cscript%3Ewindow.pwned%3D1%3C%2Fscript%3E&utm_x=1');
 
-    await expect(page).not.toHaveURL(/page=999|sort=bogus|utm_x/);
+    await expect(page).not.toHaveURL(/page=999|sort=bogus/);
+    // Tracking parameters belong to the caller, even when the listing normalizes its own state.
+    expect(new URL(page.url()).searchParams.get('utm_x')).toBe('1');
     expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined();
   });
 

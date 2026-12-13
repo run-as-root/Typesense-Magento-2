@@ -34,6 +34,6 @@ export class ListingPage {
   }
 
   async waitForResults() {
-    await this.tiles.first().or(this.noResults).waitFor({ state: 'visible' });
+    await this.tiles.first().or(this.noResults).filter({ visible: true }).first().waitFor({ state: 'visible' });
   }
 }

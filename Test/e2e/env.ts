@@ -17,4 +17,4 @@ export const ADMIN_URL =
 export const ADMIN_USER = process.env.MAGENTO_ADMIN_USER || process.env.ADMIN_USER || 'david';
 export const ADMIN_PASSWORD = process.env.MAGENTO_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD || 'Admin12345!';
 
-export const AUTH_FILE = `${__dirname}/.auth/admin.json`;
+export const AUTH_FILE = process.env.PLAYWRIGHT_AUTH_FILE || `${__dirname}/.auth/admin.json`;

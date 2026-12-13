@@ -19,6 +19,8 @@ const projects: any[] = [
   },
   {
     name: 'admin',
+    // All workers would share a single admin session and consume each other's flash messages.
+    workers: 1,
     testDir: './tests/admin',
     dependencies: ['admin-auth'],
     use: {

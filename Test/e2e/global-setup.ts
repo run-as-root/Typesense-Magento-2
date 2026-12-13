@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 
 // CI bootstrap for graycoreio/github-actions-magento2's check-extension "e2e-test" job.
 //
@@ -9,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 // A local run (Warden) targets a store that is already set up, and skips all of this.
 
 const TYPESENSE_IMAGE = 'typesense/typesense:28.0';
-const TYPESENSE_API_KEY = 'typesense_dev_key';
+const TYPESENSE_API_KEY = randomBytes(24).toString('hex');
 const TYPESENSE_PORT = 8108;
 
 const docker = (...args: string[]): string =>
@@ -34,7 +35,7 @@ async function waitFor(url: string, timeoutMs: number): Promise<void> {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-export default async function globalSetup(): Promise<void> {
+export default async function globalSetup() {
   if (process.env.GITHUB_ACTIONS !== 'true' || process.env.TYPESENSE_E2E_BOOTSTRAP === '0') return;
 
   const php = findPhpFpmContainer();
@@ -52,15 +53,26 @@ export default async function globalSetup(): Promise<void> {
   if (!root) throw new Error('[typesense-e2e] could not find bin/magento in the php-fpm container');
 
   console.log(`[typesense-e2e] starting ${TYPESENSE_IMAGE} on network ${network}`);
-  docker(
-    'run', '-d', '--name', 'typesense', '--network', network, '--network-alias', 'typesense',
-    '-p', `${TYPESENSE_PORT}:${TYPESENSE_PORT}`, '--tmpfs', '/data',
+  const container = docker(
+    'run', '-d', '--rm', '--network', network, '--network-alias', 'typesense',
+    '-p', `127.0.0.1:${TYPESENSE_PORT}:${TYPESENSE_PORT}`, '--tmpfs', '/data',
     TYPESENSE_IMAGE, '--data-dir=/data', `--api-key=${TYPESENSE_API_KEY}`, '--enable-cors',
   );
-  await waitFor(`http://localhost:${TYPESENSE_PORT}/health`, 60_000);
+  const teardown = () => { docker('rm', '-f', container); };
+  try {
+    await configureStore(php, root);
+    return teardown;
+  } catch (error) {
+    teardown();
+    throw error;
+  }
+}
+
+async function configureStore(php: string, root: string): Promise<void> {
+  await waitFor(`http://127.0.0.1:${TYPESENSE_PORT}/health`, 60_000);
 
   const magento = (...args: string[]) => {
-    console.log(`[typesense-e2e] bin/magento ${args.join(' ')}`);
+    console.log(`[typesense-e2e] bin/magento ${args.slice(0, 2).join(' ')}`);
     execFileSync('docker', ['exec', '-w', root, php, 'php', 'bin/magento', ...args], { stdio: 'inherit' });
   };
 
@@ -82,13 +94,28 @@ export default async function globalSetup(): Promise<void> {
   };
   for (const [path, value] of Object.entries(config)) magento('config:set', path, value);
   magento('cache:flush');
+  // The job may install a catalog without sample data. Exercise the real product indexer and lookup.
+  docker('exec', '-w', root, php, 'php', '-r', String.raw`
+    require 'app/bootstrap.php';
+    $om = Magento\Framework\App\Bootstrap::create(BP, $_SERVER)->getObjectManager();
+    $om->get(Magento\Framework\App\State::class)->setAreaCode('adminhtml');
+    $products = $om->get(Magento\Catalog\Api\ProductRepositoryInterface::class);
+    foreach (['Pinned', 'Hidden'] as $name) {
+        $product = $om->create(Magento\Catalog\Model\Product::class);
+        $product->setSku('TS-CI-' . strtoupper($name))->setName('Typesense ' . $name . ' Bag')
+            ->setTypeId('simple')->setPrice(12)->setVisibility(4)->setStatus(1)
+            ->setAttributeSetId($product->getDefaultAttributeSetId())->setWebsiteIds([1])
+            ->setStockData(['qty' => 5, 'is_in_stock' => 1]);
+        $products->save($product);
+    }
+  `);
   magento('typesense:reindex');
   magento('typesense:health');
 
   // bin/magento ran as root above: hand var/ and generated/ back to the web server user.
   docker('exec', '-w', root, php, 'chown', '-R', 'www-data:www-data', 'var', 'generated', 'pub/static', 'pub/media');
 
-  // The specs that read Typesense directly (category-virtual-rule) reach it through the published port.
-  process.env.TYPESENSE_SEARCH_URL ??= `http://localhost:${TYPESENSE_PORT}`;
-  process.env.TYPESENSE_SEARCH_API_KEY ??= TYPESENSE_API_KEY;
+  // The admin specs read this job's fixtures through the published loopback port.
+  process.env.TYPESENSE_SEARCH_URL = `http://127.0.0.1:${TYPESENSE_PORT}`;
+  process.env.TYPESENSE_SEARCH_API_KEY = TYPESENSE_API_KEY;
 }

@@ -22,6 +22,11 @@ export class AutocompletePage {
 
   async goto() {
     await this.page.goto('/', { waitUntil: 'domcontentloaded' });
+    // The default Hyvä header collapses its search form even at desktop widths.
+    const toggle = this.page.locator('#menu-search-icon');
+    if (await toggle.isVisible() && !await this.searchInput.isVisible()) {
+      await toggle.click();
+    }
   }
 
   async search(query: string) {
