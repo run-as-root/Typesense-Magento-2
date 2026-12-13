@@ -72,6 +72,25 @@ final class ProductIndexerTest extends MagentoTestCase
         self::assertSame($first, $alias->retrieve()['collection_name']);
     }
 
+    public function test_a_failed_ranking_check_blocks_only_when_requested(): void
+    {
+        $this->indexer->reindex('product');
+        $alias = $this->client->aliases[$this->alias];
+        $first = $alias->retrieve()['collection_name'];
+        $this->configure('search/ranking_checks', '[{"query":"*","include":["MISSING-TEST-SKU"]}]');
+        $this->configure('search/block_on_ranking_failure', 1);
+        try {
+            $this->indexer->reindex('product');
+            self::fail('A failed check must block replacement.');
+        } catch (\RunAsRoot\TypeSense\Model\Collection\ApplierFailedException $exception) {
+            self::assertStringContainsString('ranking_checks', $exception->getMessage());
+        }
+        self::assertSame($first, $alias->retrieve()['collection_name']);
+        $this->configure('search/block_on_ranking_failure', 0);
+        $this->indexer->reindex('product');
+        self::assertNotSame($first, $alias->retrieve()['collection_name']);
+    }
+
     private function sampleProduct(): array
     {
         $results = $this->client->collections[$this->alias]->documents->search([

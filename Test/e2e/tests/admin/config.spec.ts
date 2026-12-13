@@ -29,6 +29,12 @@ test.describe('Admin Configuration', () => {
     await expect(config.field('general', 'hide_prices_for_groups')).toBeVisible();
   });
 
+  test('search checks and the blocking policy can be configured independently', async () => {
+    await config.openGroup('search');
+    await expect(config.field('search', 'ranking_checks')).toBeVisible();
+    await expect(config.field('search', 'block_on_ranking_failure')).toBeVisible();
+  });
+
   test('indexing group has additional attributes multiselect', async () => {
     await config.openGroup('indexing');
     await expect(config.field('indexing', 'additional_attributes')).toBeVisible();

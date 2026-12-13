@@ -59,6 +59,23 @@ The first switch from an unversioned collection has to remove the collection occ
 
 Full and partial reindexes share a lock per store view and entity. A partial update waits for the build to finish before reading Magento data. After five minutes a lock timeout fails the job so the caller can retry.
 
+### Search checks before a swap
+
+In **Search → Pre-swap Search Checks**, choose the store view and enter a JSON list of up to 25 checks. Use catalog queries and SKUs suitable for logging.
+
+```json
+[
+  {"query": "travel bag", "top": 5, "include": ["BAG-1"], "exclude": ["BAG-2"]},
+  {"query": "backpack"}
+]
+```
+
+Every query must return a product. `top` defaults to 5 and accepts 1–50. The top results must contain every SKU in `include` and none in `exclude`. Leave the setting empty to disable checks.
+
+During a versioned product rebuild, Magento runs the queries on the live and candidate collections after applying synonyms and merchandising. It uses the store’s search settings with analytics disabled. The `Typesense ranking comparison` log entry shows both ordered SKU lists and any failed expectations. A change in order alone is informational.
+
+Start in report-only mode. Enable **Block Replacement on Failed Search Checks** to keep the current alias live on a failed check or query error. The first build still goes live. In-place builds and partial updates skip these checks.
+
 ### Rollback
 
 To switch the German store’s product alias back to its previous collection, run the following command.

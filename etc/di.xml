@@ -127,6 +127,7 @@
                 <item name="synonyms" xsi:type="object">RunAsRoot\TypeSense\Model\Collection\Applier\SynonymApplier</item>
                 <item name="category_merchandising" xsi:type="object">RunAsRoot\TypeSense\Model\Collection\Applier\CategoryMerchandisingApplier</item>
                 <item name="query_merchandising" xsi:type="object">RunAsRoot\TypeSense\Model\Collection\Applier\QueryMerchandisingApplier</item>
+                <item name="ranking_checks" xsi:type="object">RunAsRoot\TypeSense\Model\Collection\Applier\RankingCheckApplier</item>
             </argument>
         </arguments>
     </type>

@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
+use RunAsRoot\TypeSense\Model\Collection\Applier\RankingCheckApplier;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfig;
 use RunAsRoot\TypeSense\Model\Indexer\IndexableStoreResolver;
 use Typesense\Client;
@@ -41,15 +42,15 @@ abstract class MagentoTestCase extends TestCase
         require_once $root . '/app/bootstrap.php';
         $this->objects = Bootstrap::create(BP, $_SERVER)->getObjectManager();
         $di = $this->objects->get(ConfigInterface::class);
-        if ($di instanceof Compiled) {
-            // Compiled DI replaces the entire constructor argument list.
-            $arguments = $di->getArguments(TypeSenseConfig::class);
-            $arguments['scopeConfig'] = ['_i_' => MutableScopeConfig::class];
-            $di->extend(['arguments' => [TypeSenseConfig::class => $arguments]]);
-        } else {
-            $di->extend([
-                TypeSenseConfig::class => ['arguments' => ['scopeConfig' => ['instance' => MutableScopeConfig::class]]],
-            ]);
+        foreach ([TypeSenseConfig::class => 'scopeConfig', RankingCheckApplier::class => 'scope'] as $class => $arg) {
+            if ($di instanceof Compiled) {
+                // Compiled DI replaces the entire constructor argument list.
+                $arguments = $di->getArguments($class);
+                $arguments[$arg] = ['_i_' => MutableScopeConfig::class];
+                $di->extend(['arguments' => [$class => $arguments]]);
+            } else {
+                $di->extend([$class => ['arguments' => [$arg => ['instance' => MutableScopeConfig::class]]]]);
+            }
         }
         $this->objects->get(State::class)->setAreaCode('frontend');
         $this->config = $this->objects->get(MutableScopeConfig::class);
@@ -62,6 +63,7 @@ abstract class MagentoTestCase extends TestCase
         $this->configure('general/index_prefix', $prefix);
         $this->configure('indexing/zero_downtime_enabled', 1);
         $this->configure('indexing/batch_size', 2);
+        $this->configure('search/ranking_checks', '');
         $name = $this->objects->get(CollectionNameResolverInterface::class)
             ->resolve('product', $this->storeCode, $this->storeId);
         self::assertSame($prefix . '_product_' . $this->storeCode, $name);

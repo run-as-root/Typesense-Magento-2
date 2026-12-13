@@ -128,6 +128,8 @@ These settings apply to product searches in autocomplete, the results page and e
 | Enable Typo Tolerance | Yes | Sets `num_typos` to 2 when enabled and 0 otherwise. |
 | Enable Highlighting | Yes | Highlight matched text in autocomplete. |
 | Enable Query Suggestions | Yes | The 1.0 header uses **Enable Search Suggestions** under Indexing and **Query Suggestions Count** under Autocomplete. This field has no effect on that header. |
+| Pre-swap Search Checks | Empty | [Test up to 25 queries](indexing.md#search-checks-before-a-swap) before switching a store’s product alias. |
+| Block Replacement on Failed Search Checks | No | Keep the current alias if a check fails. The first build still goes live. |
 | Text Match Type | Max Weight | Combine field scores with `max_weight`, `max_score` or `sum_score`. |
 | Searchable Attributes | name 10, sku 9, description 1 | Set `query_by` and `query_by_weights`. Unindexed fields drop out. An empty list falls back to `name`. Child names and SKUs are always searchable. |
 | Drop Tokens Threshold | 0 | Drop query words below this result count. Zero disables dropping. |
