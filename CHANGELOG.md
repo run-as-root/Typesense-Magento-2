@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-13
+
+### Upgrading from 0.x
+
+- Run `bin/magento setup:upgrade` to expire previously compiled virtual filters. Deploy the updated static assets and run `bin/magento typesense:reindex` and `bin/magento cache:flush`. Restart queue consumers.
+- Rollback requires a previous live alias recorded during a successful 1.0 reindex. It will refuse unverified targets, including interrupted builds.
+- Save the Typesense settings again if you use conversational search. Each store view now has its own model and history. The old shared model and history remain on the server.
+- Custom implementations of `AliasManagerInterface`, `CollectionManagerInterface` and `OverrideManagerInterface` must accept the new optional store ID parameter.
+
+### Fixed
+
+- A failed import, synonym or merchandising operation prevents replacement of a live collection. Full and partial reindexes serialize writes per store and entity, and in-place rebuilds prune stale documents after successful imports.
+- Schema changes, including removed dynamic fields, invalidate cached storefront requests after a swap or rollback. Cleanup errors no longer interrupt invalidation.
+- Product reindexes load bounded batches and collect sales counts without repeatedly copying accumulated IDs. Category changes update affected products and each store indexes only its own category tree.
+- Update on Save now handles category and CMS page saves and deletions. Category moves and activation changes also invalidate dependent virtual rules.
+- Virtual categories and boosts honor FALSE groups, exact list membership and store-specific option labels. Unsupported conditions are rejected on save. A virtual root works without extra conditions, and changes clear dependent filters and cached pages.
+- Query Merchandiser supports search, pinning, hiding, sorting and both single and bulk deletion. It uses string document IDs and removes stale overrides on store changes and deactivation.
+- Suggestion provisioning and collection operations use the intended store connection. Direct matches keep their page, grouped quantities retain fractions, and prices follow the shopper's currency.
+- Disabled storefronts no longer require Hyvä's view-model registry. Browser tests verify saved merchandising changes and remove their temporary CI server.
+
+### Tests
+
+- The Magento integration suite exercises real imports, rejection handling, stale document cleanup, rollback and CLI commands. See the README for the disposable store requirements.
+
 ## [0.7.2] - 2026-12-13
 
 ### Fixed
