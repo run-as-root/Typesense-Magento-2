@@ -91,6 +91,17 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                 this.fetchResults('init');
             },
 
+            retrySearch() {
+                if (this.isLoading || !this.error) {
+                    return;
+                }
+                if (!this.isReady) {
+                    window.location.reload();
+                    return;
+                }
+                this.fetchResults('retry');
+            },
+
             async fetchResults(cause) {
                 const listing = core();
                 const id = sequencer.next();
@@ -106,7 +117,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                     this.dispatchState();
                     // Only a page load brings a new term; every other cause re-sends the one already counted.
                     const searches = listing.buildSearches(this.state, this.config, cause === 'init');
-                    const client = await window.runAsRootTypesense.getClient();
+                    const client = await window.runAsRootTypesense.getClient(cause === 'retry');
                     const response = await client.multiSearch.perform({ searches }, listing.searchParams(this.config));
                     if (!sequencer.isCurrent(id)) {
                         return;

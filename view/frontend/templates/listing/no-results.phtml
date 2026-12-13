@@ -19,6 +19,9 @@ $isSearch = $block->getParentBlock()?->getData('listing_context') !== 'category'
         <div x-show="hasError" role="alert">
             <p class="text-lg font-semibold text-gray-900"><?= $escaper->escapeHtml(__('Search is temporarily unavailable')) ?></p>
             <p class="mt-2 text-sm text-gray-700"><?= $escaper->escapeHtml(__('Please try again in a moment.')) ?></p>
+            <button type="button" class="btn btn-primary mt-4" @click="retrySearch" :disabled="isLoading">
+                <?= $escaper->escapeHtml(__('Retry search')) ?>
+            </button>
         </div>
         <div x-show="showFilteredMessage">
             <?php if ($isSearch): ?>

@@ -31,6 +31,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
         const LIBRARY_SRI = 'sha384-b1Uj2Udv6vFZ+nH6F6SaFpWpjpTqGXdfReSsqJhHUVr8yp2AehtZG/2EpA1dw0SN';
         const RETRY_AFTER_MS = 30000;
         let clientPromise = null;
+        let retryAt = 0;
 
         const loadLibrary = () => new Promise((resolve, reject) => {
             if (window.Typesense) {
@@ -53,17 +54,21 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
             document.head.appendChild(script);
         });
 
-        ns.getClient = () => {
+        ns.getClient = (manualRetry = false) => {
+            if (retryAt && (manualRetry || Date.now() >= retryAt)) {
+                clientPromise = null;
+                retryAt = 0;
+            }
             if (!clientPromise) {
                 clientPromise = loadLibrary().then((Typesense) => new Typesense.Client({
                     nodes: [{ host: config.host, port: String(config.port), protocol: config.protocol }],
                     apiKey: config.apiKey,
                     connectionTimeoutSeconds: 10,
                 }));
-                // Keep the rejection for a while so every autocomplete keystroke doesn't re-inject the script.
-                clientPromise.catch(() => setTimeout(() => {
-                    clientPromise = null;
-                }, RETRY_AFTER_MS));
+                // Back off on autocomplete keystrokes, but let shoppers retry a failed script immediately.
+                clientPromise.catch(() => {
+                    retryAt = Date.now() + RETRY_AFTER_MS;
+                });
             }
 
             return clientPromise;

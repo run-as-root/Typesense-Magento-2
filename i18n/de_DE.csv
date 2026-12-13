@@ -145,4 +145,5 @@
 "Weight of the sales count relative to the full score below. Reindex needed.","Gewicht der Verkaufszahl im Verhältnis zur unten angegebenen vollen Punktzahl. Neuindizierung erforderlich."
 "Sales Count for Full Score","Verkaufszahl für volle Punktzahl"
 "A product with this many sales or more gets the full sales value; fewer sales count proportionally. Default: 100. Reindex needed.","Ein Produkt mit mindestens so vielen Verkäufen erhält den vollen Verkaufswert; weniger Verkäufe zählen anteilig. Standard: 100. Neuindizierung erforderlich."
+"Retry search","Suche erneut versuchen"
 "Hide Search Prices for Customer Groups","Preise in der Suche für Kundengruppen ausblenden"

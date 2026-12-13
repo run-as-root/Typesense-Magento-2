@@ -96,6 +96,8 @@ Search results show active children of the store root. Category pages show activ
 
 ## Storefront listing
 
+When a listing request fails, **Retry search** repeats it with the current query, filters, sorting and page. The button is disabled while loading. A manual retry loads a failed Typesense client script again immediately. A missing `listing-core.js` triggers a reload of the same URL. Rule-based categories keep their Typesense filters throughout recovery. An empty successful search shows the normal no-results content.
+
 The `typesense_listing` handle renders `typesenseListing` in `listing/listing.phtml`. Override a slot in layout XML or copy its template under `RunAsRoot_TypeSense/templates/` in your theme.
 
 ```xml
