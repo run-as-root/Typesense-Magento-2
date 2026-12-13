@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-13
+
 ### Fixed
 
 - Virtual category rules offer SKU as a condition on stores without the Luma sample data, where `sku` is not used for promo rules.
