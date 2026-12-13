@@ -13,6 +13,7 @@ class ProductIndexer implements ActionInterface, MviewActionInterface
     public function __construct(
         private readonly ReindexDispatcher $dispatcher,
         private readonly ParentIdResolver $parentIdResolver,
+        private readonly ProductChanges $changes,
     ) {
     }
 
@@ -42,7 +43,7 @@ class ProductIndexer implements ActionInterface, MviewActionInterface
     private function reindexWithParents(array $ids): void
     {
         // An empty list must not be dispatched, where it means a full reindex.
-        if ($ids === []) {
+        if ($ids === [] || $this->changes->defer($ids)) {
             return;
         }
 

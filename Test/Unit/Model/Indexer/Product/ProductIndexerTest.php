@@ -7,6 +7,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ParentIdResolver;
+use RunAsRoot\TypeSense\Model\Indexer\Product\ProductChanges;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductIndexer;
 use RunAsRoot\TypeSense\Model\Indexer\ReindexDispatcher;
 
@@ -24,6 +25,7 @@ final class ProductIndexerTest extends TestCase
         return new ProductIndexer(
             $this->dispatcher,
             $parentIdResolver ?? $this->createStub(ParentIdResolver::class),
+            $this->createStub(ProductChanges::class),
         );
     }
 

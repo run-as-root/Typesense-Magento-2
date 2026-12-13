@@ -60,6 +60,8 @@ Magento verifies that the current alias matches its recorded swap and the previo
 
 The product index depends on `catalog_product_price`. Invalidating that index, for example after applying price rules, also invalidates `typesense_product`. The Magento cron job `indexer_reindex_all_invalid` then rebuilds products. The product materialized view also subscribes to media gallery and tier price changes.
 
+Product saves, bulk attribute edits and deletions follow the **Typesense product** indexer mode, even when **Product Price** runs on a different schedule. With Update on Save, changes are dispatched after the write. With Update by Schedule, allow the product change log to run.
+
 ### Queue and cron
 
 With **Use Message Queue** enabled, the Admin and Magento indexers publish to `typesense.reindex`. A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A partial update stays in one message.
