@@ -16,6 +16,13 @@ test.describe('Admin Dashboard', () => {
     await expect(dashboard.collectionsTable).toBeVisible();
   });
 
+  test('reports the live product index separately from the collection history', async ({ page }) => {
+    const status = page.locator('[data-typesense-store-status]');
+    await expect(status).toContainText('Live collection');
+    await expect(status).toContainText('connected');
+    await expect(status).toContainText('_product_');
+  });
+
   test('test connection button shows success', async () => {
     await dashboard.testConnection();
     await expect(dashboard.testConnectionResult).not.toBeEmpty({ timeout: 10_000 });

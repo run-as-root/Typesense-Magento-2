@@ -10,6 +10,7 @@ Run commands from the Magento root. The module indexes an entity for a store vie
 | --- | --- |
 | `bin/magento typesense:health` | Check connectivity to the default Typesense server. |
 | `bin/magento typesense:collection:list` | List document counts and aliases on the default connection. |
+| `bin/magento typesense:product:check [--store=CODE] [--sku=SKU] [--id=ID] [--repair]` | [Inspect live product indexes](#checking-and-repairing-products) and optionally fix differences. |
 | `bin/magento typesense:reindex [--entity=TYPE]` | Reindex one entity or all enabled entities directly. A disabled type is reported as skipped. |
 | `bin/magento typesense:collection:rollback --entity=TYPE --store=CODE` | Restore the previous live collection for one store view. |
 | `bin/magento typesense:suggestions:seed [--limit=N] [--store=CODE]` | Seed suggestions from Magento search history. |
@@ -18,6 +19,20 @@ Run commands from the Magento root. The module indexes an entity for a store vie
 | `bin/magento typesense:import:elasticsuite [--synonyms] [--boosts] [--positions] [--filters] [--dry-run] [--store=CODE]` | [Migrate from ElasticSuite](merchandising.md#migrating-from-elasticsuite). |
 | `bin/magento typesense:collection:delete NAME --force` | Permanently delete the named collection. Check the alias and rollback target first. |
 | `bin/magento typesense:collection:delete --entity=TYPE --force` | Purge each store view’s aliases and collections on its configured server. Disable indexing for that entity everywhere first. Also accepts the retired types `customer`, `order`, `store` and `system_config`. |
+
+## Checking and repairing products
+
+The Admin dashboard and `bin/magento typesense:product:check` show each store’s endpoint, alias, live collection, document count and most recent successful full import in UTC. A dash means no import was recorded for the current target, for example after rollback. For database queues, the pending count and oldest update cover all stores. Check `typesense.reindex` on the broker for external queues.
+
+```bash
+bin/magento typesense:product:check --store=de --sku=BAG-1 --sku=BAG-2
+bin/magento typesense:product:check --store=de --sku=BAG-1 --repair
+bin/magento typesense:product:check --store=de --id=123 --repair
+```
+
+By default the command only reads data. Repeat `--sku` and `--id` for up to 100 products. Use an ID for a deleted product. The check compares SKU, name, visibility, stock status, prices, category IDs, rating and review count. It reports missing or obsolete documents and lists changed fields. Allow pending indexers and queue consumers to catch up before repairing.
+
+`--repair` requires one store code and explicit products. It reindexes differences and their parents directly under the store’s product lock, then checks the requested IDs again. A missing collection needs a full rebuild. The command exits unsuccessfully for outstanding differences, missing or unavailable indexes, invalid input or an explicitly selected disabled view. A check across all stores skips disabled views.
 
 ## Store views and collections
 

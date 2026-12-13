@@ -53,12 +53,13 @@ bin/magento cache:clean config
 bin/magento typesense:health
 bin/magento typesense:reindex
 bin/magento typesense:collection:list
+bin/magento typesense:product:check
 bin/magento cache:clean full_page
 ```
 
 With the default prefix and store code, look for the alias `rar_product_default` and a nonzero document count on a populated store. Search for a known SKU in the storefront and open the results page. If the CLI succeeds but the page is empty, check the browser’s `multi_search` request and the [key’s collection scope](docs/configuration.md#search-only-key-scope).
 
-The health and list commands use the default connection. Reindexing uses the connection for each enabled store view. A skipped entity means no active store view has both the module and that entity enabled.
+The health and list commands use the default connection. Reindexing and the [product check](docs/indexing.md#checking-and-repairing-products) use each enabled store view’s connection. Add `--store=default --sku=YOUR-SKU` to the check to compare one product with Magento. A skipped entity means no active store view has both the module and that entity enabled.
 
 ## Upgrading
 

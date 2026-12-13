@@ -529,6 +529,7 @@ final class IndexerOrchestratorTest extends TestCase
             $this->schemaChangeHandler,
             $this->createAppState(),
             $this->lockManager,
+            $this->createStub(\RunAsRoot\TypeSense\Model\Indexer\Product\ImportHistory::class),
         );
     }
 

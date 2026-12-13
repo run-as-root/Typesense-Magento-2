@@ -37,6 +37,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         private readonly SchemaChangeHandler $schemaChangeHandler,
         private readonly State $appState,
         private readonly LockManagerInterface $lockManager,
+        private readonly Product\ImportHistory $importHistory,
     ) {
     }
 
@@ -75,6 +76,27 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         }
 
         $this->throwApplierFailures($applierFailures);
+    }
+
+    /** @param int[] $ids */
+    public function repairProducts(int $storeId, array $ids): void
+    {
+        if (!$ids) {
+            throw new \InvalidArgumentException('A targeted repair requires product IDs.');
+        }
+        foreach ($this->storeResolver->getStores('product') as $store) {
+            if ((int) $store->getId() === $storeId) {
+                $this->guardedStoreReindex(
+                    $this->indexerPool->getIndexer('product'),
+                    'product',
+                    $store->getCode(),
+                    $storeId,
+                    $ids,
+                );
+                return;
+            }
+        }
+        throw new \RuntimeException('The store is no longer indexable.');
     }
 
     /**
@@ -278,6 +300,12 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             }
         }
 
+        if ($entityType === 'product') {
+            $this->importHistory->record(
+                $this->nameResolver->resolve($entityType, $storeCode, $storeId),
+                $collectionName,
+            );
+        }
         $this->logComplete($entityType, $storeCode, $stats);
 
         return $schemaChanged;

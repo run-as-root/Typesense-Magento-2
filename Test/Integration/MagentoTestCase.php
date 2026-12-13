@@ -92,6 +92,8 @@ abstract class MagentoTestCase extends TestCase
                 $this->client->collections[$name]->delete();
             }
         }
-        $this->objects->get(FlagManager::class)->deleteFlag('typesense_swap_' . hash('sha256', $this->alias));
+        $flags = $this->objects->get(FlagManager::class);
+        $flags->deleteFlag('typesense_swap_' . hash('sha256', $this->alias));
+        $flags->deleteFlag('typesense_product_import_' . hash('sha256', $this->alias));
     }
 }

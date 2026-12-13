@@ -10,6 +10,7 @@
                    name="typesense.dashboard"
                    template="RunAsRoot_TypeSense::dashboard/index.phtml">
                 <arguments>
+                    <argument name="index_status" xsi:type="object">RunAsRoot\TypeSense\Model\Indexer\Product\IndexStatus</argument>
                     <argument name="view_model" xsi:type="object">RunAsRoot\TypeSense\ViewModel\Adminhtml\DashboardViewModel</argument>
                 </arguments>
             </block>

@@ -4,6 +4,8 @@
 
 declare(strict_types=1);
 
+/** @var \RunAsRoot\TypeSense\Model\Indexer\Product\IndexStatus $indexStatus */
+$indexStatus    = $block->getData('index_status');
 $viewModel      = $block->getData('view_model');
 $isConnected    = $viewModel->isConnected();
 $connectionInfo = $viewModel->getConnectionInfo();
@@ -207,6 +209,34 @@ $totalDocs = $viewModel->getTotalDocuments();
                     </div>
                 <?php endif; ?>
             </div>
+        </div>
+    </div>
+
+    <div class="ts-card" style="margin-bottom:24px">
+        <div class="ts-card-header"><?= $block->escapeHtml(__('Product indexes by store view')) ?></div>
+        <div class="ts-card-body" style="overflow-x:auto">
+            <p><?= $block->escapeHtml($indexStatus->queue()) ?></p>
+            <table class="data-grid" data-typesense-store-status>
+                <thead>
+                <tr>
+                    <?php foreach ([
+                        __('Store'), __('Status'), __('Endpoint'), __('Alias'), __('Live collection'),
+                        __('Documents'), __('Last full import (UTC)'),
+                    ] as $heading): ?>
+                        <th class="data-grid-th"><?= $block->escapeHtml($heading) ?></th>
+                    <?php endforeach; ?>
+                </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($indexStatus->rows() as $row): ?>
+                    <tr>
+                        <?php foreach ($row as $value): ?>
+                            <td><?= $block->escapeHtml($value) ?></td>
+                        <?php endforeach; ?>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 
