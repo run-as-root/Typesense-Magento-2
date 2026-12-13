@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\ViewModel\Frontend;
 
 use Magento\Catalog\Api\Data\ProductInterface;
-use Magento\Store\Api\Data\StoreInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -18,7 +18,7 @@ final class RecommendationsConfigViewModelTest extends TestCase
     private TypeSenseConfigInterface&MockObject $config;
     private StoreManagerInterface&MockObject $storeManager;
     private CollectionNameResolverInterface&MockObject $collectionNameResolver;
-    private StoreInterface&MockObject $store;
+    private Store&MockObject $store;
     private RecommendationsConfigViewModel $sut;
 
     protected function setUp(): void
@@ -27,7 +27,7 @@ final class RecommendationsConfigViewModelTest extends TestCase
         $this->storeManager           = $this->createMock(StoreManagerInterface::class);
         $this->collectionNameResolver = $this->createMock(CollectionNameResolverInterface::class);
 
-        $this->store = $this->createMock(StoreInterface::class);
+        $this->store = $this->createMock(Store::class);
         $this->store->method('getCode')->willReturn('default');
         $this->store->method('getId')->willReturn(1);
         $this->storeManager->method('getStore')->willReturn($this->store);
@@ -64,7 +64,7 @@ final class RecommendationsConfigViewModelTest extends TestCase
         $product->method('getId')->willReturn(42);
 
         self::assertSame(
-            ['productCollection' => 'rar_product_default', 'productId' => '42', 'limit' => 8, 'showPrices' => true],
+            ['productCollection' => 'rar_product_default', 'productId' => '42', 'limit' => 8, 'currencyRate' => 1.0, 'showPrices' => true],
             $this->sut->getConfig($product),
         );
     }

@@ -465,3 +465,12 @@ test('buildAutocompleteSearches drops the vector query of a hybrid search withou
     assert.equal(keyword.vector_query, 'embedding:([], alpha: 0.3)');
     assert.equal(keyword.query_by, 'name,sku,embedding');
 });
+
+test('autocomplete converts card prices and analytics together', () => {
+    const config = acConfig({ currencyRate: 1.25, directMatchesFirst: false });
+    const plan = core.buildAutocompleteSearches('gin', config);
+    const results = [{ found: 1, hits: [product(1, { final_price: 8 })] }];
+    const [card] = core.autocompleteResults(results, plan.sources, 'gin', config).sections.products;
+    assert.equal(card.price, 10);
+    assert.equal(card.item.price, 10);
+});

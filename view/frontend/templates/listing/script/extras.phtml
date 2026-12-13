@@ -129,7 +129,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                     const response = await client.multiSearch.perform({ searches: [search] }, listing.searchParams(this.config));
                     const result = (response.results || [])[0];
                     if (sequencers().suggested.isCurrent(id)) {
-                        this.suggestedHits = listing.prepareHits(result && result.hits, 0);
+                        this.suggestedHits = listing.prepareHits(result && result.hits, 0, this.config.currencyRate);
                         this.suggestedFound = Number(result && result.found) || 0;
                         this.trackSuggested(listing);
                     }

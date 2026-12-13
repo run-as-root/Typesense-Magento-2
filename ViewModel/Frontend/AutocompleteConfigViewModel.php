@@ -10,6 +10,7 @@ use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Listing\CurrencyRate;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductSchemaProviderInterface;
 use RunAsRoot\TypeSense\Model\Search\SearchParametersProvider;
 use RunAsRoot\TypeSense\Model\Search\SearchRequestParamsBuilder;
@@ -134,6 +135,7 @@ class AutocompleteConfigViewModel implements ArgumentInterface
             'suggestionDenylist'   => $this->config->getSuggestionDenylist($storeId),
             'groupBy'              => $this->getGroupByField($storeId),
             'highlight'            => $this->config->isHighlightEnabled($storeId),
+            'currencyRate'         => CurrencyRate::forStore($store),
             'showPrices'           => $this->canShowPrices(),
             'productFields'        => array_values(array_unique(array_filter([
                 ...$this->getProductFields(),

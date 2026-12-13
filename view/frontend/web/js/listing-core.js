@@ -389,6 +389,12 @@
         return Object.assign({}, config.cacheParams, { 'x-typesense-user-id': visitorId(storage) });
     }
 
+    // URL state and slider values use the shopper's currency. Typesense filters use the indexed currency.
+    function indexedPriceRange(price, rate) {
+        const range = priceRange(price);
+        return range && rate > 0 ? { min: range.min / rate, max: range.max / rate } : range;
+    }
+
     function searchContext(state, config) {
         const q = String(state.q || '').trim();
         // Keyword facet searches keep the vector query, so their counts match the results.
@@ -397,7 +403,7 @@
         return {
             q,
             filters: state.filters || {},
-            price: pricesShown(config) ? priceRange(state.price) : null,
+            price: pricesShown(config) ? indexedPriceRange(state.price, config.currencyRate) : null,
             facetQueries: state.facetQueries || {},
             booleans: booleanFacetFields(config),
             numerics: numericFacetFields(config),
@@ -541,9 +547,9 @@
         return fields.map(field => countsEntry(results, searches, field)).filter(facet => facet !== null);
     }
 
-    function statsOf(facet) {
-        const min = Number(facet && facet.stats && facet.stats.min);
-        const max = Number(facet && facet.stats && facet.stats.max);
+    function statsOf(facet, rate) {
+        const min = Number(facet && facet.stats && facet.stats.min) * rate;
+        const max = Number(facet && facet.stats && facet.stats.max) * rate;
         if (!Number.isFinite(min) || !Number.isFinite(max)) {
             return null;
         }
@@ -553,12 +559,12 @@
     }
 
     // The facet's own search ignores the active price filter, so it holds the full range.
-    function facetStats(results, field, searches) {
+    function facetStats(results, field, searches, currencyRate = 1) {
         if (!hasFacetSources(searches) || !Object.keys(searches.facetSources).includes(field)) {
             return null;
         }
 
-        return statsOf(sourceEntry(results, searches, field));
+        return statsOf(sourceEntry(results, searches, field), field === 'price' ? currencyRate : 1);
     }
 
     function rawPairs(search) {
@@ -781,22 +787,15 @@
         };
     }
 
-    function reorderByDirectMatches(main, direct, page) {
+    // A paginated search must keep exactly the IDs Typesense returned for that page.
+    function reorderByDirectMatches(main, direct) {
         const mainHits = (main && main.hits) || [];
         const directHits = (direct && direct.hits) || [];
         if (mainHits.length === 0 || directHits.length === 0) return main;
 
         const directIds = new Set(directHits.map(h => h.document.id));
-        let hits;
-        if ((page || 1) <= 1) {
-            // The no-synonym search is capped at the same page size, so slicing keeps the page size.
-            hits = directHits.concat(mainHits.filter(h => !directIds.has(h.document.id)))
-                .slice(0, mainHits.length);
-        } else {
-            // The direct search only covers page 1, so later pages can only be regrouped in place.
-            hits = mainHits.filter(h => directIds.has(h.document.id))
-                .concat(mainHits.filter(h => !directIds.has(h.document.id)));
-        }
+        const hits = mainHits.filter(h => directIds.has(h.document.id))
+            .concat(mainHits.filter(h => !directIds.has(h.document.id)));
 
         return Object.assign({}, main, { hits });
     }
@@ -807,6 +806,22 @@
 
     function firstValue(value) {
         return Array.isArray(value) ? value[0] : value;
+    }
+
+    // The client may cache its responses. Never convert a cached document in place.
+    function displayDocument(doc, rate) {
+        if (!(rate > 0) || rate === 1) return doc;
+
+        const converted = Object.assign({}, doc);
+        for (const field of ['price', 'final_price', 'regular_price']) {
+            if (doc[field] != null && Number.isFinite(Number(doc[field]))) {
+                converted[field] = Math.round(doc[field] * rate * 100) / 100;
+            }
+        }
+        if (Array.isArray(doc.children)) {
+            converted.children = doc.children.map(child => displayDocument(child, rate));
+        }
+        return converted;
     }
 
     function hitPrice(doc) {
@@ -880,7 +895,7 @@
 
     // Images above the fold load eagerly for LCP; x-for needs one unique key per tile; _position is the GA4 index
     // on the page (the same order toGa4Items numbers the hits in).
-    function prepareHits(hits, eagerCount) {
+    function prepareHits(hits, eagerCount, currencyRate = 1) {
         const eager = Math.max(0, Number(eagerCount) || 0);
         const seen = [];
         const prepared = [];
@@ -892,7 +907,8 @@
             }
             seen.push(key);
             const isEager = prepared.length < eager;
-            prepared.push(Object.assign({}, hit, {
+            const doc = displayDocument(hitDocument(hit), currencyRate);
+            prepared.push(Object.assign({}, hit.document ? hit : doc, hit.document ? { document: doc } : {}, {
                 _key: key,
                 _loading: isEager ? 'eager' : 'lazy',
                 _priority: isEager ? 'high' : 'auto',
@@ -934,7 +950,7 @@
         let selected = 0;
         for (const [childId, quantity] of entries) {
             const qty = Number(quantity);
-            if (Number.isInteger(qty) && qty > 0) {
+            if (Number.isFinite(qty) && qty > 0) {
                 quantities[childId] = qty;
                 selected++;
             }
@@ -1305,7 +1321,7 @@
     }
 
     function productCard(type, hit, index, config, metaFields) {
-        const doc = hitDocument(hit);
+        const doc = displayDocument(hitDocument(hit), config.currencyRate);
         const price = hitPrice(doc);
         const shownPrice = config.showPrices !== false && price !== null && price > 0 ? price : null;
         const meta = metaLine(doc, metaFields);
@@ -1319,7 +1335,7 @@
             hasPrice: shownPrice !== null,
             meta,
             hasMeta: meta !== '',
-            item: toGa4Items([hit], index, AUTOCOMPLETE_LIST_NAME, config.showPrices !== false)[0],
+            item: toGa4Items([doc], index, AUTOCOMPLETE_LIST_NAME, config.showPrices !== false)[0],
             document: doc,
         });
     }
@@ -1336,7 +1352,7 @@
         }
         let products = flattenGroupedResult(main);
         if (sources.direct !== null) {
-            products = reorderByDirectMatches(products, flattenGroupedResult(results[sources.direct]), 1);
+            products = reorderByDirectMatches(products, flattenGroupedResult(results[sources.direct]));
         }
         const highlight = Boolean(config.highlight);
 

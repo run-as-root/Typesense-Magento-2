@@ -7,6 +7,7 @@ namespace RunAsRoot\TypeSense\Model\Indexer\Product;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Pricing\Price\FinalPrice;
 use Magento\Catalog\Pricing\Price\RegularPrice;
+use RunAsRoot\TypeSense\Model\Listing\CurrencyRate;
 
 class PriceCalculator implements PriceCalculatorInterface
 {
@@ -22,6 +23,9 @@ class PriceCalculator implements PriceCalculatorInterface
 
     private function getAmount(Product $product, string $priceCode): float
     {
-        return (float) $product->getPriceInfo()->getPrice($priceCode)->getAmount()->getValue();
+        $amount = (float) $product->getPriceInfo()->getPrice($priceCode)->getAmount()->getValue();
+        // A realtime update can run inside a request with a non-default currency selected.
+        $rate = CurrencyRate::forStore($product->getStore());
+        return $rate === 1.0 ? $amount : round($amount / $rate, 2);
     }
 }

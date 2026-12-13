@@ -16,6 +16,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Listing\CurrencyRate;
 use RunAsRoot\TypeSense\Model\Conversation\ConversationModelManager;
 use RunAsRoot\TypeSense\Model\Listing\CategoryFacetDisplay;
 use RunAsRoot\TypeSense\Model\Listing\CategoryFacetResolver;
@@ -130,11 +131,12 @@ class ListingConfigViewModel implements ArgumentInterface
             'directMatchesFirst' => !$isCategory && $this->config->isDirectMatchesFirstEnabled($storeId),
             'conversationalSearch' => [
                 'enabled' => !$isCategory && $this->config->isConversationalSearchEnabled($storeId),
-                'modelId' => $this->conversationModelManager->getModelId(),
+                'modelId' => $this->conversationModelManager->getModelId($storeId),
             ],
             'listName' => $category !== null ? (string) $category->getName() : (string) __('Search Results'),
             'currencyCode' => (string) $store->getCurrentCurrencyCode(),
             'locale' => str_replace('_', '-', (string) $this->localeResolver->getLocale()),
+            'currencyRate' => CurrencyRate::forStore($store),
             'showPrices' => $this->canShowPrices(),
             'showRatings' => $this->scopeConfig->isSetFlag('catalog/review/active', ScopeInterface::SCOPE_STORE, $storeId),
             'addToCartUrl' => $this->urlBuilder->getUrl('checkout/cart/add'),

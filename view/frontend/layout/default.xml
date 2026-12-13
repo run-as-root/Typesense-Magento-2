@@ -25,6 +25,7 @@
                    after="typesense.client.loader"/>
             <block class="Magento\Framework\View\Element\Template"
                    name="typesense.extensions"
+                   ifconfig="run_as_root_typesense/general/enabled"
                    template="RunAsRoot_TypeSense::extensions.phtml"
                    after="typesense.listing.core"/>
         </referenceContainer>

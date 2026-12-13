@@ -6,9 +6,11 @@ namespace RunAsRoot\TypeSense\ViewModel\Frontend;
 
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Listing\CurrencyRate;
 
 /**
  * Configuration of `product/recommendations.phtml`. It holds no connection data: requests go through the shared
@@ -38,10 +40,11 @@ class RecommendationsConfigViewModel implements ArgumentInterface
     }
 
     /**
-     * @return array{productCollection: string, productId: string, limit: int, showPrices: bool}
+     * @return array{productCollection: string, productId: string, limit: int, showPrices: bool, currencyRate: float}
      */
     public function getConfig(ProductInterface $product): array
     {
+        /** @var Store $store */
         $store = $this->storeManager->getStore();
         $storeCode = $store->getCode();
         $storeId = (int) $store->getId();
@@ -50,6 +53,7 @@ class RecommendationsConfigViewModel implements ArgumentInterface
             'productCollection' => $this->collectionNameResolver->resolve('product', $storeCode, $storeId),
             'productId'         => (string) $product->getId(),
             'limit'             => $this->config->getRecommendationsLimit(),
+            'currencyRate'     => CurrencyRate::forStore($store),
             'showPrices'        => $this->canShowPrices(),
         ];
     }

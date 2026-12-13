@@ -8,6 +8,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Framework\Pricing\Amount\AmountInterface;
 use Magento\Framework\Pricing\Price\PriceInterface;
 use Magento\Framework\Pricing\PriceInfo\Base as PriceInfo;
+use Magento\Store\Model\Store;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\PriceCalculator;
@@ -46,6 +47,7 @@ final class PriceCalculatorTest extends TestCase
             },
         );
         $product = $this->createMock(Product::class);
+        $product->method('getStore')->willReturn($this->createMock(Store::class));
         $product->method('getPriceInfo')->willReturn($priceInfo);
 
         return $product;

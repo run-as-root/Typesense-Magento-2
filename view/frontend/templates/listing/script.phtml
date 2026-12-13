@@ -127,12 +127,12 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
                     }
 
                     const direct = searches[1] && searches[1].enable_synonyms === false ? results[1] : null;
-                    const ordered = direct ? listing.reorderByDirectMatches(main, direct, page) : main;
+                    const ordered = direct ? listing.reorderByDirectMatches(main, direct) : main;
                     this.currentLimit = searches[0].per_page;
-                    this.hits = listing.prepareHits(ordered.hits, this.eagerImageCount);
+                    this.hits = listing.prepareHits(ordered.hits, this.eagerImageCount, this.config.currencyRate);
                     this.found = found;
                     this.facets = listing.mergeFacetCounts(results, this.state, searches);
-                    this.priceStats = listing.facetStats(results, 'price', searches);
+                    this.priceStats = listing.facetStats(results, 'price', searches, this.config.currencyRate);
                     this.error = null;
                     this.afterRender();
                 } catch (error) {

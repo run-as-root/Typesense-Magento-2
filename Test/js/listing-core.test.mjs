@@ -253,6 +253,7 @@ test('facetStats floors min and ceils max', () => {
     ];
     assert.equal(searches.facetSources.price, 2);
     assert.deepEqual(core.facetStats(mapped, 'price', searches), { min: 4, max: 100 });
+    assert.deepEqual(core.facetStats(mapped, 'price', searches, 2), { min: 9, max: 199 });
     assert.equal(core.facetStats(mapped, 'weight', searches), null);
     const noStats = [{ facet_counts: [] }, { facet_counts: [] }, { facet_counts: [{ field_name: 'price', counts: [] }] }];
     assert.equal(core.facetStats(noStats, 'price', searches), null);
@@ -548,12 +549,12 @@ test('normalizeError turns typesense 4xx and network errors into a message', () 
     assert.ok(unknown.message.length > 0);
 });
 
-test('reorderByDirectMatches keeps its behaviour and only the listing namespace exposes it', () => {
+test('direct matches only reorder products already on the page', () => {
     const doc = id => ({ document: { id } });
     const main = { found: 4, hits: [doc('a'), doc('b'), doc('c'), doc('d')] };
     const direct = { hits: [doc('c'), doc('x')] };
 
-    assert.deepEqual(core.reorderByDirectMatches(main, direct, 1).hits.map(h => h.document.id), ['c', 'x', 'a', 'b']);
+    assert.deepEqual(core.reorderByDirectMatches(main, direct, 1).hits.map(h => h.document.id), ['c', 'a', 'b', 'd']);
     assert.deepEqual(core.reorderByDirectMatches(main, direct, 2).hits.map(h => h.document.id), ['c', 'a', 'b', 'd']);
     assert.equal(core.reorderByDirectMatches(main, { hits: [] }, 1), main);
     assert.equal(core.reorderByDirectMatches(main, direct, 1).found, 4);
@@ -627,6 +628,9 @@ test('buildCartParams sends every grouped child, unselected ones as 0, as Magent
     assert.deepEqual(core.buildCartParams('42', 'fk', 'uenc', { 9: 2 }, [7, 9, '11']), [
         ['product', '42'], ['form_key', 'fk'], ['uenc', 'uenc'],
         ['super_group[7]', '0'], ['super_group[9]', '2'], ['super_group[11]', '0'],
+    ]);
+    assert.deepEqual(core.buildCartParams('42', 'fk', 'uenc', { 7: '0.5', 9: 2 }, [7, 9]).slice(-2), [
+        ['super_group[7]', '0.5'], ['super_group[9]', '2'],
     ]);
     assert.equal(core.buildCartParams('42', 'fk', 'uenc', {}, [7, 9]), null);
 });
@@ -954,4 +958,20 @@ test('direct matches never use the vector query', () => {
     });
     assert.equal(header.searches[header.sources.products].vector_query, 'embedding:([], alpha: 0.3)');
     assertKeywordOnly(header.searches[header.sources.direct]);
+});
+
+test('currency conversion covers grouped children, metadata and price filters without mutating results', () => {
+    const config = searchConfig({ currencyCode: 'CHF', currencyRate: 1.25 });
+    const main = core.buildSearches(state({ price: { min: 10, max: 50 } }), config)[0];
+    assert.match(main.filter_by, /price:\[8\.\.40\]/);
+    const doc = { id: '1', name: 'Bag', sku: 'B', final_price: 8, regular_price: 12, children: [{ final_price: 6 }] };
+    const products = core.prepareHits([{ document: doc }], 1, config.currencyRate);
+    assert.equal(doc.final_price, 8);
+    assert.equal(doc.children[0].final_price, 6);
+    assert.equal(products[0].document.children[0].final_price, 7.5);
+    assert.equal(products[0].document.regular_price, 15);
+    assert.equal(core.toGa4Items(products, 0, 'Bags')[0].price, 10);
+    const offer = core.buildItemListJsonLd(products, config).itemListElement[0].item.offers;
+    assert.equal(offer.price, 10);
+    assert.equal(offer.priceCurrency, 'CHF');
 });

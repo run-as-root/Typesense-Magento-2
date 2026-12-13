@@ -80,6 +80,11 @@ final class ListingConfigViewModelTest extends TestCase
         $store->method('getId')->willReturn(1);
         $store->method('getCode')->willReturn('de');
         $store->method('getRootCategoryId')->willReturn(2);
+        $base = $this->createMock(\Magento\Directory\Model\Currency::class);
+        $base->method('getRate')->with('EUR')->willReturn(0.8);
+        $store->method('getBaseCurrency')->willReturn($base);
+        $store->method('getDefaultCurrencyCode')->willReturn('EUR');
+        $store->method('getCurrentCurrencyRate')->willReturn(1.0);
         $store->method('getCurrentCurrencyCode')->willReturn('CHF');
         $storeManager = $this->createMock(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
@@ -163,6 +168,7 @@ final class ListingConfigViewModelTest extends TestCase
         self::assertSame('Gin', $config['listName']);
         self::assertSame(42, $config['categoryId']);
         self::assertSame('CHF', $config['currencyCode']);
+        self::assertSame(1.25, $config['currencyRate']);
         self::assertSame('de-CH', $config['locale']);
         self::assertSame(300, $config['imageWidth']);
         self::assertSame(400, $config['imageHeight']);

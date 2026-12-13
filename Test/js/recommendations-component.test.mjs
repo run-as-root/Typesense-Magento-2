@@ -17,7 +17,7 @@ function inlineScripts(source) {
         .join('\n');
 }
 
-const baseConfig = { productCollection: 'products_de', productId: '42', limit: 4, showPrices: true };
+const baseConfig = { productCollection: 'products_de', productId: '42', limit: 4, showPrices: true, currencyRate: 1 };
 
 function createEnvironment(responder) {
     const env = { requests: [], registered: {} };
@@ -149,4 +149,12 @@ test('the template renders document data only through x-text and attribute bindi
         .map(match => match[1])
         .filter(expression => !/^[a-zA-Z_$][\w$.]*( in [a-zA-Z_$][\w$]*)?$/.test(expression));
     assert.deepEqual(expressions, []);
+});
+
+test('recommendations display both prices in the selected currency', async () => {
+    const env = createEnvironment(() => ({ hits: [{ document: hostile }] }));
+    const component = await env.mount({ ...baseConfig, currencyRate: 2 });
+    const tile = env.item(component, component.recommendations[0]);
+    assert.equal(tile.finalPriceText(), 'EUR 39.80');
+    assert.equal(tile.regularPriceText(), 'EUR 49.00');
 });
