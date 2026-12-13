@@ -1,7 +1,8 @@
-# Extending TypeSense
+# Extending Typesense
 
 This module has extension points for adding fields to the product document and the schema, for exposing them in search, facets and sorting, and for adding behaviour to the storefront components. None of them needs a class rewrite or a plugin.
 
+- [Custom entity indexers](#custom-entity-indexers)
 - [PHP events](#php-events)
 - [DI arguments](#di-arguments)
 - [Frontend component extensions](#frontend-component-extensions)
@@ -429,3 +430,74 @@ The frontend extension of the previous section (`uvpPriceText` on `tile`) adds t
 ```
 
 Run `bin/magento typesense:reindex --entity=product` so the collection is created with the new field. Without Zero-Downtime Reindex a full reindex reuses the existing collection, so delete the product collections first (`bin/magento typesense:collection:delete --entity=product --force`). Optionally add `uvp_price` as a facet (declare the field with `'facet' => true`), a sort option (code `uvp_price`) and a header search field with the DI arguments above.
+
+## Custom entity indexers
+
+Implement [`EntityIndexerInterface`](../Api/EntityIndexerInterface.php) in your own module. This example indexes one sample post. Replace the sample with a store-filtered query that loads records in batches.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Vendor\Module\Model\Indexer;
+
+use RunAsRoot\TypeSense\Api\EntityIndexerInterface;
+
+class BlogPostEntityIndexer implements EntityIndexerInterface
+{
+    public function getEntityType(): string
+    {
+        return 'blog_post';
+    }
+
+    public function getIndexerCode(): string
+    {
+        return 'vendor_module_blog_post';
+    }
+
+    public function getSchemaFields(): array
+    {
+        return [
+            ['name' => 'title', 'type' => 'string'],
+            ['name' => 'content', 'type' => 'string'],
+        ];
+    }
+
+    public function getDocumentId(int $entityId): string
+    {
+        return (string) $entityId;
+    }
+
+    public function buildDocuments(array $entityIds, int $storeId): iterable
+    {
+        if ($entityIds === [] || in_array(1, $entityIds, true)) {
+            yield [
+                'id' => $this->getDocumentId(1),
+                'title' => 'Daypack size guide',
+                'content' => 'How to choose the right capacity for a day trip.',
+            ];
+        }
+    }
+}
+```
+
+An empty `$entityIds` array requests a full build. For a partial update, yield only the requested records that still belong in that store. The orchestrator uses `getDocumentId()` to delete requested IDs missing from the result. Its return value must match the string `id` in each document.
+
+Register the indexer under the same entity type in your module’s `etc/di.xml`.
+
+```xml
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool">
+        <arguments>
+            <argument name="indexers" xsi:type="array">
+                <item name="blog_post" xsi:type="object">Vendor\Module\Model\Indexer\BlogPostEntityIndexer</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
+```
+
+After deploying the new module, refresh DI and clean the configuration cache. Run `bin/magento typesense:reindex --entity=blog_post` to build the collection. Pool registration makes the entity available to the Typesense CLI. If you also want a Magento indexer or automatic change tracking, register those in your module. Explicitly decide which fields and collections a storefront may search before expanding a public key.

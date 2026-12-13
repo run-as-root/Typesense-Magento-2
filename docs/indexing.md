@@ -1,0 +1,124 @@
+# Indexing and CLI
+
+[Setup](../README.md#installation) · [Configuration](configuration.md#indexing) · [Rollback](#rollback) · [Queue and cron](#queue-and-cron) · [Synonyms](#synonyms) · [Search suggestions](#search-suggestions)
+
+Run commands from the Magento root. The module indexes an entity for a store view only when the view is active and both the module and the entity are enabled there. The Admin store is excluded.
+
+## CLI commands
+
+| Command | Purpose |
+| --- | --- |
+| `bin/magento typesense:health` | Check connectivity to the default Typesense server. |
+| `bin/magento typesense:collection:list` | List document counts and aliases on the default connection. |
+| `bin/magento typesense:reindex [--entity=TYPE]` | Reindex one entity or all enabled entities directly. A disabled type is reported as skipped. |
+| `bin/magento typesense:collection:rollback --entity=TYPE --store=CODE` | Restore the previous live collection for one store view. |
+| `bin/magento typesense:suggestions:seed [--limit=N] [--store=CODE]` | Seed suggestions from Magento search history. |
+| `bin/magento typesense:suggestions:import --source=PATTERN [--store=CODE]` | Copy terms and counts from a Typesense collection. |
+| `bin/magento typesense:synonyms:import --source=PATTERN [--entity=product\|category] [--store=CODE] [--dry-run]` | Import stored synonyms into Magento. |
+| `bin/magento typesense:import:elasticsuite [--synonyms] [--boosts] [--positions] [--filters] [--dry-run] [--store=CODE]` | [Migrate from ElasticSuite](merchandising.md#migrating-from-elasticsuite). |
+| `bin/magento typesense:collection:delete NAME --force` | Permanently delete the named collection. Check the alias and rollback target first. |
+| `bin/magento typesense:collection:delete --entity=TYPE --force` | Purge aliases and collections across store views. Disable indexing for that entity everywhere first. Also accepts the retired types `customer`, `order`, `store` and `system_config`. |
+
+## Store views and collections
+
+The storefront uses `<prefix>_<entity>_<store code>`. With the prefix `rar` and the store code `de`, a typical installation looks like this.
+
+| Entity | Magento indexer ID | Storefront name | Example collection with versioning enabled |
+| --- | --- | --- | --- |
+| `product` | `typesense_product` | `rar_product_de` | `rar_product_de_v2` |
+| `category` | `typesense_category` | `rar_category_de` | `rar_category_de_v2` |
+| `cms_page` | `typesense_cms_page` | `rar_cms_page_de` | `rar_cms_page_de_v2` |
+| `suggestion` | `typesense_suggestion` | `rar_suggestion_de` | `rar_suggestion_de` (unversioned) |
+
+Categories belong to the store’s root tree. CMS pages belong to that view or all stores. Products carry prices in the store view’s default display currency. The storefront converts them using Magento exchange rates for display, price filters, grouped products, recommendations, analytics and structured data. Reindex products after changing the default display currency.
+
+## Full rebuilds
+
+With **Zero-Downtime Reindexing** enabled, the storefront continues to read the live alias while Magento builds its replacement.
+
+1. Magento creates a versioned collection and imports the entity’s documents in batches. A rejected row fails the import.
+2. Magento reapplies synonyms and merchandising overrides. If this fails while replacing a live collection, the old collection stays live. On a first build with no live collection, Magento logs these errors and makes the imported catalog available.
+3. Magento switches the alias, records its previous target for rollback and cleans up older versions. A schema change clears the cached field list and full pages, including when a dynamic category sort field disappears. Cleanup errors do not prevent cache invalidation.
+
+The first switch from an unversioned collection has to remove the collection occupying the alias name. Plan that migration separately. With versioning off, Magento reuses the existing schema, writes batches in place and removes stale documents only after all imports succeed. A failed in-place build can leave earlier batches visible.
+
+Full and partial reindexes share a lock per store view and entity. A partial update waits for the build to finish before reading Magento data. After five minutes a lock timeout fails the job so the caller can retry.
+
+### Rollback
+
+To switch the German store’s product alias back to its previous collection, run the following command.
+
+```bash
+bin/magento typesense:collection:rollback --entity=product --store=de
+```
+
+Magento verifies that the current alias matches its recorded swap and the previous target still exists. Rollback refuses to run during indexing, with missing history or against an unverified version. After an upgrade from 0.x, first complete a versioned rebuild that replaces an existing alias. A rollback clears schema-dependent caches. It does not undo Magento catalog edits.
+
+## Magento indexers
+
+**Update on Save** handles product, category and CMS page changes. Category changes can also update affected products and invalidate dependent virtual category filters. **Update by Schedule** uses Magento’s change logs and requires cron.
+
+The product index depends on `catalog_product_price`. Invalidating that index, for example after applying price rules, also invalidates `typesense_product`. The Magento cron job `indexer_reindex_all_invalid` then rebuilds products. The product materialized view also subscribes to media gallery and tier price changes.
+
+### Queue and cron
+
+With **Use Message Queue** enabled, the Admin and Magento indexers publish to `typesense.reindex`. A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A partial update stays in one message.
+
+- `bin/magento indexer:reindex typesense_product` follows the Magento queue setting.
+- `bin/magento typesense:reindex --entity=product` runs directly, even with the queue enabled.
+- `typesense_reindex` runs a full rebuild directly when **Enable Cron Reindexing** is on. The default schedule is daily at 02:00.
+
+Run `typesenseReindexConsumer` with Magento’s cron consumers runner or a process supervisor. To start one worker manually, use `bin/magento queue:consumers:start typesenseReindexConsumer`. For parallel workers, configure `multiple_processes` under `cron_consumers_runner` in `app/etc/env.php`. The queue uses Magento’s default connection, including AMQP, STOMP or the database according to the store configuration.
+
+## Synonyms
+
+Manage synonyms in **Stores → TypeSense → Synonyms**. To bring in another Typesense collection’s synonyms, start with a dry run.
+
+```bash
+bin/magento typesense:synonyms:import --source='shop_{store}-products' --entity=product --store=de --dry-run
+```
+
+`{store}` expands to the store code. Omit `--store` to process every enabled view. The default entity is `product` and the other supported target is `category`. The import reads and pushes synonyms using the default connection. Check that the source and destination aliases are there before removing `--dry-run`.
+
+A synonym with a root is one-way. The rest are multi-way. Magento stores the synonym against the alias and reapplies it during versioned rebuilds. Repeating the import skips unchanged words and roots. Missing sources produce a warning. A failed store or synonym, or no matching source in any store, produces a nonzero exit code.
+
+## Search suggestions
+
+The header suggests popular queries from a store-specific collection. The module uses the [Typesense 29 search analytics API](https://typesense.org/docs/29.0/api/analytics-query-suggestions.html). [Typesense 30](https://typesense.org/docs/30.0/api/analytics-query-suggestions.html) changed the rule format. The module’s `analyticsV1` integration targets the 29.x format.
+
+For self-hosted Typesense 29, enable analytics with `--enable-search-analytics=true` and `--analytics-dir=<writable-directory>`, or the corresponding `TYPESENSE_ENABLE_SEARCH_ANALYTICS` and `TYPESENSE_ANALYTICS_DIR` environment variables. Without analytics, the server can accept a rule without counting searches. The default self-hosted flush interval is 3,600 seconds. The minimum is 60 seconds.
+
+### Provisioning and imports
+
+```bash
+bin/magento typesense:reindex --entity=suggestion
+bin/magento typesense:suggestions:seed --store=de --limit=500
+```
+
+A full suggestion reindex uses the store view’s connection. It creates the collection with `q`, `count` and optional `is_valid` fields, sets up a `popular_queries` rule from the product alias, seeds a new collection and runs the suggestion check. A compatible collection keeps its counts. Legacy search-term exports, including versioned exports, are replaced.
+
+The rule name ends in `_popular`. It uses `expand_query: true` and the configured **Suggestion Limit**. A product alias swap leaves the rule intact. The module updates the rule only if it changes, since an update discards counts awaiting a flush. Partial suggestion updates do nothing.
+
+- **Seed from Magento.** The seed reads the most popular active rows with results from `search_query`. The limit defaults to **Suggestion Limit** and cannot exceed it. Historical popularity can outweigh new searches until their counts catch up.
+- **Import from Typesense.** Use `bin/magento typesense:suggestions:import --source='shop_{store}-suggestions' --store=de`. The command reads `q` and `count` from that store view’s server, takes the most frequent terms up to the limit, imports and prunes them. It warns on missing sources and fails if none match or an import fails.
+
+Both paths normalize and filter terms and use the same document ID as Typesense analytics (wyhash v5 of the normalized query). They create missing terms and preserve existing counts.
+
+### What gets counted
+
+The header’s product search and the initial results query count toward popularity. The module suppresses analytics for wildcard listings, filters, sorting, pagination, facet queries, direct-match checks, recommendations, cross-sells, suggestions, Admin searches and AI answers.
+
+Typesense groups successive keystrokes by visitor and can expand the final prefix to the top result’s matching token. The storefront supplies a random `x-typesense-user-id` in the multi-search URL to distinguish visitors behind a proxy. It uses `typesense-visitor-id` in local storage when available and a page-local ID otherwise.
+
+Only searches with results enter the popular-query rule. Cache hits can reduce counts because Typesense does not count identical cached requests again during their TTL. To count more requests, disable **Enable Server-Side Search Cache** and monitor the extra search load.
+
+### Abuse protection
+
+Suggestions display text entered by other visitors. A client can choose its own visitor ID, so the module checks terms before displaying them.
+
+- `SuggestionPruner` checks the top terms against the product index in batches of 50. It uses search visibility, the store’s search settings and `enable_analytics: false`. Only matching terms get `is_valid: true`.
+- The check runs after provisioning, seeding or importing and on the `typesense_suggestion_prune` schedule. A new search can take both an analytics flush and a prune cycle to appear.
+- Pruning deletes blocked substrings, overlong terms, terms containing `@`, `://` or `www.` and terms made up mostly of nonletters. A repeated query can reappear with a fresh count and must pass validation again.
+- The header requests valid terms with at least **Suggestion Minimum Count** hits and repeats the content checks in the browser. The blocked list is visible in the page.
+
+Popular terms can still skew rankings. Consider rate limits at the proxy, a higher minimum count or setting **Popular Searches Count** to zero.
