@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Config\Source;
 
-use Magento\Catalog\Model\ResourceModel\Eav\Attribute;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\Collection;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory;
+use Magento\Framework\DataObject;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\Source\ProductAttributeSource;
 
@@ -17,23 +17,20 @@ final class ProductAttributeSourceTest extends TestCase
         $attributes = [];
         $codes = ['is_new', 'in_stock', 'sales_count', 'category_ids', 'children', 'categories_text', 'color'];
         foreach ($codes as $code) {
-            $attribute = $this->getMockBuilder(Attribute::class)
-                ->disableOriginalConstructor()
-                ->onlyMethods(['getAttributeCode', 'getFrontendInput'])
-                ->addMethods(['getFrontendLabel'])
-                ->getMock();
-            $attribute->method('getAttributeCode')->willReturn($code);
-            $attribute->method('getFrontendLabel')->willReturn($code);
-            $attribute->method('getFrontendInput')->willReturn('boolean');
-            $attributes[] = $attribute;
+            $attributes[] = new DataObject([
+                'attribute_code' => $code,
+                'frontend_label' => ucfirst($code),
+                'frontend_input' => 'boolean',
+            ]);
         }
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator($attributes));
-        $factory = $this->createMock(CollectionFactory::class);
+        $factory = $this->createStub(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
 
         $options = (new ProductAttributeSource($factory))->toOptionArray();
 
         self::assertSame(['color'], array_column($options[0]['value'], 'value'));
+        self::assertSame('Color (color) — boolean', $options[0]['value'][0]['label']);
     }
 }

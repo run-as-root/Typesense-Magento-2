@@ -7,22 +7,24 @@ namespace RunAsRoot\TypeSense\Test\Unit\Observer;
 use Magento\Catalog\Model\Category;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Registry;
+use Magento\Framework\View\Layout\ProcessorInterface;
+use Magento\Framework\View\LayoutInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Observer\LayoutLoadBefore;
 
 final class LayoutLoadBeforeTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private Registry&MockObject $registry;
+    private TypeSenseConfigInterface&Stub $config;
+    private Registry $registry;
     private LayoutLoadBefore $sut;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->registry = $this->createMock(Registry::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
+        $this->registry = new Registry();
         $this->sut = new LayoutLoadBefore($this->config, $this->registry);
     }
 
@@ -67,9 +69,9 @@ final class LayoutLoadBeforeTest extends TestCase
     {
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isReplaceCategoryPage')->willReturn(true);
-        $category = $this->createMock(Category::class);
+        $category = $this->createStub(Category::class);
         $category->method('getDisplayMode')->willReturn(Category::DM_PAGE);
-        $this->registry->method('registry')->with('current_category')->willReturn($category);
+        $this->registry->register('current_category', $category);
 
         $this->sut->execute($this->createObserver('catalog_category_view', []));
     }
@@ -126,23 +128,17 @@ final class LayoutLoadBeforeTest extends TestCase
     }
 
     /** @param string[] $expectedHandles */
-    private function createObserver(string $fullActionName, array $expectedHandles): Observer&MockObject
+    private function createObserver(string $fullActionName, array $expectedHandles): Observer
     {
-        $layoutUpdate = $this->getMockBuilder(\stdClass::class)->addMethods(['addHandle'])->getMock();
+        $layoutUpdate = $this->createMock(ProcessorInterface::class);
         $layoutUpdate->expects(self::exactly(count($expectedHandles)))
             ->method('addHandle')
             ->willReturnCallback(static function (string $handle) use ($expectedHandles): void {
                 self::assertContains($handle, $expectedHandles);
             });
-        $layout = $this->getMockBuilder(\stdClass::class)->addMethods(['getUpdate'])->getMock();
+        $layout = $this->createStub(LayoutInterface::class);
         $layout->method('getUpdate')->willReturn($layoutUpdate);
 
-        $observer = $this->createMock(Observer::class);
-        $observer->method('getData')->willReturnMap([
-            ['full_action_name', null, $fullActionName],
-            ['layout', null, $layout],
-        ]);
-
-        return $observer;
+        return new Observer(['full_action_name' => $fullActionName, 'layout' => $layout]);
     }
 }
