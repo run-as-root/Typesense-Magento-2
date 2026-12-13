@@ -5,7 +5,7 @@
         <run_as_root_typesense>
             <general>
                 <enabled>0</enabled>
-                <protocol>http</protocol>
+                <protocol>auto</protocol>
                 <host>localhost</host>
                 <port>8108</port>
                 <api_key/>

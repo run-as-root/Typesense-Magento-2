@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-13
+
+### Security
+
+- [#33](https://github.com/run-as-root/Typesense-Magento-2/issues/33) — **Automatic** now uses HTTPS for remote indexing so changing only the host no longer sends the Admin API key over HTTP. Localhost and loopback addresses keep HTTP. The port stays unchanged.
+
+### Before upgrading
+
+- [Check each scope](docs/configuration.md#check-connections-before-upgrading). Saved HTTP and HTTPS settings still apply, including inherited values. Select HTTPS for remote services that have HTTP saved. If a trusted private service such as Docker relied on the old HTTP default, explicitly select HTTP for that scope before upgrading.
+- After deployment, clean the configuration cache and restart queue consumers. No reindex is required for this change.
+
 ## [1.0.0] - 2026-12-13
 
 ### Upgrading from 0.x

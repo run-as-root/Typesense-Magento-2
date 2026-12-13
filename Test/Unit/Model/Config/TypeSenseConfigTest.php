@@ -11,6 +11,7 @@ use Magento\Store\Model\ScopeInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RunAsRoot\TypeSense\Model\Config\Source\Protocol;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfig;
 
 final class TypeSenseConfigTest extends TestCase
@@ -55,6 +56,73 @@ final class TypeSenseConfigTest extends TestCase
             ->willReturn('typesense.example.com');
 
         self::assertSame('typesense.example.com', $this->sut->getHost());
+    }
+
+    public function test_admin_offers_the_automatic_default_and_both_explicit_protocols(): void
+    {
+        $xml = simplexml_load_file(__DIR__ . '/../../../../etc/config.xml');
+        self::assertNotFalse($xml);
+        self::assertSame('auto', (string) $xml->default->run_as_root_typesense->general->protocol);
+        self::assertSame(['auto', 'http', 'https'], array_column((new Protocol())->toOptionArray(), 'value'));
+    }
+
+    /** @dataProvider indexingHosts */
+    #[DataProvider('indexingHosts')]
+    public function test_automatic_protocol_follows_the_store_host(string $host, string $expected): void
+    {
+        $this->scopeConfig->method('getValue')->willReturnMap([
+            ['run_as_root_typesense/general/protocol', ScopeInterface::SCOPE_STORE, 2, 'auto'],
+            ['run_as_root_typesense/general/host', ScopeInterface::SCOPE_STORE, 2, $host],
+        ]);
+
+        self::assertSame($expected, $this->sut->getProtocol(2));
+        self::assertSame($expected, $this->sut->getSearchProtocol(2));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function indexingHosts(): array
+    {
+        return [
+            'remote' => ['search.example.com', 'https'],
+            'private network' => ['10.0.0.1', 'https'],
+            'container' => ['typesense', 'https'],
+            'localhost' => ['localhost', 'http'],
+            'absolute localhost' => ['LOCALHOST.', 'http'],
+            'IPv4 loopback' => ['127.0.0.2', 'http'],
+            'IPv6 loopback' => ['[::1]', 'http'],
+            'unbracketed IPv6 loopback' => ['::1', 'http'],
+            'expanded IPv6 loopback' => ['0:0:0:0:0:0:0:1', 'http'],
+            'remote IPv6' => ['[2001:db8::1]', 'https'],
+            'localhost prefix' => ['localhost.example.com', 'https'],
+            'loopback prefix' => ['127.0.0.1.example.com', 'https'],
+        ];
+    }
+
+    public function test_ipv6_host_is_bracketed_for_the_client_url(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturnOnConsecutiveCalls('::1', '[::1]');
+
+        self::assertSame('[::1]', $this->sut->getHost());
+        self::assertSame('[::1]', $this->sut->getHost());
+    }
+
+    public function test_upgrade_preserves_explicit_protocols_and_resolves_unset_values_per_store(): void
+    {
+        $this->scopeConfig->method('getValue')->willReturnMap([
+            ['run_as_root_typesense/general/host', ScopeInterface::SCOPE_STORE, 1, 'typesense'],
+            ['run_as_root_typesense/general/protocol', ScopeInterface::SCOPE_STORE, 1, 'http'],
+            ['run_as_root_typesense/general/search_protocol', ScopeInterface::SCOPE_STORE, 1, 'https'],
+            ['run_as_root_typesense/general/host', ScopeInterface::SCOPE_STORE, 2, 'localhost'],
+            ['run_as_root_typesense/general/protocol', ScopeInterface::SCOPE_STORE, 2, 'https'],
+            ['run_as_root_typesense/general/host', ScopeInterface::SCOPE_STORE, 3, 'search.example.com'],
+            ['run_as_root_typesense/general/search_protocol', ScopeInterface::SCOPE_STORE, 3, 'auto'],
+        ]);
+
+        self::assertSame('http', $this->sut->getProtocol(1));
+        self::assertSame('https', $this->sut->getSearchProtocol(1));
+        self::assertSame('https', $this->sut->getProtocol(2));
+        self::assertSame('https', $this->sut->getProtocol(3));
+        self::assertSame('https', $this->sut->getSearchProtocol(3));
     }
 
     public function test_get_port_returns_integer(): void

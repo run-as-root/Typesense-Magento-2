@@ -14,7 +14,7 @@ Search products, categories and CMS pages from one Hyvä search box. Merchants c
 
 Magento indexes each store view separately. The browser queries [Typesense](https://typesense.org/) directly for autocomplete, search results and optional category listings. By default, shoppers keep searching the current catalog until its replacement is ready.
 
-[Install](#installation) · [Upgrade from 0.x](#upgrading-from-0x) · [Documentation](#documentation) · [Screenshots](#screenshots) · [Contribute](#contributing)
+[Install](#installation) · [Upgrade](#upgrading) · [Documentation](#documentation) · [Screenshots](#screenshots) · [Contribute](#contributing)
 
 ## Requirements
 
@@ -41,7 +41,7 @@ bin/magento hyva:config:generate
 
 Open **Stores → Configuration → TypeSense → TypeSense Search**. Start with **Default Config** and override settings for individual store views as needed.
 
-1. In **General Settings**, set **Enable TypeSense Search** to **Yes**. Enter the protocol, host, port and **Admin API Key** that Magento uses for indexing.
+1. In **General Settings**, set **Enable TypeSense Search** to **Yes**. Enter the host, port and **Admin API Key** for indexing. **Automatic** uses HTTPS except on localhost and loopback IPs. For a trusted HTTP-only service such as a private Docker container, select **HTTP** explicitly.
 2. Choose a unique **Index Prefix** for the environment. Put a [search-only key](docs/configuration.md#search-only-key-scope) in **Search-Only API Key**. This value is public. Never put the admin key here.
 3. If the browser cannot reach Magento’s internal Typesense host, set **Frontend Search Protocol**, **Frontend Search Host** and **Frontend Search Port** to the public endpoint. Use HTTPS on an HTTPS storefront and allow requests from its origin.
 4. Save the configuration. Autocomplete and instant search are on by default. To use Typesense for category listings, enable **Instant Search Result Page → Replace Category Pages**.
@@ -60,7 +60,11 @@ With the default prefix and store code, look for the alias `rar_product_default`
 
 The health and list commands use the default connection. Reindexing uses the connection for each enabled store view. A skipped entity means no active store view has both the module and that entity enabled.
 
-## Upgrading from 0.x
+## Upgrading
+
+Before upgrading to 1.0.1 or later, [check the indexing connection for each scope](docs/configuration.md#check-connections-before-upgrading). Remote hosts that used the old default switch to HTTPS. Explicit HTTP and HTTPS settings remain in effect.
+
+### Upgrading from 0.x
 
 Run `composer require 'run-as-root/magento2-typesense:^1.0'` from the Magento root. If you implement `AliasManagerInterface`, `CollectionManagerInterface` or `OverrideManagerInterface`, update your method signatures for the optional store ID before compiling.
 

@@ -11,6 +11,7 @@ class Protocol implements OptionSourceInterface
     public function toOptionArray(): array
     {
         return [
+            ['value' => 'auto', 'label' => __('Automatic')],
             ['value' => 'http', 'label' => __('HTTP')],
             ['value' => 'https', 'label' => __('HTTPS')],
         ];

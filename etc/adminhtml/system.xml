@@ -25,7 +25,7 @@
                        sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Protocol</label>
                     <source_model>RunAsRoot\TypeSense\Model\Config\Source\Protocol</source_model>
-                    <comment>Protocol for server-side indexing. Use 'http' for local/Docker setups, 'https' for production.</comment>
+                    <comment>Automatic uses HTTPS except on localhost and loopback IPs. Select HTTP only for a trusted private service such as a Docker container.</comment>
                 </field>
                 <field id="host" translate="label comment" type="text"
                        sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -58,7 +58,7 @@
                        sortOrder="80" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Frontend Search Protocol</label>
                     <source_model>RunAsRoot\TypeSense\Model\Config\Source\Protocol</source_model>
-                    <comment>Frontend Search Node — Protocol for browser-side search requests. In Docker/Warden setups, this is usually 'https' via Traefik. Leave empty to use the server protocol above.</comment>
+                    <comment>Automatic uses the indexing protocol. Select HTTPS if the storefront uses HTTPS and Magento connects to Typesense over HTTP.</comment>
                 </field>
                 <field id="search_host" translate="label comment" type="text"
                        sortOrder="90" showInDefault="1" showInWebsite="1" showInStore="1">

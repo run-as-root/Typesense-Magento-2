@@ -18,18 +18,44 @@ Use **Default Config** for logging, batch size, the suggestion check schedule, z
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Enable TypeSense Search | No | Enables the module for this scope. Disabled store views are skipped during indexing. |
-| Protocol | `http` | Magento’s connection to Typesense. Use `https` for a remote endpoint. |
+| Protocol | Automatic (`auto`) | HTTPS for remote hosts, HTTP for `localhost`, IPv4 loopback (`127.0.0.0/8`) and IPv6 loopback (`::1`). Select HTTP explicitly for a trusted private HTTP service. |
 | Host | `localhost` | Hostname reachable from PHP, e.g. `typesense` on a container network. |
 | Port | 8108 | Port of the server-side endpoint. |
 | Admin API Key | — | Server-side key for indexing and managing collections, synonyms, overrides and analytics rules. Magento stores it encrypted. |
 | Search-Only API Key | — | Public browser key for the store’s searchable collections. |
 | Index Prefix | `rar` | Namespace for collection names. Use a distinct prefix per environment. Changing it requires new key permissions and a full reindex. |
 | Enable Logging | No | Exposes a configuration flag. In 1.0, indexing warnings and failures go to Magento’s logger independently of this setting. |
-| Frontend Search Protocol | — | Browser protocol. Falls back to Protocol. |
+| Frontend Search Protocol | Automatic | Uses the resolved indexing protocol. Select HTTPS for an HTTPS storefront if indexing uses HTTP. |
 | Frontend Search Host | — | Browser hostname. Falls back to Host. |
 | Frontend Search Port | — | Browser port. Falls back to Port. |
 
 For a public endpoint like `https://search.example.com`, enter `https`, `search.example.com` and `443` separately. Confirm the storefront origin can reach the endpoint and that its CORS and content security policies allow the request.
+
+### Check connections before upgrading
+
+In 1.0.1, **Automatic** replaces the old HTTP default. It uses the indexing host for the current store view and keeps the configured port. A Docker service name such as `typesense` counts as remote.
+
+In **General Settings**, check **Host**, **Protocol** and **Port** at **Default Config**, then at each website and store view. A store can override the host while inheriting HTTP from its website. Check any locked settings in your deployment configuration too.
+
+To see which values are saved, substitute your website and store codes for `base` and `default` and run these commands from the Magento root.
+
+```bash
+for field in host protocol port; do
+    path="run_as_root_typesense/general/$field"
+    echo "$field (default, website, store view)"
+    bin/magento config:show "$path"
+    bin/magento config:show --scope=websites --scope-code=base "$path"
+    bin/magento config:show --scope=stores --scope-code=default "$path"
+done
+```
+
+For each field, use the store view value first. If it is blank, check the website and then the default scope. If all three protocol values are blank, the old default was HTTP.
+
+- **Remote service** — Check that the port accepts HTTPS and Magento trusts the certificate. Change any saved or inherited HTTP to HTTPS at the appropriate scope.
+- **Trusted HTTP-only service** — Save HTTP explicitly at the narrowest applicable scope before upgrading. For example, run `bin/magento config:set --scope=stores --scope-code=default run_as_root_typesense/general/protocol http` for the `default` store view.
+- **Loopback** — The automatic setting keeps HTTP. An explicit HTTPS setting still takes precedence.
+
+After deployment, run `bin/magento cache:clean config` and restart queue consumers. Run `bin/magento typesense:health` to see the resolved protocol and test the default store view. Check overrides for other store views separately.
 
 ### Search-only key scope
 

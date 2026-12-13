@@ -33,12 +33,19 @@ class TypeSenseConfig implements TypeSenseConfigInterface
 
     public function getProtocol(?int $storeId = null): string
     {
-        return (string) $this->getValue('general/protocol', $storeId);
+        $protocol = $this->getExplicitProtocol('general/protocol', $storeId);
+        if ($protocol !== null) {
+            return $protocol;
+        }
+
+        return $this->isLoopbackHost($this->getHost($storeId)) ? 'http' : 'https';
     }
 
     public function getHost(?int $storeId = null): string
     {
-        return (string) $this->getValue('general/host', $storeId);
+        $host = (string) $this->getValue('general/host', $storeId);
+        // The Typesense client interpolates the host directly into the node URL.
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? '[' . $host . ']' : $host;
     }
 
     public function getPort(?int $storeId = null): int
@@ -64,7 +71,7 @@ class TypeSenseConfig implements TypeSenseConfigInterface
 
     public function getSearchProtocol(?int $storeId = null): string
     {
-        return (string) ($this->getValue('general/search_protocol', $storeId) ?: $this->getProtocol($storeId));
+        return $this->getExplicitProtocol('general/search_protocol', $storeId) ?? $this->getProtocol($storeId);
     }
 
     public function getSearchHost(?int $storeId = null): string
@@ -629,6 +636,25 @@ class TypeSenseConfig implements TypeSenseConfigInterface
     public function getRecommendationsLimit(?int $storeId = null): int
     {
         return (int) ($this->getValue('recommendations/limit', $storeId) ?: 8);
+    }
+
+    private function getExplicitProtocol(string $path, ?int $storeId): ?string
+    {
+        $protocol = strtolower((string) $this->getValue($path, $storeId));
+        return in_array($protocol, ['http', 'https'], true) ? $protocol : null;
+    }
+
+    private function isLoopbackHost(string $host): bool
+    {
+        if (in_array(strtolower($host), ['localhost', 'localhost.'], true)) {
+            return true;
+        }
+        if (str_starts_with($host, '127.')) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+        }
+
+        $address = inet_pton(trim($host, '[]'));
+        return $address !== false && $address === inet_pton('::1');
     }
 
     private function getValue(string $path, ?int $storeId = null): mixed
