@@ -29,7 +29,7 @@ Keep Magento’s catalog search service configured. Magento still uses its nativ
 Run these commands from the Magento project root. [The module](https://packagist.org/packages/run-as-root/magento2-typesense) and [the German compound splitter](https://packagist.org/packages/run-as-root/german-compound-splitter) are available on Packagist.
 
 ```bash
-composer require 'run-as-root/magento2-typesense:^1.0'
+composer require 'run-as-root/magento2-typesense:^1.1'
 bin/magento module:enable RunAsRoot_TypeSense
 bin/magento setup:upgrade
 bin/magento hyva:config:generate
@@ -65,9 +65,15 @@ The health and list commands use the default connection. Reindexing and the [pro
 
 Before upgrading to 1.0.1 or later, [check the indexing connection for each scope](docs/configuration.md#check-connections-before-upgrading). Remote hosts that used the old default switch to HTTPS. Explicit HTTP and HTTPS settings remain in effect.
 
+### Upgrading from 1.0.x
+
+Run `composer require 'run-as-root/magento2-typesense:^1.1'` from the Magento root. [Rebuild the Hyvä theme](docs/storefront.md#hyvä-tailwind-css), deploy updated assets and restart queue consumers. Run `bin/magento typesense:reindex --entity=product` to refresh existing prices and stock, then `bin/magento cache:clean full_page`.
+
+If you offer negotiated prices, review the [customer group settings](docs/storefront.md#customer-group-prices). Check the [queue format](docs/indexing.md#queue-and-cron) if you publish custom reindex messages.
+
 ### Upgrading from 0.x
 
-Run `composer require 'run-as-root/magento2-typesense:^1.0'` from the Magento root. If you implement `AliasManagerInterface`, `CollectionManagerInterface` or `OverrideManagerInterface`, update your method signatures for the optional store ID before compiling.
+Run `composer require 'run-as-root/magento2-typesense:^1.1'` from the Magento root. If you implement `AliasManagerInterface`, `CollectionManagerInterface` or `OverrideManagerInterface`, update your method signatures for the optional store ID before compiling.
 
 1. Run `bin/magento setup:upgrade` to expire old virtual category filters. Rebuild the theme and deploy the updated static assets.
 2. If you use conversational search, save the Typesense configuration again to provision the per-store models. The old shared model and history remain on the server.

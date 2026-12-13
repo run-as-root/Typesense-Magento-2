@@ -4,18 +4,31 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
 ### Added
 
-- [Check and repair selected product documents](docs/indexing.md#checking-and-repairing-products) and inspect per-store index health in Admin.
-- [Validate search rankings](docs/indexing.md#search-checks-before-a-swap) before replacing a live product alias.
-- Hide search prices for selected customer groups and retry failed Hyvä listings with the current filters.
+- Inspect each store's index health in Admin. Use [`typesense:product:check`](docs/indexing.md#checking-and-repairing-products) to compare products by SKU or ID. Pass `--repair` to update only the differences. [#48](https://github.com/run-as-root/Typesense-Magento-2/issues/48)
+- [Check search rankings](docs/indexing.md#search-checks-before-a-swap) before replacing a live product alias. Start in report-only mode or block the switch when a check fails. [#49](https://github.com/run-as-root/Typesense-Magento-2/issues/49)
+- Hide search prices, price filters and price sorting for [customer groups with negotiated prices](docs/storefront.md#customer-group-prices). The shared index uses guest prices. [#41](https://github.com/run-as-root/Typesense-Magento-2/issues/41)
+- Shoppers can retry a failed Hyvä search or category listing without losing the query, filters, sort order or page. [#47](https://github.com/run-as-root/Typesense-Magento-2/issues/47)
 
 ### Fixed
 
-- Refresh availability after MSI salability changes, handle product changes across mixed indexer modes and refresh review summaries in long-running workers.
-- Calculate public prices in the guest group during indexing. Batch category, tier price and review lookups.
-- Purge collections on each store’s configured server and discard malformed reindex messages.
-- Run the live integration suite without PHPUnit notices and cover Mage-OS 4.1.0 with Typesense 29 analytics in CI.
+- Refresh products and their parents when reservations or cancellations change availability. [#39](https://github.com/run-as-root/Typesense-Magento-2/issues/39)
+- Keep saves, bulk edits and deletions in sync across all four product and price indexer mode combinations. [#40](https://github.com/run-as-root/Typesense-Magento-2/issues/40)
+- Purge each store's collections on its configured Typesense server. [#42](https://github.com/run-as-root/Typesense-Magento-2/issues/42)
+- Discard malformed queue messages before they can trigger a full rebuild. [#44](https://github.com/run-as-root/Typesense-Magento-2/issues/44)
+- Load review summaries, category assignments and tier prices per batch. Long-running workers pick up review changes between batches. [#43](https://github.com/run-as-root/Typesense-Magento-2/issues/43) [#46](https://github.com/run-as-root/Typesense-Magento-2/issues/46)
+
+### Tests
+
+- The [Mage-OS 4.1.0 job](CONTRIBUTING.md#reproduce-the-mage-os-job) checks Typesense 29 analytics and catalog updates. Unit and integration suites run under PHPUnit 12 with notices and skips treated as failures. [#45](https://github.com/run-as-root/Typesense-Magento-2/issues/45) [#50](https://github.com/run-as-root/Typesense-Magento-2/issues/50)
+
+### Upgrading
+
+- [Rebuild the Hyvä theme](docs/storefront.md#hyvä-tailwind-css), deploy updated assets and restart queue consumers. Run `bin/magento typesense:reindex --entity=product` to refresh existing prices and stock, then clean the full-page cache.
+- Keep Magento’s `inventory.reservations.updateSalabilityStatus` consumer running. If you publish custom reindex messages, check the [queue format](docs/indexing.md#queue-and-cron).
 
 ## [1.0.1] - 2026-12-13
 
