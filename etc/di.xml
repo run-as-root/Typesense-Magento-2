@@ -15,11 +15,11 @@
         <plugin name="typesense_committed_product" type="RunAsRoot\TypeSense\Plugin\Catalog\ProductChange"/>
     </type>
     <type name="Magento\Catalog\Model\ResourceModel\Product">
-        <plugin name="typesense_product_write" sortOrder="-10" type="RunAsRoot\TypeSense\Plugin\Catalog\ProductChange"/>
+        <plugin name="typesense_product_write" sortOrder="-10" type="RunAsRoot\TypeSense\Plugin\Catalog\ProductWrite"/>
     </type>
     <type name="Magento\Catalog\Model\Product\Action">
         <!-- Wrap catalog rule plugins so a synchronous price update counts as already dispatched. -->
-        <plugin name="typesense_mass_attributes" sortOrder="-10" type="RunAsRoot\TypeSense\Plugin\Catalog\ProductChange"/>
+        <plugin name="typesense_mass_attributes" sortOrder="-10" type="RunAsRoot\TypeSense\Plugin\Catalog\MassAttributeChange"/>
     </type>
     <type name="Magento\Review\Model\ResourceModel\Review">
         <plugin name="typesense_review_summary" type="RunAsRoot\TypeSense\Plugin\Catalog\ReviewChange"/>
