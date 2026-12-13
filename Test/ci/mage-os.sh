@@ -48,6 +48,10 @@ docker exec -w /tmp/store "$name-php" bash -euc '
     php bin/magento indexer:reindex
     php bin/magento typesense:reindex
     php /module/Test/ci/fixture.php verify
-    TYPESENSE_TEST_MAGENTO_ROOT="$PWD" vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php \
-        --do-not-cache-result --fail-on-all-issues --fail-on-skipped --fail-on-empty-test-suite /module/Test/Integration
+    phpunit=(vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php --do-not-cache-result
+        --fail-on-all-issues --fail-on-skipped --fail-on-empty-test-suite)
+    "${phpunit[@]}" /module/Test/Unit
+    TYPESENSE_TEST_MAGENTO_ROOT="$PWD" "${phpunit[@]}" /module/Test/Integration
+    # Keep destructive checks last. Bound the wait if the MSI consumer receives no message.
+    TYPESENSE_CI_FIXTURE=1 timeout 90 "${phpunit[@]}" /module/Test/ci/CatalogUpdatesTest.php
 '
