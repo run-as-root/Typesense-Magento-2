@@ -15,7 +15,7 @@ final class CategoryIndexerTest extends TestCase
     {
         $dispatcher = $this->createMock(ReindexDispatcher::class);
         $dispatcher->expects(self::never())->method('dispatch');
-        $sut = new CategoryIndexer($dispatcher, $this->createMock(CategoryProducts::class));
+        $sut = new CategoryIndexer($dispatcher, $this->createStub(CategoryProducts::class));
 
         $sut->executeList([]);
         $sut->execute([]);
@@ -33,14 +33,14 @@ final class CategoryIndexerTest extends TestCase
 
     public function test_full_and_row_reindexes_go_through_the_dispatcher(): void
     {
-        $dispatcher = $this->createMock(ReindexDispatcher::class);
+        $dispatcher = $this->createStub(ReindexDispatcher::class);
         $calls = [];
         $dispatcher->method('dispatch')->willReturnCallback(
             static function (string $type, array $ids = []) use (&$calls): void {
                 $calls[] = [$type, $ids];
             },
         );
-        $sut = new CategoryIndexer($dispatcher, $this->createMock(CategoryProducts::class));
+        $sut = new CategoryIndexer($dispatcher, $this->createStub(CategoryProducts::class));
 
         $sut->executeFull();
         $sut->executeRow('9');

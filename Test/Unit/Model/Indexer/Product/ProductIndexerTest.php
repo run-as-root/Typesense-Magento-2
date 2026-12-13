@@ -13,53 +13,62 @@ use RunAsRoot\TypeSense\Model\Indexer\ReindexDispatcher;
 final class ProductIndexerTest extends TestCase
 {
     private ReindexDispatcher&MockObject $dispatcher;
-    private ParentIdResolver&MockObject $parentIdResolver;
-    private ProductIndexer $sut;
 
     protected function setUp(): void
     {
         $this->dispatcher = $this->createMock(ReindexDispatcher::class);
-        $this->parentIdResolver = $this->createMock(ParentIdResolver::class);
-        $this->sut = new ProductIndexer($this->dispatcher, $this->parentIdResolver);
+    }
+
+    private function createSubject(?ParentIdResolver $parentIdResolver = null): ProductIndexer
+    {
+        return new ProductIndexer(
+            $this->dispatcher,
+            $parentIdResolver ?? $this->createStub(ParentIdResolver::class),
+        );
     }
 
     public function test_execute_list_adds_parent_ids(): void
     {
-        $this->parentIdResolver->method('getParentIds')->with([101])->willReturn([42]);
+        $parentIdResolver = $this->createMock(ParentIdResolver::class);
+        $parentIdResolver->method('getParentIds')->with([101])->willReturn([42]);
         $this->dispatcher->expects(self::once())->method('dispatch')->with('product', [101, 42]);
 
-        $this->sut->executeList(['101']);
+        $this->createSubject($parentIdResolver)->executeList(['101']);
     }
 
     public function test_execute_row_adds_parent_ids(): void
     {
-        $this->parentIdResolver->method('getParentIds')->with([101])->willReturn([42]);
+        $parentIdResolver = $this->createMock(ParentIdResolver::class);
+        $parentIdResolver->method('getParentIds')->with([101])->willReturn([42]);
         $this->dispatcher->expects(self::once())->method('dispatch')->with('product', [101, 42]);
 
-        $this->sut->executeRow('101');
+        $this->createSubject($parentIdResolver)->executeRow('101');
     }
 
     public function test_execute_deduplicates_ids_already_requested(): void
     {
-        $this->parentIdResolver->method('getParentIds')->willReturn([42]);
+        $parentIdResolver = $this->createStub(ParentIdResolver::class);
+        $parentIdResolver->method('getParentIds')->willReturn([42]);
         $this->dispatcher->expects(self::once())->method('dispatch')->with('product', [42, 101]);
 
-        $this->sut->execute([42, 101]);
+        $this->createSubject($parentIdResolver)->execute([42, 101]);
     }
 
     public function test_execute_full_dispatches_a_full_reindex_without_resolving_parents(): void
     {
-        $this->parentIdResolver->expects(self::never())->method('getParentIds');
+        $parentIdResolver = $this->createMock(ParentIdResolver::class);
+        $parentIdResolver->expects(self::never())->method('getParentIds');
         $this->dispatcher->expects(self::once())->method('dispatch')->with('product');
 
-        $this->sut->executeFull();
+        $this->createSubject($parentIdResolver)->executeFull();
     }
 
     public function test_execute_list_with_no_ids_does_nothing(): void
     {
         $this->dispatcher->expects(self::never())->method('dispatch');
 
-        $this->sut->executeList([]);
-        $this->sut->execute([]);
+        $sut = $this->createSubject();
+        $sut->executeList([]);
+        $sut->execute([]);
     }
 }

@@ -12,7 +12,7 @@ use Magento\Framework\Controller\Result\RedirectFactory;
 use Magento\Framework\Message\ManagerInterface;
 use Magento\Framework\Stdlib\DateTime\Filter\Date as DateFilter;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\BoostRuleRepositoryInterface;
@@ -28,45 +28,47 @@ use RunAsRoot\TypeSense\Model\VirtualRule\Condition\Product;
 
 final class SaveTest extends TestCase
 {
-    private BoostRuleRepositoryInterface&MockObject $repository;
-    private BoostRuleFactory&MockObject $ruleFactory;
-    private ConditionsRuleFactory&MockObject $conditionsRuleFactory;
-    private TypeSenseConfigInterface&MockObject $config;
-    private ManagerInterface&MockObject $messageManager;
-    private Redirect&MockObject $redirect;
-    private TypeListInterface&MockObject $cacheTypeList;
-    private LoggerInterface&MockObject $logger;
+    private BoostRuleRepositoryInterface&Stub $repository;
+    private BoostRuleFactory&Stub $ruleFactory;
+    private ConditionsRuleFactory&Stub $conditionsRuleFactory;
+    private TypeSenseConfigInterface&Stub $config;
+    private Redirect&Stub $redirect;
+    private TypeListInterface&Stub $cacheTypeList;
     private Save $sut;
 
     /** @var array<string, mixed> */
     private array $params = [];
 
-    protected function setUp(): void
-    {
-        $request = $this->createMock(RequestInterface::class);
+    private function setUpFixture(
+        (Redirect&Stub)|null $redirect = null,
+        ?ManagerInterface $messageManager = null,
+        (BoostRuleRepositoryInterface&Stub)|null $repository = null,
+        (TypeSenseConfigInterface&Stub)|null $config = null,
+        (TypeListInterface&Stub)|null $cacheTypeList = null,
+        ?LoggerInterface $logger = null,
+    ): void {
+        $request = $this->createStub(RequestInterface::class);
         $request->method('getParam')->willReturnCallback(
             fn(string $key, $default = null) => $this->params[$key] ?? $default,
         );
 
-        $this->redirect = $this->createMock(Redirect::class);
-        $redirectFactory = $this->createMock(RedirectFactory::class);
+        $this->redirect = $redirect ?? $this->createStub(Redirect::class);
+        $redirectFactory = $this->createStub(RedirectFactory::class);
         $redirectFactory->method('create')->willReturn($this->redirect);
 
-        $this->messageManager = $this->createMock(ManagerInterface::class);
-
-        $context = $this->createMock(Context::class);
+        $context = $this->createStub(Context::class);
         $context->method('getRequest')->willReturn($request);
         $context->method('getResultRedirectFactory')->willReturn($redirectFactory);
-        $context->method('getMessageManager')->willReturn($this->messageManager);
+        $context->method('getMessageManager')
+            ->willReturn($messageManager ?? $this->createStub(ManagerInterface::class));
 
-        $this->repository = $this->createMock(BoostRuleRepositoryInterface::class);
-        $this->ruleFactory = $this->createMock(BoostRuleFactory::class);
-        $this->conditionsRuleFactory = $this->createMock(ConditionsRuleFactory::class);
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->cacheTypeList = $this->createMock(TypeListInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->repository = $repository ?? $this->createStub(BoostRuleRepositoryInterface::class);
+        $this->ruleFactory = $this->createStub(BoostRuleFactory::class);
+        $this->conditionsRuleFactory = $this->createStub(ConditionsRuleFactory::class);
+        $this->config = $config ?? $this->createStub(TypeSenseConfigInterface::class);
+        $this->cacheTypeList = $cacheTypeList ?? $this->createStub(TypeListInterface::class);
 
-        $dateFilter = $this->createMock(DateFilter::class);
+        $dateFilter = $this->createStub(DateFilter::class);
         $dateFilter->method('filter')->willReturnCallback(
             static fn(string $value): string => \DateTime::createFromFormat('m/d/Y', $value)->format('Y-m-d'),
         );
@@ -78,35 +80,53 @@ final class SaveTest extends TestCase
             $this->conditionsRuleFactory,
             new AllowedAttributeValidator($this->config),
             new \RunAsRoot\TypeSense\Model\VirtualRule\ConditionsToFilterByCompiler(
-                $this->createMock(\Magento\Eav\Model\Config::class),
+                $this->createStub(\Magento\Eav\Model\Config::class),
             ),
             $dateFilter,
             $this->cacheTypeList,
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
         );
     }
 
     public function test_save_rejects_disallowed_attributes(): void
     {
+        $redirect = $this->createMock(Redirect::class);
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $cacheTypeList = $this->createMock(TypeListInterface::class);
+        $this->setUpFixture(
+            redirect: $redirect,
+            messageManager: $messageManager,
+            repository: $repository,
+            config: $config,
+            cacheTypeList: $cacheTypeList,
+        );
+
         $this->params = $this->postedForm(['rule_id' => '4']);
         $this->stubParsedConditions($this->conditionsTree(['sku', 'not_an_allowed_attribute']));
-        $this->config->method('getAdditionalAttributes')->with(1)->willReturn(['color']);
+        $config->method('getAdditionalAttributes')->with(1)->willReturn(['color']);
 
-        $this->repository->expects(self::never())->method('save');
-        $this->cacheTypeList->expects(self::never())->method('cleanType');
-        $this->messageManager->expects(self::once())
+        $repository->expects(self::never())->method('save');
+        $cacheTypeList->expects(self::never())->method('cleanType');
+        $messageManager->expects(self::once())
             ->method('addErrorMessage')
             ->with(self::callback(
                 static fn($message): bool => str_contains((string) $message, 'not_an_allowed_attribute')
                     && !str_contains((string) $message, 'sku'),
             ));
-        $this->redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 4])->willReturnSelf();
+        $redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 4])->willReturnSelf();
 
         $this->sut->execute();
     }
 
     public function test_save_persists_conditions_as_json(): void
     {
+        $redirect = $this->createMock(Redirect::class);
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $this->setUpFixture(redirect: $redirect, messageManager: $messageManager, repository: $repository);
+
         $this->params = $this->postedForm(['from_date' => '12/01/2026', 'to_date' => '']);
         $conditionsTree = $this->conditionsTree(['sku', 'color']);
         $this->stubParsedConditions($conditionsTree);
@@ -129,68 +149,80 @@ final class SaveTest extends TestCase
             ->with(json_encode($conditionsTree, JSON_THROW_ON_ERROR))
             ->willReturnSelf();
 
-        $this->repository->expects(self::once())->method('save')->with($rule)->willReturn($rule);
-        $this->messageManager->expects(self::once())->method('addSuccessMessage');
-        $this->messageManager->expects(self::never())->method('addErrorMessage');
-        $this->redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 11])->willReturnSelf();
+        $repository->expects(self::once())->method('save')->with($rule)->willReturn($rule);
+        $messageManager->expects(self::once())->method('addSuccessMessage');
+        $messageManager->expects(self::never())->method('addErrorMessage');
+        $redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 11])->willReturnSelf();
 
         $this->sut->execute();
     }
 
     public function test_successful_save_cleans_full_page_cache(): void
     {
+        $cacheTypeList = $this->createMock(TypeListInterface::class);
+        $this->setUpFixture(cacheTypeList: $cacheTypeList);
+
         $this->params = $this->postedForm();
         $this->stubParsedConditions($this->conditionsTree(['sku']));
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $rule = $this->createMock(BoostRule::class);
+        $rule = $this->createStub(BoostRule::class);
         $rule->method('getId')->willReturn(11);
         $this->ruleFactory->method('create')->willReturn($rule);
         $this->repository->method('save')->willReturn($rule);
         $this->redirect->method('setPath')->willReturnSelf();
 
-        $this->cacheTypeList->expects(self::once())->method('cleanType')->with('full_page');
+        $cacheTypeList->expects(self::once())->method('cleanType')->with('full_page');
 
         $this->sut->execute();
     }
 
     public function test_cache_clean_failure_after_save_shows_warning_not_error(): void
     {
+        $redirect = $this->createMock(Redirect::class);
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $this->setUpFixture(redirect: $redirect, messageManager: $messageManager, logger: $logger);
+
         $this->params = $this->postedForm();
         $this->stubParsedConditions($this->conditionsTree(['sku']));
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $rule = $this->createMock(BoostRule::class);
+        $rule = $this->createStub(BoostRule::class);
         $rule->method('getId')->willReturn(11);
         $this->ruleFactory->method('create')->willReturn($rule);
         $this->repository->method('save')->willReturn($rule);
         $this->cacheTypeList->method('cleanType')->willThrowException(new \RuntimeException('redis down'));
 
-        $this->messageManager->expects(self::never())->method('addErrorMessage');
-        $this->messageManager->expects(self::once())
+        $messageManager->expects(self::never())->method('addErrorMessage');
+        $messageManager->expects(self::once())
             ->method('addWarningMessage')
             ->with(self::callback(static fn($message): bool => str_contains((string) $message, 'flush')));
-        $this->logger->expects(self::once())->method('error');
-        $this->redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 11])->willReturnSelf();
+        $logger->expects(self::once())->method('error');
+        $redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 11])->willReturnSelf();
 
         $this->sut->execute();
     }
 
     public function test_save_warns_when_a_condition_value_contains_parentheses(): void
     {
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $this->setUpFixture(messageManager: $messageManager, repository: $repository);
+
         $this->params = $this->postedForm();
         $conditionsTree = $this->conditionsTree(['sku']);
         $conditionsTree['conditions'][0]['value'] = 'Birne (alt';
         $this->stubParsedConditions($conditionsTree);
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $rule = $this->createMock(BoostRule::class);
+        $rule = $this->createStub(BoostRule::class);
         $rule->method('getId')->willReturn(11);
         $this->ruleFactory->method('create')->willReturn($rule);
         $this->redirect->method('setPath')->willReturnSelf();
 
-        $this->repository->expects(self::once())->method('save')->willReturn($rule);
-        $this->messageManager->expects(self::once())
+        $repository->expects(self::once())->method('save')->willReturn($rule);
+        $messageManager->expects(self::once())
             ->method('addWarningMessage')
             ->with(self::callback(static fn($message): bool => str_contains((string) $message, 'parenthes')));
 
@@ -199,44 +231,54 @@ final class SaveTest extends TestCase
 
     public function test_save_does_not_warn_without_parentheses_in_values(): void
     {
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $this->setUpFixture(messageManager: $messageManager);
+
         $this->params = $this->postedForm();
         $this->stubParsedConditions($this->conditionsTree(['sku']));
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $rule = $this->createMock(BoostRule::class);
+        $rule = $this->createStub(BoostRule::class);
         $rule->method('getId')->willReturn(11);
         $this->ruleFactory->method('create')->willReturn($rule);
         $this->repository->method('save')->willReturn($rule);
         $this->redirect->method('setPath')->willReturnSelf();
 
-        $this->messageManager->expects(self::never())->method('addWarningMessage');
+        $messageManager->expects(self::never())->method('addWarningMessage');
 
         $this->sut->execute();
     }
 
     public function test_failed_save_does_not_clean_full_page_cache(): void
     {
+        $cacheTypeList = $this->createMock(TypeListInterface::class);
+        $this->setUpFixture(cacheTypeList: $cacheTypeList);
+
         $this->params = $this->postedForm();
         $this->stubParsedConditions($this->conditionsTree(['sku']));
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $this->ruleFactory->method('create')->willReturn($this->createMock(BoostRule::class));
+        $this->ruleFactory->method('create')->willReturn($this->createStub(BoostRule::class));
         $this->repository->method('save')->willThrowException(new \RuntimeException('db down'));
         $this->redirect->method('setPath')->willReturnSelf();
 
-        $this->cacheTypeList->expects(self::never())->method('cleanType');
+        $cacheTypeList->expects(self::never())->method('cleanType');
 
         $this->sut->execute();
     }
 
     public function test_save_rejects_from_date_after_to_date(): void
     {
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $this->setUpFixture(messageManager: $messageManager, repository: $repository);
+
         $this->params = $this->postedForm(['from_date' => '12/31/2026', 'to_date' => '12/01/2026']);
         $this->stubParsedConditions($this->conditionsTree(['sku']));
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $this->repository->expects(self::never())->method('save');
-        $this->messageManager->expects(self::once())->method('addErrorMessage');
+        $repository->expects(self::never())->method('save');
+        $messageManager->expects(self::once())->method('addErrorMessage');
         $this->redirect->method('setPath')->willReturnSelf();
 
         $this->sut->execute();
@@ -244,6 +286,10 @@ final class SaveTest extends TestCase
 
     public function test_save_accepts_negative_weight_to_demote(): void
     {
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $this->setUpFixture(messageManager: $messageManager, repository: $repository);
+
         $this->params = $this->postedForm(['weight' => '-50']);
         $this->stubParsedConditions($this->conditionsTree(['sku']));
         $this->config->method('getAdditionalAttributes')->willReturn([]);
@@ -253,8 +299,8 @@ final class SaveTest extends TestCase
         $this->ruleFactory->method('create')->willReturn($rule);
         $rule->expects(self::once())->method('setWeight')->with(-50)->willReturnSelf();
 
-        $this->repository->expects(self::once())->method('save')->with($rule)->willReturn($rule);
-        $this->messageManager->expects(self::never())->method('addErrorMessage');
+        $repository->expects(self::once())->method('save')->with($rule)->willReturn($rule);
+        $messageManager->expects(self::never())->method('addErrorMessage');
         $this->redirect->method('setPath')->willReturnSelf();
 
         $this->sut->execute();
@@ -264,15 +310,20 @@ final class SaveTest extends TestCase
     #[DataProvider('invalidWeightProvider')]
     public function test_save_rejects_weight_that_is_not_a_non_zero_integer(mixed $weight): void
     {
+        $redirect = $this->createMock(Redirect::class);
+        $messageManager = $this->createMock(ManagerInterface::class);
+        $repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $this->setUpFixture(redirect: $redirect, messageManager: $messageManager, repository: $repository);
+
         $this->params = $this->postedForm(['rule_id' => '4', 'weight' => $weight]);
         $this->stubParsedConditions($this->conditionsTree(['sku']));
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $this->repository->expects(self::never())->method('save');
-        $this->messageManager->expects(self::once())
+        $repository->expects(self::never())->method('save');
+        $messageManager->expects(self::once())
             ->method('addErrorMessage')
             ->with(self::callback(static fn($message): bool => str_contains((string) $message, 'weight')));
-        $this->redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 4])->willReturnSelf();
+        $redirect->expects(self::once())->method('setPath')->with('*/*/edit', ['id' => 4])->willReturnSelf();
 
         $this->sut->execute();
     }
@@ -338,10 +389,10 @@ final class SaveTest extends TestCase
      */
     private function stubParsedConditions(array $conditionsTree): void
     {
-        $combine = $this->createMock(Combine::class);
+        $combine = $this->createStub(Combine::class);
         $combine->method('asArray')->willReturn($conditionsTree);
 
-        $conditionsRule = $this->createMock(ConditionsRule::class);
+        $conditionsRule = $this->createStub(ConditionsRule::class);
         $conditionsRule->method('loadPost')->willReturnSelf();
         $conditionsRule->method('getConditions')->willReturn($combine);
         $this->conditionsRuleFactory->method('create')->willReturn($conditionsRule);

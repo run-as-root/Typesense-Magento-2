@@ -8,6 +8,7 @@ use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\Api\SearchResultsInterface;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\Data\QueryMerchandisingInterface;
@@ -17,39 +18,40 @@ use RunAsRoot\TypeSense\Model\Curation\QueryMerchandisingSync;
 
 final class QueryMerchandisingApplierTest extends TestCase
 {
-    private QueryMerchandisingRepositoryInterface&MockObject $repository;
-    private SearchCriteriaBuilder&MockObject $searchCriteriaBuilder;
     private QueryMerchandisingSync&MockObject $sync;
-    private LoggerInterface&MockObject $logger;
-    private QueryMerchandisingApplier $sut;
 
     protected function setUp(): void
     {
-        $this->repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
-        $this->searchCriteriaBuilder = $this->createMock(SearchCriteriaBuilder::class);
         $this->sync = $this->createMock(QueryMerchandisingSync::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
+    }
 
-        $this->sut = new QueryMerchandisingApplier(
-            $this->repository,
-            $this->searchCriteriaBuilder,
+    private function createSubject(
+        QueryMerchandisingRepositoryInterface $repository,
+        ?SearchCriteriaBuilder $searchCriteriaBuilder = null,
+        ?LoggerInterface $logger = null,
+    ): QueryMerchandisingApplier {
+        return new QueryMerchandisingApplier(
+            $repository,
+            $searchCriteriaBuilder ?? $this->createStub(SearchCriteriaBuilder::class),
             $this->sync,
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
         );
     }
 
     public function test_syncs_each_query_rule_of_the_store_into_new_collection(): void
     {
-        $criteria = $this->createMock(SearchCriteriaInterface::class);
-        $this->searchCriteriaBuilder->expects(self::once())
+        $criteria = $this->createStub(SearchCriteriaInterface::class);
+        $searchCriteriaBuilder = $this->createMock(SearchCriteriaBuilder::class);
+        $searchCriteriaBuilder->expects(self::once())
             ->method('addFilter')
             ->with('store_id', 3)
             ->willReturnSelf();
-        $this->searchCriteriaBuilder->method('create')->willReturn($criteria);
+        $searchCriteriaBuilder->method('create')->willReturn($criteria);
 
-        $results = $this->createMock(SearchResultsInterface::class);
+        $results = $this->createStub(SearchResultsInterface::class);
         $results->method('getItems')->willReturn([$this->rule(11), $this->rule(12)]);
-        $this->repository->method('getList')->with($criteria)->willReturn($results);
+        $repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
+        $repository->method('getList')->with($criteria)->willReturn($results);
 
         $synced = [];
         $this->sync->expects(self::exactly(2))
@@ -58,26 +60,30 @@ final class QueryMerchandisingApplierTest extends TestCase
                 $synced[] = $args;
             });
 
-        $this->sut->apply('product', 3, 'de', 'rar_product_de_v2');
+        $sut = $this->createSubject($repository, $searchCriteriaBuilder);
+        $sut->apply('product', 3, 'de', 'rar_product_de_v2');
 
         self::assertSame([[11, 3, 'de', 'rar_product_de_v2'], [12, 3, 'de', 'rar_product_de_v2']], $synced);
     }
 
     public function test_skips_non_product_entities(): void
     {
-        $this->repository->expects(self::never())->method('getList');
+        $repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
+        $repository->expects(self::never())->method('getList');
         $this->sync->expects(self::never())->method('sync');
 
-        $this->sut->apply('category', 3, 'de', 'rar_category_de_v2');
+        $this->createSubject($repository)->apply('category', 3, 'de', 'rar_category_de_v2');
     }
 
     public function test_failing_rule_does_not_stop_remaining_rules(): void
     {
-        $this->searchCriteriaBuilder->method('addFilter')->willReturnSelf();
-        $this->searchCriteriaBuilder->method('create')->willReturn($this->createMock(SearchCriteriaInterface::class));
-        $results = $this->createMock(SearchResultsInterface::class);
+        $searchCriteriaBuilder = $this->createStub(SearchCriteriaBuilder::class);
+        $searchCriteriaBuilder->method('addFilter')->willReturnSelf();
+        $searchCriteriaBuilder->method('create')->willReturn($this->createStub(SearchCriteriaInterface::class));
+        $results = $this->createStub(SearchResultsInterface::class);
         $results->method('getItems')->willReturn([$this->rule(11), $this->rule(12)]);
-        $this->repository->method('getList')->willReturn($results);
+        $repository = $this->createStub(QueryMerchandisingRepositoryInterface::class);
+        $repository->method('getList')->willReturn($results);
 
         $this->sync->expects(self::exactly(2))
             ->method('sync')
@@ -86,15 +92,17 @@ final class QueryMerchandisingApplierTest extends TestCase
                     throw new \RuntimeException('typesense down');
                 }
             });
-        $this->logger->expects(self::once())->method('error');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
 
         $this->expectException(\RuntimeException::class);
-        $this->sut->apply('product', 3, 'de', 'rar_product_de_v2');
+        $sut = $this->createSubject($repository, $searchCriteriaBuilder, $logger);
+        $sut->apply('product', 3, 'de', 'rar_product_de_v2');
     }
 
-    private function rule(int $id): QueryMerchandisingInterface&MockObject
+    private function rule(int $id): QueryMerchandisingInterface&Stub
     {
-        $rule = $this->createMock(QueryMerchandisingInterface::class);
+        $rule = $this->createStub(QueryMerchandisingInterface::class);
         $rule->method('getId')->willReturn($id);
 
         return $rule;

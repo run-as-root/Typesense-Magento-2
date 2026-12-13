@@ -6,8 +6,9 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\ElasticSuite;
 
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Store\Model\Store;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use RunAsRoot\TypeSense\Api\BoostRuleRepositoryInterface;
 use RunAsRoot\TypeSense\Api\Data\BoostRuleInterface;
 use RunAsRoot\TypeSense\Model\Boost\BoostRule;
@@ -25,11 +26,11 @@ final class BoostRuleImporterTest extends TestCase
 {
     private const array CONDITIONS = ['type' => 'combine', 'aggregator' => 'all', 'conditions' => []];
 
-    private ElasticSuiteReader&MockObject $reader;
-    private OptimizerConverter&MockObject $converter;
-    private StoreScope&MockObject $storeScope;
-    private BoostRuleRepositoryInterface&MockObject $repository;
-    private TypeListInterface&MockObject $cacheTypeList;
+    private ElasticSuiteReader&Stub $reader;
+    private OptimizerConverter&Stub $converter;
+    private StoreScope&Stub $storeScope;
+    private BoostRuleRepositoryInterface&Stub $repository;
+    private TypeListInterface&Stub $cacheTypeList;
     /** @var array<string, BoostRule> existing rules by name filter */
     private array $existing = [];
     /** @var list<BoostRuleInterface> */
@@ -37,28 +38,30 @@ final class BoostRuleImporterTest extends TestCase
     private ImportReport $report;
     private BoostRuleImporter $sut;
 
-    protected function setUp(): void
-    {
-        $this->reader = $this->createMock(ElasticSuiteReader::class);
+    private function setUpFixture(
+        (BoostRuleRepositoryInterface&Stub)|null $repository = null,
+        (TypeListInterface&Stub)|null $cacheTypeList = null,
+    ): void {
+        $this->reader = $this->createStub(ElasticSuiteReader::class);
         $this->reader->method('hasTables')->willReturn(true);
         $this->reader->method('getOptimizers')->willReturn([$this->optimizer()]);
         $this->reader->method('getOptimizerContainers')->willReturn([1 => ['quick_search_container' => 1]]);
         $this->reader->method('getOptimizerLimitations')->willReturn([
             1 => ['query_count' => 2, 'queries' => [], 'category_count' => 0],
         ]);
-        $this->converter = $this->createMock(OptimizerConverter::class);
+        $this->converter = $this->createStub(OptimizerConverter::class);
         $this->converter->method('convert')->willReturn(
             OptimizerConversion::converted(1000, true, false, self::CONDITIONS, null),
         );
-        $this->storeScope = $this->createMock(StoreScope::class);
-        $store = $this->createMock(Store::class);
+        $this->storeScope = $this->createStub(StoreScope::class);
+        $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn(3);
         $this->storeScope->method('getStores')->willReturn([$store]);
 
-        $collectionFactory = $this->createMock(CollectionFactory::class);
+        $collectionFactory = $this->createStub(CollectionFactory::class);
         $collectionFactory->method('create')->willReturnCallback(function (): Collection {
             $filter = '';
-            $collection = $this->createMock(Collection::class);
+            $collection = $this->createStub(Collection::class);
             $collection->method('addFieldToFilter')->willReturnCallback(
                 function (string $field, array $condition) use (&$filter, &$collection): Collection {
                     $filter = $field . ' like ' . $condition['like'];
@@ -75,15 +78,15 @@ final class BoostRuleImporterTest extends TestCase
 
             return $collection;
         });
-        $factory = $this->createMock(BoostRuleFactory::class);
+        $factory = $this->createStub(BoostRuleFactory::class);
         $factory->method('create')->willReturnCallback(fn (): BoostRule => $this->rule());
-        $this->repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $this->repository = $repository ?? $this->createStub(BoostRuleRepositoryInterface::class);
         $this->repository->method('save')->willReturnCallback(function (BoostRuleInterface $rule): BoostRuleInterface {
             $this->saved[] = $rule;
 
             return $rule;
         });
-        $this->cacheTypeList = $this->createMock(TypeListInterface::class);
+        $this->cacheTypeList = $cacheTypeList ?? $this->createStub(TypeListInterface::class);
         $this->report = new ImportReport();
 
         $this->sut = new BoostRuleImporter(
@@ -99,7 +102,10 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_creates_a_boosting_rule_named_after_the_optimizer(): void
     {
-        $this->cacheTypeList->expects(self::once())->method('cleanType')->with('full_page');
+        $cacheTypeList = $this->createMock(TypeListInterface::class);
+        $this->setUpFixture(cacheTypeList: $cacheTypeList);
+
+        $cacheTypeList->expects(self::once())->method('cleanType')->with('full_page');
 
         $this->sut->import($this->report, false, null);
 
@@ -119,7 +125,9 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_query_limited_optimizer_is_created_inactive_with_a_note(): void
     {
-        $converter = $this->createMock(OptimizerConverter::class);
+        $this->setUpFixture();
+
+        $converter = $this->createStub(OptimizerConverter::class);
         $converter->method('convert')->willReturn(
             OptimizerConversion::converted(1000, true, false, self::CONDITIONS, 'limited to 2 search queries'),
         );
@@ -135,7 +143,9 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_conversion_notes_are_reported(): void
     {
-        $converter = $this->createMock(OptimizerConverter::class);
+        $this->setUpFixture();
+
+        $converter = $this->createStub(OptimizerConverter::class);
         $converter->method('convert')->willReturn(
             OptimizerConversion::converted(1000, true, false, self::CONDITIONS, null, ['sku contains "a" became …']),
         );
@@ -150,6 +160,8 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_rerun_updates_the_existing_rule_and_keeps_its_active_state(): void
     {
+        $this->setUpFixture();
+
         $existing = $this->rule(5)->setName('ES optimizer #1: Birnerla')->setStoreId(3)->setIsActive(false)
             ->setWeight(10)->setApplyToSearch(true)->setApplyToCategory(false)->setFromDate('2026-01-01')
             ->setConditionsSerialized(json_encode(self::CONDITIONS, JSON_THROW_ON_ERROR));
@@ -165,11 +177,14 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_rerun_without_changes_saves_nothing(): void
     {
+        $cacheTypeList = $this->createMock(TypeListInterface::class);
+        $this->setUpFixture(cacheTypeList: $cacheTypeList);
+
         $this->existing['name like ES optimizer #1:%'] = $this->rule(5)->setName('ES optimizer #1: Birnerla')
             ->setStoreId(3)->setIsActive(true)->setWeight(1000)->setApplyToSearch(true)
             ->setApplyToCategory(false)->setFromDate('2026-01-01')->setToDate(null)
             ->setConditionsSerialized(json_encode(self::CONDITIONS, JSON_THROW_ON_ERROR));
-        $this->cacheTypeList->expects(self::never())->method('cleanType');
+        $cacheTypeList->expects(self::never())->method('cleanType');
 
         $this->sut->import($this->report, false, null);
 
@@ -179,7 +194,9 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_unconvertible_optimizer_is_skipped_with_the_converter_reason(): void
     {
-        $converter = $this->createMock(OptimizerConverter::class);
+        $this->setUpFixture();
+
+        $converter = $this->createStub(OptimizerConverter::class);
         $converter->method('convert')->willReturn(OptimizerConversion::skipped('model "attribute_value" is not supported'));
 
         $this->importerWith($converter)->import($this->report, false, null);
@@ -193,7 +210,9 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_inactive_optimizer_and_optimizer_of_a_store_out_of_scope_are_skipped(): void
     {
-        $reader = $this->createMock(ElasticSuiteReader::class);
+        $this->setUpFixture();
+
+        $reader = $this->createStub(ElasticSuiteReader::class);
         $reader->method('hasTables')->willReturn(true);
         $reader->method('getOptimizers')->willReturn([
             ['is_active' => '0'] + $this->optimizer(),
@@ -215,8 +234,12 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_dry_run_saves_nothing(): void
     {
-        $this->repository->expects(self::never())->method('save');
-        $this->cacheTypeList->expects(self::never())->method('cleanType');
+        $repository = $this->createMock(BoostRuleRepositoryInterface::class);
+        $cacheTypeList = $this->createMock(TypeListInterface::class);
+        $this->setUpFixture(repository: $repository, cacheTypeList: $cacheTypeList);
+
+        $repository->expects(self::never())->method('save');
+        $cacheTypeList->expects(self::never())->method('cleanType');
 
         $this->sut->import($this->report, true, null);
 
@@ -225,7 +248,9 @@ final class BoostRuleImporterTest extends TestCase
 
     public function test_missing_tables_skip_the_import_with_a_note(): void
     {
-        $reader = $this->createMock(ElasticSuiteReader::class);
+        $this->setUpFixture();
+
+        $reader = $this->createStub(ElasticSuiteReader::class);
         $reader->method('hasTables')->willReturn(false);
 
         $this->importerWith($this->converter, $reader)->import($this->report, false, null);
@@ -238,13 +263,13 @@ final class BoostRuleImporterTest extends TestCase
 
     private function importerWith(OptimizerConverter $converter, ?ElasticSuiteReader $reader = null): BoostRuleImporter
     {
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('addFieldToFilter')->willReturnSelf();
         $collection->method('setPageSize')->willReturnSelf();
         $collection->method('getFirstItem')->willReturnCallback(fn (): BoostRule => $this->rule());
-        $collectionFactory = $this->createMock(CollectionFactory::class);
+        $collectionFactory = $this->createStub(CollectionFactory::class);
         $collectionFactory->method('create')->willReturn($collection);
-        $factory = $this->createMock(BoostRuleFactory::class);
+        $factory = $this->createStub(BoostRuleFactory::class);
         $factory->method('create')->willReturnCallback(fn (): BoostRule => $this->rule());
 
         return new BoostRuleImporter(
@@ -278,11 +303,8 @@ final class BoostRuleImporterTest extends TestCase
 
     private function rule(?int $id = null): BoostRule
     {
-        $rule = $this->getMockBuilder(BoostRule::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['getId'])
-            ->getMock();
-        $rule->method('getId')->willReturn($id);
+        $rule = (new ReflectionClass(BoostRule::class))->newInstanceWithoutConstructor();
+        $rule->setData('rule_id', $id);
 
         return $rule;
     }

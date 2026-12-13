@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Console\Command;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\AliasManagerInterface;
 use RunAsRoot\TypeSense\Api\CollectionManagerInterface;
@@ -13,14 +13,14 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class CollectionListCommandTest extends TestCase
 {
-    private CollectionManagerInterface&MockObject $collectionManager;
-    private AliasManagerInterface&MockObject $aliasManager;
+    private CollectionManagerInterface&Stub $collectionManager;
+    private AliasManagerInterface&Stub $aliasManager;
     private CollectionListCommand $command;
 
     protected function setUp(): void
     {
-        $this->collectionManager = $this->createMock(CollectionManagerInterface::class);
-        $this->aliasManager = $this->createMock(AliasManagerInterface::class);
+        $this->collectionManager = $this->createStub(CollectionManagerInterface::class);
+        $this->aliasManager = $this->createStub(AliasManagerInterface::class);
         $this->command = new CollectionListCommand($this->collectionManager, $this->aliasManager);
     }
 

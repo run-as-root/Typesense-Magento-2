@@ -8,7 +8,7 @@ use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
 use Magento\Framework\Api\SearchResultsInterfaceFactory;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Boost\BoostRule;
 use RunAsRoot\TypeSense\Model\Boost\BoostRuleFactory;
@@ -19,64 +19,66 @@ use RunAsRoot\TypeSense\Model\ResourceModel\BoostRule\CollectionFactory;
 
 final class BoostRuleRepositoryTest extends TestCase
 {
-    private BoostRuleFactory&MockObject $factory;
-    private BoostRuleResource&MockObject $resource;
-    private CollectionFactory&MockObject $collectionFactory;
-    private BoostRuleRepository $sut;
+    private BoostRuleFactory&Stub $factory;
+    private CollectionFactory&Stub $collectionFactory;
 
     protected function setUp(): void
     {
-        $this->factory = $this->createMock(BoostRuleFactory::class);
-        $this->resource = $this->createMock(BoostRuleResource::class);
-        $this->collectionFactory = $this->createMock(CollectionFactory::class);
+        $this->factory = $this->createStub(BoostRuleFactory::class);
+        $this->collectionFactory = $this->createStub(CollectionFactory::class);
+    }
 
-        $this->sut = new BoostRuleRepository(
+    private function createSubject(?BoostRuleResource $resource = null): BoostRuleRepository
+    {
+        return new BoostRuleRepository(
             $this->factory,
-            $this->resource,
+            $resource ?? $this->createStub(BoostRuleResource::class),
             $this->collectionFactory,
-            $this->createMock(SearchResultsInterfaceFactory::class),
-            $this->createMock(CollectionProcessorInterface::class),
+            $this->createStub(SearchResultsInterfaceFactory::class),
+            $this->createStub(CollectionProcessorInterface::class),
         );
     }
 
     public function test_get_by_id_returns_entity_when_found(): void
     {
-        $entity = $this->createMock(BoostRule::class);
+        $entity = $this->createStub(BoostRule::class);
         $entity->method('getId')->willReturn(3);
         $this->factory->method('create')->willReturn($entity);
-        $this->resource->expects(self::once())->method('load')->with($entity, 3);
+        $resource = $this->createMock(BoostRuleResource::class);
+        $resource->expects(self::once())->method('load')->with($entity, 3);
 
-        self::assertSame($entity, $this->sut->getById(3));
+        self::assertSame($entity, $this->createSubject($resource)->getById(3));
     }
 
     public function test_get_by_id_throws_when_not_found(): void
     {
-        $entity = $this->createMock(BoostRule::class);
+        $entity = $this->createStub(BoostRule::class);
         $entity->method('getId')->willReturn(null);
         $this->factory->method('create')->willReturn($entity);
 
         $this->expectException(NoSuchEntityException::class);
 
-        $this->sut->getById(99);
+        $this->createSubject()->getById(99);
     }
 
     public function test_save_wraps_resource_errors(): void
     {
-        $entity = $this->createMock(BoostRule::class);
-        $this->resource->method('save')->willThrowException(new \Exception('DB error'));
+        $entity = $this->createStub(BoostRule::class);
+        $resource = $this->createStub(BoostRuleResource::class);
+        $resource->method('save')->willThrowException(new \Exception('DB error'));
 
         $this->expectException(CouldNotSaveException::class);
 
-        $this->sut->save($entity);
+        $this->createSubject($resource)->save($entity);
     }
 
     public function test_get_active_for_store_includes_store_zero_and_filters_dates_and_inactive(): void
     {
-        $rules = [7 => $this->createMock(BoostRule::class), 2 => $this->createMock(BoostRule::class)];
+        $rules = [7 => $this->createStub(BoostRule::class), 2 => $this->createStub(BoostRule::class)];
 
         $filters = [];
         $orders = [];
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('addFieldToFilter')->willReturnCallback(
             function (string $field, $condition) use (&$filters, $collection) {
                 $filters[$field] = $condition;
@@ -94,7 +96,7 @@ final class BoostRuleRepositoryTest extends TestCase
         $collection->method('getItems')->willReturn($rules);
         $this->collectionFactory->method('create')->willReturn($collection);
 
-        $result = $this->sut->getActiveForStore(3, '2026-11-19');
+        $result = $this->createSubject()->getActiveForStore(3, '2026-11-19');
 
         self::assertSame(array_values($rules), $result);
         self::assertSame(
@@ -112,7 +114,7 @@ final class BoostRuleRepositoryTest extends TestCase
     public function test_get_active_for_admin_store_does_not_duplicate_store_zero(): void
     {
         $filters = [];
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('addFieldToFilter')->willReturnCallback(
             function (string $field, $condition) use (&$filters, $collection) {
                 $filters[$field] = $condition;
@@ -124,7 +126,8 @@ final class BoostRuleRepositoryTest extends TestCase
         $collection->method('getItems')->willReturn([]);
         $this->collectionFactory->method('create')->willReturn($collection);
 
-        self::assertSame([], $this->sut->getActiveForStore(0, '2026-11-19'));
+        self::assertSame([], $this->createSubject()->getActiveForStore(0, '2026-11-19'));
+
         self::assertSame(['in' => [0]], $filters['store_id']);
     }
 }

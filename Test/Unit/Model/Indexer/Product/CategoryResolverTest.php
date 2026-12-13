@@ -10,7 +10,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\CategoryResolver;
 
@@ -38,7 +38,6 @@ final class CategoryResolverTest extends TestCase
         2 => [10 => ['Obst', true], 20 => ['Steinobst', false]],
     ];
 
-    private CategoryRepositoryInterface&MockObject $categoryRepository;
     private int $storeId = 1;
     /** @var list<array{int, int}> */
     private array $loads = [];
@@ -46,15 +45,15 @@ final class CategoryResolverTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->categoryRepository = $this->createMock(CategoryRepositoryInterface::class);
-        $this->categoryRepository->method('get')->willReturnCallback(function (int $id, ?int $storeId = null): Category {
+        $categoryRepository = $this->createStub(CategoryRepositoryInterface::class);
+        $categoryRepository->method('get')->willReturnCallback(function (int $id, ?int $storeId = null): Category {
             $this->loads[] = [$storeId, $id];
             if (!isset(self::TREE[$id])) {
                 throw new NoSuchEntityException();
             }
             [$name, $level, $parentId, $isAnchor, $isActive] = self::TREE[$id];
             [$name, $isActive] = self::STORE_VALUES[$storeId][$id] ?? [$name, $isActive];
-            $category = $this->createMock(Category::class);
+            $category = $this->createStub(Category::class);
             $category->method('getId')->willReturn((string) $id);
             $category->method('getData')->willReturnCallback(
                 static fn (string $key = '') => $key === 'is_anchor' ? (int) $isAnchor : null,
@@ -69,15 +68,15 @@ final class CategoryResolverTest extends TestCase
 
             return $category;
         });
-        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturnCallback(function (): Store {
-            $store = $this->createMock(Store::class);
+            $store = $this->createStub(Store::class);
             $store->method('getRootCategoryId')->willReturn(2);
             $store->method('getId')->willReturn($this->storeId);
 
             return $store;
         });
-        $this->sut = new CategoryResolver($this->categoryRepository, $storeManager);
+        $this->sut = new CategoryResolver($categoryRepository, $storeManager);
     }
 
     public function test_a_product_in_a_leaf_category_gets_every_ancestor_path_at_its_own_level(): void
@@ -170,9 +169,9 @@ final class CategoryResolverTest extends TestCase
     /**
      * @param list<int> $categoryIds
      */
-    private function product(array $categoryIds): Product&MockObject
+    private function product(array $categoryIds): Product&Stub
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getCategoryIds')->willReturn($categoryIds);
 
         return $product;

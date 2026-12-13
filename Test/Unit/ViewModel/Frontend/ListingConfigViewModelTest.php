@@ -15,6 +15,7 @@ use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
@@ -35,16 +36,14 @@ use RunAsRoot\TypeSense\ViewModel\Frontend\ListingConfigViewModel;
 
 final class ListingConfigViewModelTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private Registry&MockObject $registry;
-    private CategoryListingFilterBuilder&MockObject $listingFilterBuilder;
-    private SearchRequestParamsBuilder&MockObject $requestParamsBuilder;
-    private ProductSchemaProviderInterface&MockObject $schemaProvider;
-    private EavConfig&MockObject $eavConfig;
-    private ScopeConfigInterface&MockObject $scopeConfig;
-    private LoggerInterface&MockObject $logger;
-    private CategoryFacetResolver&MockObject $categoryFacetResolver;
-    private CategoryPositionSortBuilder&MockObject $positionSortBuilder;
+    private TypeSenseConfigInterface&Stub $config;
+    private Registry&Stub $registry;
+    private CategoryListingFilterBuilder&Stub $listingFilterBuilder;
+    private SearchRequestParamsBuilder&Stub $requestParamsBuilder;
+    private ProductSchemaProviderInterface&Stub $schemaProvider;
+    private EavConfig&Stub $eavConfig;
+    private ScopeConfigInterface&Stub $scopeConfig;
+    private CategoryFacetResolver&Stub $categoryFacetResolver;
     private SortOptionProvider&MockObject $sortOptionProvider;
     /** @var list<array{label: string, value: string, code: string}> */
     private array $sortOptions = [
@@ -60,9 +59,16 @@ final class ListingConfigViewModelTest extends TestCase
     private array $constructorArguments;
     private ListingConfigViewModel $sut;
 
-    protected function setUp(): void
-    {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+    private function setUpFixture(
+        (TypeSenseConfigInterface&Stub)|null $config = null,
+        (Registry&Stub)|null $registry = null,
+        (CategoryListingFilterBuilder&Stub)|null $listingFilterBuilder = null,
+        (SearchRequestParamsBuilder&Stub)|null $requestParamsBuilder = null,
+        ?LoggerInterface $logger = null,
+        (CategoryFacetResolver&Stub)|null $categoryFacetResolver = null,
+        ?CategoryPositionSortBuilder $positionSortBuilder = null,
+    ): void {
+        $this->config = $config ?? $this->createStub(TypeSenseConfigInterface::class);
         $this->config->method('getSearchHost')->willReturn('search.example.com');
         $this->config->method('getSearchPort')->willReturn(443);
         $this->config->method('getSearchProtocol')->willReturn('https');
@@ -76,7 +82,7 @@ final class ListingConfigViewModelTest extends TestCase
         $this->config->method('getListingImageHeight')->willReturn(400);
         $this->config->method('getSeoTextSelector')->willReturn('.page-bottom .category-description');
 
-        $store = $this->createMock(Store::class);
+        $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn(1);
         $store->method('getCode')->willReturn('de');
         $store->method('getRootCategoryId')->willReturn(2);
@@ -86,35 +92,33 @@ final class ListingConfigViewModelTest extends TestCase
         $store->method('getDefaultCurrencyCode')->willReturn('EUR');
         $store->method('getCurrentCurrencyRate')->willReturn(1.0);
         $store->method('getCurrentCurrencyCode')->willReturn('CHF');
-        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
         $collectionNameResolver = $this->createMock(CollectionNameResolverInterface::class);
         $collectionNameResolver->method('resolve')->with('product', 'de', 1)->willReturn('rar_product_de');
 
-        $this->registry = $this->createMock(Registry::class);
-        $this->listingFilterBuilder = $this->createMock(CategoryListingFilterBuilder::class);
-        $this->requestParamsBuilder = $this->createMock(SearchRequestParamsBuilder::class);
+        $this->registry = $registry ?? $this->createStub(Registry::class);
+        $this->listingFilterBuilder = $listingFilterBuilder ?? $this->createStub(CategoryListingFilterBuilder::class);
+        $this->requestParamsBuilder = $requestParamsBuilder ?? $this->createStub(SearchRequestParamsBuilder::class);
         $this->requestParamsBuilder->method('build')->willReturn(['query_by' => 'name,sku']);
-        $searchParametersProvider = $this->createMock(SearchParametersProvider::class);
+        $searchParametersProvider = $this->createStub(SearchParametersProvider::class);
         $searchParametersProvider->method('getCacheParameters')->willReturn(['use_cache' => true, 'cache_ttl' => 300]);
 
-        $this->schemaProvider = $this->createMock(ProductSchemaProviderInterface::class);
-        $this->eavConfig = $this->createMock(EavConfig::class);
-        $this->scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $this->schemaProvider = $this->createStub(ProductSchemaProviderInterface::class);
+        $this->eavConfig = $this->createStub(EavConfig::class);
+        $this->scopeConfig = $this->createStub(ScopeConfigInterface::class);
 
-        $urlBuilder = $this->createMock(UrlInterface::class);
+        $urlBuilder = $this->createStub(UrlInterface::class);
         $urlBuilder->method('getUrl')->willReturnCallback(
             static fn (string $route): string => 'https://shop.test/' . $route . '/',
         );
-        $localeResolver = $this->createMock(LocaleResolverInterface::class);
+        $localeResolver = $this->createStub(LocaleResolverInterface::class);
         $localeResolver->method('getLocale')->willReturn('de_CH');
-        $conversationModelManager = $this->createMock(ConversationModelManager::class);
+        $conversationModelManager = $this->createStub(ConversationModelManager::class);
         $conversationModelManager->method('getModelId')->willReturn('rar-product-assistant');
-        $this->logger = $this->createMock(LoggerInterface::class);
-        $this->categoryFacetResolver = $this->createMock(CategoryFacetResolver::class);
-        $this->positionSortBuilder = $this->createMock(CategoryPositionSortBuilder::class);
-        $facetDisplay = $this->createMock(CategoryFacetDisplay::class);
+        $this->categoryFacetResolver = $categoryFacetResolver ?? $this->createStub(CategoryFacetResolver::class);
+        $facetDisplay = $this->createStub(CategoryFacetDisplay::class);
         $facetDisplay->method('getHiddenFields')
             ->willReturnCallback(fn (int $categoryId): array => $this->hiddenFacets[$categoryId] ?? []);
         $fieldProvider = $this->createMock(CollectionFieldProvider::class);
@@ -134,9 +138,9 @@ final class ListingConfigViewModelTest extends TestCase
             $urlBuilder,
             $localeResolver,
             $conversationModelManager,
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
             $this->categoryFacetResolver,
-            $this->positionSortBuilder,
+            $positionSortBuilder ?? $this->createStub(CategoryPositionSortBuilder::class),
             $this->sortOptionProvider,
             $fieldProvider,
             $facetDisplay,
@@ -146,10 +150,19 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_listing_config_for_category_uses_category_filter_default_sort_and_catalog_limits(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $listingFilterBuilder = $this->createMock(CategoryListingFilterBuilder::class);
+        $requestParamsBuilder = $this->createMock(SearchRequestParamsBuilder::class);
+        $this->setUpFixture(
+            registry: $registry,
+            listingFilterBuilder: $listingFilterBuilder,
+            requestParamsBuilder: $requestParamsBuilder,
+        );
+
         $this->givenCategory(42, 'Gin', 'name');
-        $this->listingFilterBuilder->method('build')->with(42, 1)
+        $listingFilterBuilder->method('build')->with(42, 1)
             ->willReturn('(category_ids:[42]) && visibility:[2,4]');
-        $this->requestParamsBuilder->method('getRelevanceSortBy')
+        $requestParamsBuilder->method('getRelevanceSortBy')
             ->with(SearchRequestParamsBuilder::CONTEXT_CATEGORY, 1)
             ->willReturn('_text_match(buckets: 10):desc');
         $this->givenCatalogLimits('12,24,36', '24');
@@ -179,11 +192,20 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_listing_in_position_order_sorts_by_the_category_position(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $requestParamsBuilder = $this->createMock(SearchRequestParamsBuilder::class);
+        $positionSortBuilder = $this->createMock(CategoryPositionSortBuilder::class);
+        $this->setUpFixture(
+            registry: $registry,
+            requestParamsBuilder: $requestParamsBuilder,
+            positionSortBuilder: $positionSortBuilder,
+        );
+
         $this->givenCategory(42, 'Gin', 'position');
         $this->givenCatalogLimits('12', '12');
-        $this->positionSortBuilder->method('build')->with(42, 1, 'rar_product_de')
+        $positionSortBuilder->method('build')->with(42, 1, 'rar_product_de')
             ->willReturn('category_position_42:asc');
-        $this->requestParamsBuilder->expects(self::never())->method('getRelevanceSortBy');
+        $requestParamsBuilder->expects(self::never())->method('getRelevanceSortBy');
 
         $config = $this->sut->getConfig(ListingConfigViewModel::CONTEXT_CATEGORY);
 
@@ -193,8 +215,11 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_search_listing_never_sorts_by_category_position(): void
     {
+        $positionSortBuilder = $this->createMock(CategoryPositionSortBuilder::class);
+        $this->setUpFixture(positionSortBuilder: $positionSortBuilder);
+
         $this->givenCatalogLimits('12', '12');
-        $this->positionSortBuilder->expects(self::never())->method('build');
+        $positionSortBuilder->expects(self::never())->method('build');
         $this->requestParamsBuilder->method('getRelevanceSortBy')->willReturn(null);
 
         self::assertNull($this->sut->getConfig(ListingConfigViewModel::CONTEXT_SEARCH)['relevanceSortBy']);
@@ -202,7 +227,10 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_no_results_category_is_off_on_category_pages_when_disabled(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getNoResultsCategoryId')->willReturn(7);
         $config->method('isNoResultsOnCategoryPages')->willReturn(false);
         $this->constructorArguments[0] = $config;
@@ -216,7 +244,10 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_no_results_category_stays_on_category_pages_when_enabled(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getNoResultsCategoryId')->willReturn(7);
         $config->method('isNoResultsOnCategoryPages')->willReturn(true);
         $this->constructorArguments[0] = $config;
@@ -229,6 +260,8 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_listing_config_for_search_filters_search_visibility_and_merges_direct_matches(): void
     {
+        $this->setUpFixture();
+
         $this->givenCatalogLimits('12,24,36', '24');
 
         $config = $this->sut->getConfig(ListingConfigViewModel::CONTEXT_SEARCH);
@@ -246,6 +279,8 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_listing_config_maps_facet_types_with_dropdown_default_and_price_slider(): void
     {
+        $this->setUpFixture();
+
         $this->config->method('getFacetFilters')->willReturn(['categories.lvl0', 'color', 'in_stock', 'price']);
         $this->config->method('getFacetTypes')->willReturn(['color' => ['type' => 'dropdown', 'searchable' => true]]);
         $this->schemaProvider->method('getFields')->willReturn([
@@ -271,7 +306,10 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_listing_config_never_contains_admin_api_key(): void
     {
-        $this->config->expects(self::never())->method('getApiKey');
+        $configMock = $this->createMock(TypeSenseConfigInterface::class);
+        $this->setUpFixture(config: $configMock);
+
+        $configMock->expects(self::never())->method('getApiKey');
         $this->givenCatalogLimits('12', '12');
 
         $config = $this->sut->getConfig(ListingConfigViewModel::CONTEXT_SEARCH);
@@ -286,9 +324,13 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_broken_virtual_rule_renders_an_empty_category_listing_instead_of_the_catalog(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $this->setUpFixture(registry: $registry, logger: $logger);
+
         $this->givenCategory(7, 'Rum', 'position');
         $this->listingFilterBuilder->method('build')->willThrowException(new \RuntimeException('bad rule'));
-        $this->logger->expects(self::once())->method('error');
+        $logger->expects(self::once())->method('error');
         $this->givenCatalogLimits('12', '12');
 
         $config = $this->sut->getConfig(ListingConfigViewModel::CONTEXT_CATEGORY);
@@ -299,6 +341,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_json_config_cannot_close_the_inline_script(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->givenCategory(7, '</script><script>alert(1)</script>', 'position');
         $this->listingFilterBuilder->method('build')->willReturn('category_ids:[7]');
         $this->givenCatalogLimits('12', '12');
@@ -311,6 +356,8 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_listing_is_enabled_per_context(): void
     {
+        $this->setUpFixture();
+
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isInstantSearchEnabled')->willReturn(true);
         $this->config->method('isReplaceCategoryPage')->willReturn(false);
@@ -321,6 +368,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_sort_options_are_limited_to_the_category_available_sort_by(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->givenCategory(42, 'Gin', 'price', ['price', 'position']);
         $this->givenCatalogLimits('12', '12');
 
@@ -334,6 +384,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_sort_options_stay_complete_without_or_with_a_disjoint_available_sort_by(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->givenCategory(42, 'Gin', 'position', ['rating']);
         $this->givenCatalogLimits('12', '12');
 
@@ -346,6 +399,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_with_an_empty_available_sort_by_keeps_every_sort_option(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->givenCategory(42, 'Gin', 'position', []);
         $this->givenCatalogLimits('12', '12');
 
@@ -358,6 +414,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_attribute_sort_option_follows_the_category_available_sort_by_and_default_sort(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->sortOptions = [
             ['label' => 'Relevance', 'value' => '', 'code' => 'position'],
             ['label' => 'Alkohol Vol.-%: High to Low', 'value' => 'volume_percent_sort:desc', 'code' => 'volume_percent'],
@@ -375,6 +434,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_default_sort_recommended_selects_the_recommended_option(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->sortOptions = [
             ['label' => 'Relevance', 'value' => '', 'code' => 'position'],
             ['label' => 'Recommended', 'value' => 'recommended_score:desc', 'code' => 'recommended'],
@@ -390,6 +452,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_sorts_by_fields_missing_from_the_live_collection_are_dropped_with_the_default_sort(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->collectionFields = ['price'];
         $this->sortOptions = [
             ['label' => 'Relevance', 'value' => '', 'code' => 'position'],
@@ -408,6 +473,8 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_unreadable_collection_schema_keeps_every_sort_option(): void
     {
+        $this->setUpFixture();
+
         $this->collectionFields = [];
         $this->givenCatalogLimits('12', '12');
 
@@ -418,11 +485,13 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_hidden_prices_remove_the_price_sorts(): void
     {
+        $this->setUpFixture();
+
         $sut = $this->getMockBuilder(ListingConfigViewModel::class)
             ->setConstructorArgs($this->constructorArguments)
             ->onlyMethods(['canShowPrices'])
             ->getMock();
-        $sut->method('canShowPrices')->willReturn(false);
+        $sut->expects(self::atLeastOnce())->method('canShowPrices')->willReturn(false);
         $this->givenCatalogLimits('12', '12');
 
         $config = $sut->getConfig(ListingConfigViewModel::CONTEXT_SEARCH);
@@ -433,11 +502,15 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_pages_start_with_the_facet_of_the_category_children_instead_of_the_category_tree_fields(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $categoryFacetResolver = $this->createMock(CategoryFacetResolver::class);
+        $this->setUpFixture(registry: $registry, categoryFacetResolver: $categoryFacetResolver);
+
         $category = $this->givenCategory(42, 'Gin', 'position');
         $this->givenColorAndCategoryTreeFacets();
         $categoryFacet = $this->categoryFacet();
-        $this->categoryFacetResolver->expects(self::never())->method('resolveForStoreRoot');
-        $this->categoryFacetResolver->method('resolve')->with($category, 1)->willReturn($categoryFacet);
+        $categoryFacetResolver->expects(self::never())->method('resolveForStoreRoot');
+        $categoryFacetResolver->method('resolve')->with($category, 1)->willReturn($categoryFacet);
         $this->givenCatalogLimits('12', '12');
 
         $facets = $this->sut->getConfig(ListingConfigViewModel::CONTEXT_CATEGORY)['facets'];
@@ -448,6 +521,9 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_without_children_gets_no_category_facet_at_all(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->givenCategory(7, 'Kräuter-Schnaps & Likör', 'position');
         $this->givenColorAndCategoryTreeFacets();
         $this->categoryFacetResolver->method('resolve')->willReturn(null);
@@ -460,8 +536,11 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_page_without_a_current_category_gets_no_category_facet(): void
     {
-        $this->categoryFacetResolver->expects(self::never())->method('resolve');
-        $this->categoryFacetResolver->expects(self::never())->method('resolveForStoreRoot');
+        $categoryFacetResolver = $this->createMock(CategoryFacetResolver::class);
+        $this->setUpFixture(categoryFacetResolver: $categoryFacetResolver);
+
+        $categoryFacetResolver->expects(self::never())->method('resolve');
+        $categoryFacetResolver->expects(self::never())->method('resolveForStoreRoot');
         $this->givenCatalogLimits('12', '12');
 
         self::assertSame([], $this->sut->getConfig(ListingConfigViewModel::CONTEXT_CATEGORY)['facets']);
@@ -469,16 +548,19 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_search_page_hides_facets_of_attributes_not_filterable_in_search_but_category_pages_keep_them(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $this->setUpFixture(registry: $registry);
+
         $this->givenCategory(42, 'Gin', 'position');
         $this->config->method('getFacetFilters')->willReturn(['color', 'taste']);
         $this->schemaProvider->method('getFields')->willReturn([
             ['name' => 'color', 'type' => 'string[]', 'facet' => true],
             ['name' => 'taste', 'type' => 'string[]', 'facet' => true],
         ]);
-        $color = $this->createMock(Attribute::class);
+        $color = $this->createStub(Attribute::class);
         $color->method('getId')->willReturn(93);
         $color->method('getData')->willReturnMap([['is_filterable_in_search', null, '0']]);
-        $taste = $this->createMock(Attribute::class);
+        $taste = $this->createStub(Attribute::class);
         $taste->method('getId')->willReturn(94);
         $taste->method('getData')->willReturnMap([['is_filterable_in_search', null, '1']]);
         $this->eavConfig->method('getAttribute')->willReturnCallback(
@@ -495,6 +577,10 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_page_drops_the_filters_hidden_for_that_category_but_keeps_its_category_facet(): void
     {
+        $registry = $this->createMock(Registry::class);
+        $categoryFacetResolver = $this->createMock(CategoryFacetResolver::class);
+        $this->setUpFixture(registry: $registry, categoryFacetResolver: $categoryFacetResolver);
+
         $category = $this->givenCategory(139, 'Geschenke für Männer', 'position');
         $this->config->method('getFacetFilters')->willReturn(['gift_for_man', 'gift_for_woman', 'taste']);
         $this->schemaProvider->method('getFields')->willReturn([
@@ -502,9 +588,9 @@ final class ListingConfigViewModelTest extends TestCase
             ['name' => 'gift_for_woman', 'type' => 'string[]', 'facet' => true],
             ['name' => 'taste', 'type' => 'string[]', 'facet' => true],
         ]);
-        $this->eavConfig->method('getAttribute')->willReturn($this->createMock(Attribute::class));
+        $this->eavConfig->method('getAttribute')->willReturn($this->createStub(Attribute::class));
         $categoryFacet = $this->categoryFacet();
-        $this->categoryFacetResolver->method('resolve')->with($category, 1)->willReturn($categoryFacet);
+        $categoryFacetResolver->method('resolve')->with($category, 1)->willReturn($categoryFacet);
         $this->hiddenFacets = [139 => ['gift_for_woman', 'category_ids']];
         $this->givenCatalogLimits('12', '12');
 
@@ -516,9 +602,11 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_search_page_ignores_category_filter_settings(): void
     {
+        $this->setUpFixture();
+
         $this->config->method('getFacetFilters')->willReturn(['taste']);
         $this->schemaProvider->method('getFields')->willReturn([['name' => 'taste', 'type' => 'string[]', 'facet' => true]]);
-        $taste = $this->createMock(Attribute::class);
+        $taste = $this->createStub(Attribute::class);
         $taste->method('getData')->willReturnMap([['is_filterable_in_search', null, '1']]);
         $this->eavConfig->method('getAttribute')->willReturn($taste);
         $this->hiddenFacets = [2 => ['taste']];
@@ -531,10 +619,13 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_search_pages_start_with_the_facet_of_the_top_level_categories(): void
     {
+        $categoryFacetResolver = $this->createMock(CategoryFacetResolver::class);
+        $this->setUpFixture(categoryFacetResolver: $categoryFacetResolver);
+
         $this->givenColorAndCategoryTreeFacets();
         $categoryFacet = $this->categoryFacet();
-        $this->categoryFacetResolver->expects(self::never())->method('resolve');
-        $this->categoryFacetResolver->method('resolveForStoreRoot')->with(2, 1)->willReturn($categoryFacet);
+        $categoryFacetResolver->expects(self::never())->method('resolve');
+        $categoryFacetResolver->method('resolveForStoreRoot')->with(2, 1)->willReturn($categoryFacet);
         $this->givenCatalogLimits('12', '12');
 
         $facets = $this->sut->getConfig(ListingConfigViewModel::CONTEXT_SEARCH)['facets'];
@@ -545,6 +636,8 @@ final class ListingConfigViewModelTest extends TestCase
 
     public function test_category_names_in_the_json_config_cannot_close_the_inline_script(): void
     {
+        $this->setUpFixture();
+
         $categoryFacet = $this->categoryFacet();
         $categoryFacet['values'] = [['value' => '9', 'label' => '</script><script>alert(1)</script>']];
         $this->categoryFacetResolver->method('resolveForStoreRoot')->willReturn($categoryFacet);
@@ -565,7 +658,7 @@ final class ListingConfigViewModelTest extends TestCase
             ['name' => 'categories.lvl0', 'type' => 'string[]', 'facet' => true],
             ['name' => 'categories.lvl1', 'type' => 'string[]', 'facet' => true],
         ]);
-        $this->eavConfig->method('getAttribute')->willReturn($this->createMock(Attribute::class));
+        $this->eavConfig->method('getAttribute')->willReturn($this->createStub(Attribute::class));
     }
 
     /** @return array<string, mixed> */
@@ -587,9 +680,9 @@ final class ListingConfigViewModelTest extends TestCase
     /**
      * @param list<string>|null $availableSortBy
      */
-    private function givenCategory(int $id, string $name, string $defaultSortBy, ?array $availableSortBy = null): Category&MockObject
+    private function givenCategory(int $id, string $name, string $defaultSortBy, ?array $availableSortBy = null): Category&Stub
     {
-        $category = $this->createMock(Category::class);
+        $category = $this->createStub(Category::class);
         $category->method('getId')->willReturn((string) $id);
         $category->method('getName')->willReturn($name);
         $category->method('getDefaultSortBy')->willReturn($defaultSortBy);

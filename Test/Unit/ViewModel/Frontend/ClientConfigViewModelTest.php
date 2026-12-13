@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\ViewModel\Frontend;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\ViewModel\Frontend\ClientConfigViewModel;
 
 final class ClientConfigViewModelTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
+    private TypeSenseConfigInterface&Stub $config;
     private ClientConfigViewModel $sut;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->config->method('getSearchProtocol')->willReturn('https');
         $this->config->method('getSearchHost')->willReturn('search.example.com');
         $this->config->method('getSearchPort')->willReturn(8108);
@@ -51,7 +51,7 @@ final class ClientConfigViewModelTest extends TestCase
 
     public function test_client_config_json_cannot_close_the_inline_script(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getSearchHost')->willReturn('</script><script>alert(1)</script>');
         $config->method('getSearchOnlyApiKey')->willReturn("key'&\"");
 

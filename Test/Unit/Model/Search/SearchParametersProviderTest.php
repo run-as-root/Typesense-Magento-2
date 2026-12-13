@@ -4,24 +4,26 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Search;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Search\SearchParametersProvider;
 
 final class SearchParametersProviderTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
+    private TypeSenseConfigInterface&Stub $config;
     private SearchParametersProvider $sut;
 
-    protected function setUp(): void
+    private function setUpFixture((TypeSenseConfigInterface&Stub)|null $config = null): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $config ?? $this->createStub(TypeSenseConfigInterface::class);
         $this->sut = new SearchParametersProvider($this->config);
     }
 
     public function test_returns_production_defaults(): void
     {
+        $this->setUpFixture();
+
         $this->configureDefaults(typoToleranceEnabled: true);
 
         self::assertSame(
@@ -44,13 +46,18 @@ final class SearchParametersProviderTest extends TestCase
 
     public function test_exhaustive_search_follows_the_store_config(): void
     {
-        $this->config->method('isExhaustiveSearchEnabled')->with(3)->willReturn(true);
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->setUpFixture($config);
+
+        $config->method('isExhaustiveSearchEnabled')->with(3)->willReturn(true);
 
         self::assertTrue($this->sut->getParameters(3)['exhaustive_search']);
     }
 
     public function test_typo_tolerance_off_sets_num_typos_zero(): void
     {
+        $this->setUpFixture();
+
         $this->configureDefaults(typoToleranceEnabled: false);
 
         self::assertSame(0, $this->sut->getParameters()['num_typos']);
@@ -58,9 +65,12 @@ final class SearchParametersProviderTest extends TestCase
 
     public function test_passes_store_id_to_config(): void
     {
-        $this->config->expects(self::once())->method('getTextMatchType')->with(3)->willReturn('sum_score');
-        $this->config->expects(self::once())->method('isTypoToleranceEnabled')->with(3)->willReturn(true);
-        $this->config->method('getSplitJoinTokens')->willReturn('off');
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->setUpFixture($config);
+
+        $config->expects(self::once())->method('getTextMatchType')->with(3)->willReturn('sum_score');
+        $config->expects(self::once())->method('isTypoToleranceEnabled')->with(3)->willReturn(true);
+        $config->method('getSplitJoinTokens')->willReturn('off');
 
         $parameters = $this->sut->getParameters(3);
 
@@ -70,16 +80,22 @@ final class SearchParametersProviderTest extends TestCase
 
     public function test_cache_parameters_empty_when_disabled(): void
     {
-        $this->config->method('isSearchCacheEnabled')->willReturn(false);
-        $this->config->expects(self::never())->method('getSearchCacheTtl');
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->setUpFixture($config);
+
+        $config->method('isSearchCacheEnabled')->willReturn(false);
+        $config->expects(self::never())->method('getSearchCacheTtl');
 
         self::assertSame([], $this->sut->getCacheParameters());
     }
 
     public function test_cache_parameters_cast_ttl(): void
     {
-        $this->config->method('isSearchCacheEnabled')->with(2)->willReturn(true);
-        $this->config->method('getSearchCacheTtl')->with(2)->willReturn(300);
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->setUpFixture($config);
+
+        $config->method('isSearchCacheEnabled')->with(2)->willReturn(true);
+        $config->method('getSearchCacheTtl')->with(2)->willReturn(300);
 
         self::assertSame(['use_cache' => true, 'cache_ttl' => 300], $this->sut->getCacheParameters(2));
     }

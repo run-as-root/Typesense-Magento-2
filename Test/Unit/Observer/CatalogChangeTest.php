@@ -23,7 +23,7 @@ final class CatalogChangeTest extends TestCase
 {
     public function test_realtime_cms_deletion_reindexes_the_committed_id(): void
     {
-        $page = $this->createMock(Page::class);
+        $page = $this->createStub(Page::class);
         $page->method('getId')->willReturn(12);
         $registry = $this->createMock(IndexerRegistry::class);
         $indexer = $this->createMock(IndexerInterface::class);
@@ -32,18 +32,18 @@ final class CatalogChangeTest extends TestCase
         $registry->method('get')->with('typesense_cms_page')->willReturn($indexer);
         $listener = new CatalogChange(
             $registry,
-            $this->createMock(StoreManagerInterface::class),
-            $this->createMock(TypeSenseConfigInterface::class),
-            $this->createMock(VirtualRuleCacheInvalidator::class),
-            $this->createMock(CategoryMerchandisingSync::class),
-            $this->createMock(LoggerInterface::class),
+            $this->createStub(StoreManagerInterface::class),
+            $this->createStub(TypeSenseConfigInterface::class),
+            $this->createStub(VirtualRuleCacheInvalidator::class),
+            $this->createStub(CategoryMerchandisingSync::class),
+            $this->createStub(LoggerInterface::class),
         );
         $listener->execute(new Observer(['event' => new Event(['object' => $page])]));
     }
 
     public function test_move_invalidates_both_parents_even_in_scheduled_mode(): void
     {
-        $category = $this->createMock(Category::class);
+        $category = $this->createStub(Category::class);
         $category->method('getId')->willReturn(4);
         $category->method('getParentId')->willReturn(6);
         $registry = $this->createMock(IndexerRegistry::class);
@@ -51,14 +51,14 @@ final class CatalogChangeTest extends TestCase
         $indexer->method('isScheduled')->willReturn(true);
         $indexer->expects(self::never())->method('reindexRow');
         $registry->method('get')->with('typesense_category')->willReturn($indexer);
-        $store = $this->createMock(StoreInterface::class);
+        $store = $this->createStub(StoreInterface::class);
         $store->method('getId')->willReturn(1);
         $store->method('getCode')->willReturn('default');
-        $stores = $this->createMock(StoreManagerInterface::class);
+        $stores = $this->createStub(StoreManagerInterface::class);
         $stores->method('getStores')->willReturn([$store]);
         $config = $this->createMock(TypeSenseConfigInterface::class);
         $config->method('isEnabled')->with(1)->willReturn(true);
-        $invalidator = $this->createMock(VirtualRuleCacheInvalidator::class);
+        $invalidator = $this->createStub(VirtualRuleCacheInvalidator::class);
         $ids = [];
         $invalidator->method('invalidate')->willReturnCallback(static function (int $id) use (&$ids): array {
             $ids[] = $id;
@@ -66,7 +66,14 @@ final class CatalogChangeTest extends TestCase
         });
         $sync = $this->createMock(CategoryMerchandisingSync::class);
         $sync->expects(self::once())->method('sync')->with(10, 1, 'default');
-        $listener = new CatalogChange($registry, $stores, $config, $invalidator, $sync, $this->createMock(LoggerInterface::class));
+        $listener = new CatalogChange(
+            $registry,
+            $stores,
+            $config,
+            $invalidator,
+            $sync,
+            $this->createStub(LoggerInterface::class),
+        );
         $event = new Event(['name' => 'category_move', 'category' => $category, 'prev_parent_id' => 3]);
         $listener->execute(new Observer(['event' => $event]));
         self::assertEqualsCanonicalizing([4, 6, 3], $ids);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product;
 
 use Magento\Framework\Event\ManagerInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
@@ -15,27 +15,29 @@ use RunAsRoot\TypeSense\Model\Listing\SortOptionProvider;
 
 final class ProductSchemaProviderTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private SortableAttributeProvider&MockObject $sortableAttributes;
-    private ManagerInterface&MockObject $eventManager;
-    private LoggerInterface&MockObject $logger;
-    private ProductSchemaProvider $sut;
+    private TypeSenseConfigInterface&Stub $config;
+    private SortableAttributeProvider&Stub $sortableAttributes;
+    private ManagerInterface&Stub $eventManager;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $this->sortableAttributes = $this->createMock(SortableAttributeProvider::class);
+        $this->sortableAttributes = $this->createStub(SortableAttributeProvider::class);
 
-        $this->eventManager = $this->createMock(ManagerInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->eventManager = $this->createStub(ManagerInterface::class);
+    }
 
-        $this->sut = new ProductSchemaProvider(
-            $this->config,
+    private function createSubject(
+        ?LoggerInterface $logger = null,
+        ?TypeSenseConfigInterface $config = null,
+    ): ProductSchemaProvider {
+        return new ProductSchemaProvider(
+            $config ?? $this->config,
             $this->sortableAttributes,
             $this->eventManager,
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
         );
     }
 
@@ -43,7 +45,7 @@ final class ProductSchemaProviderTest extends TestCase
     {
         $this->stubObserverFields([['name' => 'uvp_price', 'type' => 'float', 'optional' => true]]);
 
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         self::assertCount(1, array_keys(array_column($fields, 'name'), 'uvp_price', true));
         self::assertSame(
@@ -55,9 +57,10 @@ final class ProductSchemaProviderTest extends TestCase
     public function test_extension_field_duplicating_core_field_is_dropped_and_logged(): void
     {
         $this->stubObserverFields([['name' => 'price', 'type' => 'string']]);
-        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('price'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('price'));
 
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject($logger)->getFields();
 
         $priceFields = array_filter($fields, static fn (array $field): bool => $field['name'] === 'price');
         self::assertCount(1, $priceFields);
@@ -70,9 +73,10 @@ final class ProductSchemaProviderTest extends TestCase
             ['name' => 'uvp_price', 'type' => 'float'],
             ['name' => 'uvp_price', 'type' => 'string'],
         ]);
-        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('uvp_price'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('uvp_price'));
 
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject($logger)->getFields();
 
         self::assertCount(1, array_keys(array_column($fields, 'name'), 'uvp_price', true));
         self::assertSame('float', $this->findField($fields, 'uvp_price')['type']);
@@ -87,9 +91,10 @@ final class ProductSchemaProviderTest extends TestCase
             ['name' => 42, 'type' => 'float'],
             ['name' => 'uvp_price', 'type' => 'float'],
         ]);
-        $this->logger->expects(self::exactly(4))->method('warning');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly(4))->method('warning');
 
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject($logger)->getFields();
 
         self::assertSame(['name' => 'uvp_price', 'type' => 'float'], $fields[array_key_last($fields)]);
     }
@@ -101,9 +106,10 @@ final class ProductSchemaProviderTest extends TestCase
                 $data['transport']->setData('fields', 'uvp_price');
             },
         );
-        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('string'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('string'));
 
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject($logger)->getFields();
 
         self::assertSame('categories_text', $fields[array_key_last($fields)]['name']);
     }
@@ -120,15 +126,15 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_returns_array(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
-        self::assertIsArray($fields);
+        self::assertTrue(array_is_list($fields));
         self::assertNotEmpty($fields);
     }
 
     public function test_get_fields_contains_id_field(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
         $fieldNames = array_column($fields, 'name');
 
         self::assertContains('id', $fieldNames);
@@ -139,7 +145,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_product_id_as_int32(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'product_id');
         self::assertSame('int32', $field['type']);
@@ -147,7 +153,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_name_as_string(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'name');
         self::assertSame('string', $field['type']);
@@ -155,7 +161,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_sku_as_string(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'sku');
         self::assertSame('string', $field['type']);
@@ -163,7 +169,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_price_as_float(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'price');
         self::assertSame('float', $field['type']);
@@ -171,7 +177,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_final_and_regular_price_as_float_without_special_price(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         self::assertSame('float', $this->findField($fields, 'final_price')['type']);
         self::assertSame('float', $this->findField($fields, 'regular_price')['type']);
@@ -180,9 +186,10 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_schema_enables_nested_fields_and_declares_children_unindexed(): void
     {
-        $field = $this->findField($this->sut->getFields(), 'children');
+        $sut = $this->createSubject();
+        $field = $this->findField($sut->getFields(), 'children');
 
-        self::assertSame(['enable_nested_fields' => true], $this->sut->getCollectionSettings());
+        self::assertSame(['enable_nested_fields' => true], $sut->getCollectionSettings());
         self::assertSame('object[]', $field['type']);
         self::assertTrue($field['optional']);
         self::assertFalse($field['index']);
@@ -190,7 +197,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_categories_as_string_array(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'categories');
         self::assertSame('string[]', $field['type']);
@@ -198,7 +205,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_category_ids_as_faceted_int32_array(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'category_ids');
         self::assertSame('int32[]', $field['type']);
@@ -207,7 +214,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_hierarchical_category_facets(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
         $fieldNames = array_column($fields, 'name');
 
         self::assertContains('categories.lvl0', $fieldNames);
@@ -223,7 +230,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_in_stock_as_bool_facet(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'in_stock');
         self::assertSame('bool', $field['type']);
@@ -232,7 +239,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_is_new_is_an_optional_bool_facet_for_the_new_badge(): void
     {
-        $field = $this->findField($this->sut->getFields(), 'is_new');
+        $field = $this->findField($this->createSubject()->getFields(), 'is_new');
 
         self::assertSame('bool', $field['type']);
         self::assertTrue($field['facet'] ?? false);
@@ -241,7 +248,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_price_is_a_float_facet_for_the_price_slider_stats(): void
     {
-        $field = $this->findField($this->sut->getFields(), 'price');
+        $field = $this->findField($this->createSubject()->getFields(), 'price');
 
         self::assertSame('float', $field['type']);
         self::assertTrue($field['facet'] ?? false);
@@ -249,21 +256,21 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_in_stock_is_sortable_for_out_of_stock_last_listings(): void
     {
-        $field = $this->findField($this->sut->getFields(), 'in_stock');
+        $field = $this->findField($this->createSubject()->getFields(), 'in_stock');
 
         self::assertTrue($field['sort'] ?? false);
     }
 
     public function test_name_is_sortable_for_the_name_sort_options(): void
     {
-        $field = $this->findField($this->sut->getFields(), 'name');
+        $field = $this->findField($this->createSubject()->getFields(), 'name');
 
         self::assertTrue($field['sort'] ?? false);
     }
 
     public function test_every_offered_sort_option_sorts_by_a_sortable_field(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         foreach (SortOptionProvider::STATIC_OPTIONS as $option) {
             $clauses = $option['value'] === '' ? [] : explode(',', $option['value']);
@@ -281,9 +288,9 @@ final class ProductSchemaProviderTest extends TestCase
             'volume_percent' => 'float',
             'trade_name' => 'string',
         ]);
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->config->method('getAdditionalAttributes')->willReturn(['volume_percent']);
-        $sut = new ProductSchemaProvider($this->config, $this->sortableAttributes, $this->eventManager, $this->logger);
+        $sut = $this->createSubject();
 
         $fields = $sut->getFields();
 
@@ -301,7 +308,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_type_id_as_string_facet(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'type_id');
         self::assertSame('string', $field['type']);
@@ -310,7 +317,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_visibility_as_int32(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'visibility');
         self::assertSame('int32', $field['type']);
@@ -318,7 +325,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_created_at_as_int64(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'created_at');
         self::assertSame('int64', $field['type']);
@@ -326,7 +333,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_updated_at_as_int64(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'updated_at');
         self::assertSame('int64', $field['type']);
@@ -334,7 +341,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_description_as_optional_string(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'description');
         self::assertSame('string', $field['type']);
@@ -343,7 +350,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_short_description_as_optional_string(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'short_description');
         self::assertSame('string', $field['type']);
@@ -352,7 +359,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_url_as_string(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'url');
         self::assertSame('string', $field['type']);
@@ -360,7 +367,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_image_url_as_string(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'image_url');
         self::assertSame('string', $field['type']);
@@ -368,7 +375,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_sales_count_as_int32(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'sales_count');
         self::assertSame('int32', $field['type']);
@@ -376,7 +383,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_recommended_score_is_an_optional_int32(): void
     {
-        $field = $this->findField($this->sut->getFields(), 'recommended_score');
+        $field = $this->findField($this->createSubject()->getFields(), 'recommended_score');
 
         self::assertSame('int32', $field['type']);
         self::assertTrue($field['optional']);
@@ -384,7 +391,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_cross_sell_ids_are_an_optional_int32_array(): void
     {
-        $field = $this->findField($this->sut->getFields(), 'crosssell_ids');
+        $field = $this->findField($this->createSubject()->getFields(), 'crosssell_ids');
 
         self::assertSame('int32[]', $field['type']);
         self::assertTrue($field['optional']);
@@ -393,7 +400,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_rating_summary_as_int32(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'rating_summary');
         self::assertSame('int32', $field['type']);
@@ -401,7 +408,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_contains_review_count_as_int32(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         $field = $this->findField($fields, 'review_count');
         self::assertSame('int32', $field['type']);
@@ -409,10 +416,10 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_includes_additional_attributes_as_optional_facet_string_arrays(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['color', 'size']);
 
-        $sut = new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger);
+        $sut = $this->createSubject(config: $config);
         $fields = $sut->getFields();
 
         // Composite parents hold their children's values too, so even a single select can have several.
@@ -429,10 +436,10 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_additional_attributes_named_like_core_fields_do_not_duplicate_them(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['short_description', 'color', 'price']);
 
-        $sut = new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger);
+        $sut = $this->createSubject(config: $config);
         $fields = $sut->getFields();
         $fieldNames = array_column($fields, 'name');
 
@@ -444,7 +451,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_additional_attributes_named_like_late_core_fields_do_not_duplicate_them(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(
             ['categories_text', 'name_decompounded', 'embedding', 'is_new', 'category_ids', 'children', 'children_text', 'color'],
         );
@@ -452,7 +459,7 @@ final class ProductSchemaProviderTest extends TestCase
         $config->method('isConversationalSearchEnabled')->willReturn(true);
         $config->method('getEmbeddingFields')->willReturn(['name']);
 
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
         $fieldNames = array_column($fields, 'name');
 
         self::assertSame($fieldNames, array_values(array_unique($fieldNames)));
@@ -462,23 +469,23 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_reserved_fields_cover_every_core_field_with_all_features_enabled(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
         $config->method('isGermanDecompoundingEnabled')->willReturn(true);
         $config->method('isConversationalSearchEnabled')->willReturn(true);
         $config->method('getEmbeddingFields')->willReturn(['name']);
 
-        $fieldNames = array_column((new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields(), 'name');
+        $fieldNames = array_column($this->createSubject(config: $config)->getFields(), 'name');
 
         self::assertEqualsCanonicalizing($fieldNames, ProductSchemaProvider::RESERVED_FIELDS);
     }
 
     public function test_get_fields_returns_no_additional_attribute_fields_when_none_configured(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
 
-        $sut = new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger);
+        $sut = $this->createSubject(config: $config);
         $fieldNames = array_column($sut->getFields(), 'name');
 
         $coreNames = ['id', 'product_id', 'name', 'sku', 'url', 'image_url', 'price',
@@ -492,12 +499,12 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_includes_embedding_when_conversational_enabled(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->config->method('isConversationalSearchEnabled')->willReturn(true);
         $this->config->method('getEmbeddingFields')->willReturn(['name', 'description']);
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $sut = new ProductSchemaProvider($this->config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger);
+        $sut = $this->createSubject();
         $fields = $sut->getFields();
         $fieldNames = array_column($fields, 'name');
 
@@ -510,11 +517,11 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_get_fields_excludes_embedding_when_conversational_disabled(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->config->method('isConversationalSearchEnabled')->willReturn(false);
         $this->config->method('getAdditionalAttributes')->willReturn([]);
 
-        $sut = new ProductSchemaProvider($this->config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger);
+        $sut = $this->createSubject();
         $fields = $sut->getFields();
         $fieldNames = array_column($fields, 'name');
 
@@ -536,7 +543,7 @@ final class ProductSchemaProviderTest extends TestCase
                     'model_config' => ['model_name' => 'ts/multilingual-e5-small'],
                 ],
             ],
-            $this->findField($this->sut->getFields(), 'embedding'),
+            $this->findField($this->createSubject()->getFields(), 'embedding'),
         );
     }
 
@@ -547,16 +554,17 @@ final class ProductSchemaProviderTest extends TestCase
         $this->config->method('getEmbeddingFields')->willReturn(['name']);
         $this->config->method('getEmbeddingModel')->willReturn('ts/all-MiniLM-L12-v2');
 
-        self::assertContains('embedding', array_column($this->sut->getFields(), 'name'));
+        self::assertContains('embedding', array_column($this->createSubject()->getFields(), 'name'));
     }
 
     public function test_no_embedding_field_without_embedding_source_fields(): void
     {
         $this->config->method('isHybridSearchEnabled')->willReturn(true);
         $this->config->method('getEmbeddingFields')->willReturn([]);
-        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('embedding'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('embedding'));
 
-        self::assertNotContains('embedding', array_column($this->sut->getFields(), 'name'));
+        self::assertNotContains('embedding', array_column($this->createSubject($logger)->getFields(), 'name'));
     }
 
     public function test_embedding_source_field_missing_from_the_schema_is_dropped_and_logged(): void
@@ -564,10 +572,13 @@ final class ProductSchemaProviderTest extends TestCase
         $this->config->method('isHybridSearchEnabled')->willReturn(true);
         $this->config->method('isGermanDecompoundingEnabled')->willReturn(false);
         $this->config->method('getEmbeddingFields')->willReturn(['name', 'name_decompounded', 'price']);
-        $this->logger->expects(self::once())->method('warning')
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')
             ->with(self::logicalAnd(self::stringContains('name_decompounded'), self::stringContains('price')));
 
-        self::assertSame(['name'], $this->findField($this->sut->getFields(), 'embedding')['embed']['from']);
+        $sut = $this->createSubject($logger);
+
+        self::assertSame(['name'], $this->findField($sut->getFields(), 'embedding')['embed']['from']);
     }
 
     public function test_extension_field_can_be_an_embedding_source_field(): void
@@ -575,11 +586,12 @@ final class ProductSchemaProviderTest extends TestCase
         $this->stubObserverFields([['name' => 'deepest_category', 'type' => 'string', 'optional' => true]]);
         $this->config->method('isHybridSearchEnabled')->willReturn(true);
         $this->config->method('getEmbeddingFields')->willReturn(['deepest_category', 'name']);
-        $this->logger->expects(self::never())->method('warning');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
 
         self::assertSame(
             ['deepest_category', 'name'],
-            $this->findField($this->sut->getFields(), 'embedding')['embed']['from'],
+            $this->findField($this->createSubject($logger)->getFields(), 'embedding')['embed']['from'],
         );
     }
 
@@ -587,18 +599,19 @@ final class ProductSchemaProviderTest extends TestCase
     {
         $this->config->method('isHybridSearchEnabled')->willReturn(true);
         $this->config->method('getEmbeddingFields')->willReturn(['name_decompounded', 'unknown']);
-        $this->logger->expects(self::once())->method('warning')->with(self::stringContains('name_decompounded'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('name_decompounded'));
 
-        self::assertNotContains('embedding', array_column($this->sut->getFields(), 'name'));
+        self::assertNotContains('embedding', array_column($this->createSubject($logger)->getFields(), 'name'));
     }
 
     public function test_only_full_text_searchable_fields_get_stem_flag_when_enabled(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['color']);
         $config->method('isStemEnabled')->willReturn(true);
         $config->method('isGermanDecompoundingEnabled')->willReturn(true);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         $stemmed = ['name', 'description', 'short_description', 'categories_text', 'name_decompounded', 'children_text'];
         foreach ($stemmed as $name) {
@@ -614,18 +627,18 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_stem_flag_absent_when_disabled(): void
     {
-        $fields = $this->sut->getFields();
+        $fields = $this->createSubject()->getFields();
 
         self::assertArrayNotHasKey('stem', $this->findField($fields, 'name'));
     }
 
     public function test_configured_stem_fields_are_stemmed(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['color_group', 'material']);
         $config->method('isStemEnabled')->willReturn(true);
         $config->method('getStemFields')->willReturn(['material']);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         self::assertTrue($this->findField($fields, 'material')['stem']);
         self::assertArrayNotHasKey('stem', $this->findField($fields, 'color_group'));
@@ -633,33 +646,33 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_stem_fields_are_ignored_when_stemming_is_off(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['color_group', 'material']);
         $config->method('isStemEnabled')->willReturn(false);
         $config->method('getStemFields')->willReturn(['material']);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         self::assertArrayNotHasKey('stem', $this->findField($fields, 'material'));
     }
 
     public function test_sku_can_opt_into_stemming(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
         $config->method('isStemEnabled')->willReturn(true);
         $config->method('getStemFields')->willReturn(['sku']);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         self::assertTrue($this->findField($fields, 'sku')['stem']);
     }
 
     public function test_infix_flag_only_on_configured_fields(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
         $config->method('isInfixEnabled')->willReturn(true);
         $config->method('getInfixFields')->willReturn(['name', 'price']);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         self::assertTrue($this->findField($fields, 'name')['infix']);
         self::assertArrayNotHasKey('infix', $this->findField($fields, 'sku'));
@@ -668,7 +681,7 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_extension_fields_get_infix_and_stem_flags_like_core_fields(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
         $config->method('isInfixEnabled')->willReturn(true);
         $config->method('getInfixFields')->willReturn(['uvp_label']);
@@ -677,7 +690,7 @@ final class ProductSchemaProviderTest extends TestCase
             ['name' => 'uvp_label', 'type' => 'string', 'optional' => true],
             ['name' => 'uvp_price', 'optional' => true],
         ]);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         self::assertTrue($this->findField($fields, 'uvp_label')['infix']);
         self::assertArrayNotHasKey('infix', $this->findField($fields, 'uvp_price'));
@@ -685,23 +698,24 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_infix_flag_absent_when_disabled(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
         $config->method('isInfixEnabled')->willReturn(false);
         $config->method('getInfixFields')->willReturn(['name']);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         self::assertArrayNotHasKey('infix', $this->findField($fields, 'name'));
     }
 
     public function test_schema_has_name_decompounded_only_when_enabled(): void
     {
-        self::assertNotContains('name_decompounded', array_column($this->sut->getFields(), 'name'));
+        $sut = $this->createSubject();
+        self::assertNotContains('name_decompounded', array_column($sut->getFields(), 'name'));
 
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
         $config->method('isGermanDecompoundingEnabled')->willReturn(true);
-        $fields = (new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields();
+        $fields = $this->createSubject(config: $config)->getFields();
 
         self::assertSame(
             ['name' => 'name_decompounded', 'type' => 'string', 'optional' => true],
@@ -711,14 +725,14 @@ final class ProductSchemaProviderTest extends TestCase
 
     public function test_name_decompounded_gets_stem_and_infix_flags(): void
     {
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
         $config->method('isGermanDecompoundingEnabled')->willReturn(true);
         $config->method('isStemEnabled')->willReturn(true);
         $config->method('isInfixEnabled')->willReturn(true);
         $config->method('getInfixFields')->willReturn(['name_decompounded']);
 
-        $field = $this->findField((new ProductSchemaProvider($config, $this->createMock(SortableAttributeProvider::class), $this->eventManager, $this->logger))->getFields(), 'name_decompounded');
+        $field = $this->findField($this->createSubject(config: $config)->getFields(), 'name_decompounded');
 
         self::assertTrue($field['stem']);
         self::assertTrue($field['infix']);
@@ -728,7 +742,7 @@ final class ProductSchemaProviderTest extends TestCase
     {
         self::assertSame(
             ['name' => 'children_text', 'type' => 'string[]', 'optional' => true],
-            $this->findField($this->sut->getFields(), 'children_text'),
+            $this->findField($this->createSubject()->getFields(), 'children_text'),
         );
     }
 

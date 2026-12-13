@@ -19,7 +19,7 @@ final class RegisterModuleForHyvaConfigTest extends TestCase
         $registrar->method('getPath')
             ->with(ComponentRegistrar::MODULE, 'RunAsRoot_TypeSense')
             ->willReturn('/var/www/html/vendor/run-as-root/magento2-typesense');
-        $directoryList = $this->createMock(DirectoryList::class);
+        $directoryList = $this->createStub(DirectoryList::class);
         $directoryList->method('getRoot')->willReturn('/var/www/html');
         $config = new DataObject(['extensions' => [['src' => 'vendor/hyva-themes/other']]]);
 

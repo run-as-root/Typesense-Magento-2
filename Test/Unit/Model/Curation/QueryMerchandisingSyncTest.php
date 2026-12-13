@@ -6,6 +6,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Curation;
 
 use Magento\Framework\Exception\NoSuchEntityException;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
@@ -18,33 +19,39 @@ use RunAsRoot\TypeSense\Model\Curation\QueryMerchandisingSync;
 final class QueryMerchandisingSyncTest extends TestCase
 {
     private OverrideManagerInterface&MockObject $overrideManager;
-    private CollectionNameResolverInterface&MockObject $collectionNameResolver;
-    private QueryMerchandisingRepositoryInterface&MockObject $repository;
-    private LoggerInterface&MockObject $logger;
+    private CollectionNameResolverInterface&Stub $collectionNameResolver;
+    private QueryMerchandisingRepositoryInterface&Stub $repository;
     private bool $enabled = true;
     private QueryMerchandisingSync $sut;
 
-    protected function setUp(): void
-    {
+    private function setUpFixture(
+        (CollectionNameResolverInterface&Stub)|null $collectionNameResolver = null,
+        (QueryMerchandisingRepositoryInterface&Stub)|null $repository = null,
+    ): void {
         $this->overrideManager = $this->createMock(OverrideManagerInterface::class);
-        $this->collectionNameResolver = $this->createMock(CollectionNameResolverInterface::class);
-        $this->repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->collectionNameResolver = $collectionNameResolver
+            ?? $this->createStub(CollectionNameResolverInterface::class);
+        $this->repository = $repository ?? $this->createStub(QueryMerchandisingRepositoryInterface::class);
+        $logger = $this->createStub(LoggerInterface::class);
 
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('isQueryMerchandiserEnabled')->willReturnCallback(fn() => $this->enabled);
         $this->sut = new QueryMerchandisingSync(
             $this->overrideManager,
             $this->collectionNameResolver,
             $this->repository,
-            $this->logger,
+            $logger,
             $config,
         );
     }
 
     public function test_sync_active_rule_calls_create_override_with_correct_payload(): void
     {
-        $queryRule = $this->createMock(QueryMerchandisingInterface::class);
+        $collectionNameResolver = $this->createMock(CollectionNameResolverInterface::class);
+        $repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
+        $this->setUpFixture(collectionNameResolver: $collectionNameResolver, repository: $repository);
+
+        $queryRule = $this->createStub(QueryMerchandisingInterface::class);
         $queryRule->method('isActive')->willReturn(true);
         $queryRule->method('getStoreId')->willReturn(1);
         $queryRule->method('getQuery')->willReturn('red shoes');
@@ -52,8 +59,8 @@ final class QueryMerchandisingSyncTest extends TestCase
         $queryRule->method('getIncludes')->willReturn([['id' => 101, 'position' => 1]]);
         $queryRule->method('getExcludes')->willReturn([['id' => '202']]);
 
-        $this->repository->method('getById')->with(5)->willReturn($queryRule);
-        $this->collectionNameResolver->method('resolve')
+        $repository->method('getById')->with(5)->willReturn($queryRule);
+        $collectionNameResolver->method('resolve')
             ->with('product', 'default', 1)
             ->willReturn('rar_products_default');
 
@@ -75,10 +82,13 @@ final class QueryMerchandisingSyncTest extends TestCase
 
     public function test_sync_inactive_rule_calls_delete_override(): void
     {
-        $queryRule = $this->createMock(QueryMerchandisingInterface::class);
+        $repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
+        $this->setUpFixture(repository: $repository);
+
+        $queryRule = $this->createStub(QueryMerchandisingInterface::class);
         $queryRule->method('isActive')->willReturn(false);
 
-        $this->repository->method('getById')->with(7)->willReturn($queryRule);
+        $repository->method('getById')->with(7)->willReturn($queryRule);
         $this->collectionNameResolver->method('resolve')->willReturn('rar_products_german');
 
         $this->overrideManager->expects(self::never())->method('createOverride');
@@ -91,7 +101,10 @@ final class QueryMerchandisingSyncTest extends TestCase
 
     public function test_sync_nonexistent_rule_catches_exception_and_deletes_override(): void
     {
-        $this->repository->method('getById')->with(99)
+        $repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
+        $this->setUpFixture(repository: $repository);
+
+        $repository->method('getById')->with(99)
             ->willThrowException(new NoSuchEntityException());
 
         $this->collectionNameResolver->method('resolve')->willReturn('rar_products_default');
@@ -106,7 +119,10 @@ final class QueryMerchandisingSyncTest extends TestCase
 
     public function test_override_id_format_is_correct(): void
     {
-        $queryRule = $this->createMock(QueryMerchandisingInterface::class);
+        $repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
+        $this->setUpFixture(repository: $repository);
+
+        $queryRule = $this->createStub(QueryMerchandisingInterface::class);
         $queryRule->method('isActive')->willReturn(true);
         $queryRule->method('getStoreId')->willReturn(3);
         $queryRule->method('getQuery')->willReturn('test');
@@ -114,7 +130,7 @@ final class QueryMerchandisingSyncTest extends TestCase
         $queryRule->method('getIncludes')->willReturn([]);
         $queryRule->method('getExcludes')->willReturn([]);
 
-        $this->repository->method('getById')->with(42)->willReturn($queryRule);
+        $repository->method('getById')->with(42)->willReturn($queryRule);
         $this->collectionNameResolver->method('resolve')->willReturn('rar_products_en_us');
 
         $this->overrideManager->expects(self::once())
@@ -126,7 +142,10 @@ final class QueryMerchandisingSyncTest extends TestCase
 
     public function test_sync_writes_to_target_collection_instead_of_alias_when_given(): void
     {
-        $queryRule = $this->createMock(QueryMerchandisingInterface::class);
+        $repository = $this->createMock(QueryMerchandisingRepositoryInterface::class);
+        $this->setUpFixture(repository: $repository);
+
+        $queryRule = $this->createStub(QueryMerchandisingInterface::class);
         $queryRule->method('isActive')->willReturn(true);
         $queryRule->method('getStoreId')->willReturn(3);
         $queryRule->method('getQuery')->willReturn('gin');
@@ -134,7 +153,7 @@ final class QueryMerchandisingSyncTest extends TestCase
         $queryRule->method('getIncludes')->willReturn([]);
         $queryRule->method('getExcludes')->willReturn([]);
 
-        $this->repository->method('getById')->with(11)->willReturn($queryRule);
+        $repository->method('getById')->with(11)->willReturn($queryRule);
         $this->collectionNameResolver->method('resolve')->willReturn('rar_product_de');
 
         $this->overrideManager->expects(self::once())
@@ -146,8 +165,10 @@ final class QueryMerchandisingSyncTest extends TestCase
 
     public function test_disabling_merchandising_removes_an_active_override(): void
     {
+        $this->setUpFixture();
+
         $this->enabled = false;
-        $rule = $this->createMock(QueryMerchandisingInterface::class);
+        $rule = $this->createStub(QueryMerchandisingInterface::class);
         $rule->method('isActive')->willReturn(true);
         $rule->method('getStoreId')->willReturn(2);
         $this->repository->method('getById')->willReturn($rule);

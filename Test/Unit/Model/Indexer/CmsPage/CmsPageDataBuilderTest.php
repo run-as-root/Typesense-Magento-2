@@ -7,31 +7,31 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\CmsPage;
 use Magento\Cms\Model\Page;
 use Magento\Cms\Model\ResourceModel\Page\Collection as PageCollection;
 use Magento\Cms\Model\ResourceModel\Page\CollectionFactory as PageCollectionFactory;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Indexer\CmsPage\CmsPageDataBuilder;
 
 final class CmsPageDataBuilderTest extends TestCase
 {
-    private PageCollectionFactory&MockObject $collectionFactory;
-    private LoggerInterface&MockObject $logger;
-    private CmsPageDataBuilder $sut;
+    private PageCollectionFactory&Stub $collectionFactory;
 
     protected function setUp(): void
     {
-        $this->collectionFactory = $this->createMock(PageCollectionFactory::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->collectionFactory = $this->createStub(PageCollectionFactory::class);
+    }
 
-        $this->sut = new CmsPageDataBuilder(
+    private function createSubject(?LoggerInterface $logger = null): CmsPageDataBuilder
+    {
+        return new CmsPageDataBuilder(
             $this->collectionFactory,
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
         );
     }
 
     public function test_build_returns_document_with_core_fields(): void
     {
-        $page = $this->createPageMock(
+        $page = $this->createPage(
             id: 10,
             title: 'About Us',
             content: 'We are a company.',
@@ -39,7 +39,7 @@ final class CmsPageDataBuilderTest extends TestCase
             isActive: true,
         );
 
-        $document = $this->sut->build($page, 1);
+        $document = $this->createSubject()->build($page, 1);
 
         self::assertSame('10', $document['id']);
         self::assertSame(10, $document['page_id']);
@@ -51,22 +51,22 @@ final class CmsPageDataBuilderTest extends TestCase
 
     public function test_build_strips_html_from_content(): void
     {
-        $page = $this->createPageMock(
+        $page = $this->createPage(
             content: '<p>Our <strong>mission</strong> is to serve.</p>',
         );
 
-        $document = $this->sut->build($page, 1);
+        $document = $this->createSubject()->build($page, 1);
 
         self::assertSame('Our mission is to serve.', $document['content']);
     }
 
     public function test_build_drops_script_and_style_contents(): void
     {
-        $page = $this->createPageMock(
+        $page = $this->createPage(
             content: '<style>.a{color:red}</style><p>Visible</p><script>window.x = 1;</script> text',
         );
 
-        $document = $this->sut->build($page, 1);
+        $document = $this->createSubject()->build($page, 1);
 
         self::assertSame('Visible text', $document['content']);
     }
@@ -77,10 +77,11 @@ final class CmsPageDataBuilderTest extends TestCase
         $page->method('getId')->willReturn(7);
         $page->method('getContent')->willThrowException(new \TypeError('Cannot access offset of type string on string'));
         $page->method('getData')->with('content')->willReturn('<p>Stored text</p>');
-        $this->logger->expects(self::once())->method('warning')
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')
             ->with(self::stringContains('CMS page 7'));
 
-        $document = $this->sut->build($page, 1);
+        $document = $this->createSubject($logger)->build($page, 1);
 
         self::assertSame('Stored text', $document['content']);
     }
@@ -96,7 +97,7 @@ final class CmsPageDataBuilderTest extends TestCase
 
         $collection->method('addFieldToFilter');
 
-        $this->sut->getPageCollection([], 3);
+        $this->createSubject()->getPageCollection([], 3);
     }
 
     public function test_get_page_collection_filters_active_pages(): void
@@ -110,7 +111,7 @@ final class CmsPageDataBuilderTest extends TestCase
             ->method('addFieldToFilter')
             ->with('is_active', 1);
 
-        $this->sut->getPageCollection([], 1);
+        $this->createSubject()->getPageCollection([], 1);
     }
 
     public function test_get_page_collection_filters_by_entity_ids_when_provided(): void
@@ -126,7 +127,7 @@ final class CmsPageDataBuilderTest extends TestCase
                 return $collection;
             });
 
-        $this->sut->getPageCollection([1, 2, 3], 1);
+        $this->createSubject()->getPageCollection([1, 2, 3], 1);
     }
 
     public function test_get_page_collection_does_not_filter_entity_ids_when_empty(): void
@@ -141,20 +142,20 @@ final class CmsPageDataBuilderTest extends TestCase
             ->method('addFieldToFilter')
             ->with('is_active', 1);
 
-        $this->sut->getPageCollection([], 1);
+        $this->createSubject()->getPageCollection([], 1);
     }
 
     /**
-     * @return Page&MockObject
+     * @return Page&Stub
      */
-    private function createPageMock(
+    private function createPage(
         int $id = 1,
         string $title = 'Test Page',
         string $content = 'Test content.',
         string $identifier = 'test-page',
         bool $isActive = true,
-    ): Page&MockObject {
-        $page = $this->createMock(Page::class);
+    ): Page&Stub {
+        $page = $this->createStub(Page::class);
         $page->method('getId')->willReturn($id);
         $page->method('getTitle')->willReturn($title);
         $page->method('getContent')->willReturn($content);

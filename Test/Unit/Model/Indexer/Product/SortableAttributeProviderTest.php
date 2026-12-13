@@ -8,21 +8,18 @@ use Magento\Catalog\Model\Product;
 use Magento\Eav\Model\Config as EavConfig;
 use Magento\Eav\Model\Entity\Attribute;
 use Magento\Eav\Model\Entity\Attribute\Source\SourceInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\SortableAttributeProvider;
 
 final class SortableAttributeProviderTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private EavConfig&MockObject $eavConfig;
-    private SortableAttributeProvider $sut;
+    private EavConfig&Stub $eavConfig;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->eavConfig = $this->createMock(EavConfig::class);
+        $this->eavConfig = $this->createStub(EavConfig::class);
         $attributes = [
             'volume_percent' => $this->createAttribute(247, 'select', 'int', ['8.0 %', '40.0 %', '4,5 %']),
             'taste' => $this->createAttribute(250, 'select', 'int', ['mild', '12 Jahre']),
@@ -33,12 +30,20 @@ final class SortableAttributeProviderTest extends TestCase
         $this->eavConfig->method('getAttribute')->willReturnCallback(
             static fn (string $entityType, string $code): Attribute => $attributes[$code] ?? $attributes['unknown'],
         );
-        $this->sut = new SortableAttributeProvider($this->config, $this->eavConfig);
+    }
+
+    private function createSubject(?TypeSenseConfigInterface $config = null): SortableAttributeProvider
+    {
+        return new SortableAttributeProvider(
+            $config ?? $this->createStub(TypeSenseConfigInterface::class),
+            $this->eavConfig,
+        );
     }
 
     public function test_sortable_attributes_come_from_the_configured_attribute_sort_options(): void
     {
-        $this->config->method('getSortOptionKeys')->with(2)->willReturn([
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getSortOptionKeys')->with(2)->willReturn([
             'relevance', 'attr:volume_percent:asc', 'attr:volume_percent:desc', 'attr:taste:asc',
             'attr:bottle_size:desc', 'attr:trade_name:asc', 'attr:unknown:asc', 'attr:name:asc', 'attr:bad code:asc',
             'attr:color:sideways',
@@ -46,7 +51,7 @@ final class SortableAttributeProviderTest extends TestCase
 
         self::assertSame(
             ['volume_percent' => 'float', 'taste' => 'string', 'bottle_size' => 'float', 'trade_name' => 'string'],
-            $this->sut->getSortableAttributes(2),
+            $this->createSubject($config)->getSortableAttributes(2),
         );
     }
 
@@ -60,57 +65,68 @@ final class SortableAttributeProviderTest extends TestCase
 
     public function test_numeric_sort_field_holds_the_number_of_the_own_value(): void
     {
-        $this->config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc']);
+
+        $sut = $this->createSubject($config);
 
         self::assertSame(
             ['volume_percent_sort' => 40.0],
-            $this->sut->buildSortFields(['volume_percent' => ['40.0 %']], ['volume_percent' => ['40.0 %', '4,5 %']], 1),
+            $sut->buildSortFields(['volume_percent' => ['40.0 %']], ['volume_percent' => ['40.0 %', '4,5 %']], 1),
         );
     }
 
     public function test_composite_product_without_an_own_value_takes_the_lowest_child_value(): void
     {
-        $this->config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc', 'attr:trade_name:asc']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc', 'attr:trade_name:asc']);
+
+        $sut = $this->createSubject($config);
 
         self::assertSame(
             ['volume_percent_sort' => 4.5, 'trade_name_sort' => 'Jagertee'],
-            $this->sut->buildSortFields([], ['volume_percent' => ['40.0 %', '4,5 %'], 'trade_name' => ['Likör', 'Jagertee']], 1),
+            $sut->buildSortFields([], ['volume_percent' => ['40.0 %', '4,5 %'], 'trade_name' => ['Likör', 'Jagertee']], 1),
         );
     }
 
     public function test_values_that_are_no_numbers_are_left_out_of_a_numeric_sort_field(): void
     {
-        $this->config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc', 'attr:bottle_size:asc']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc', 'attr:bottle_size:asc']);
+
+        $sut = $this->createSubject($config);
 
         self::assertSame(
             ['bottle_size_sort' => 0.7],
-            $this->sut->buildSortFields(['volume_percent' => ['alkoholfrei'], 'bottle_size' => ['0.7000']], [], 1),
+            $sut->buildSortFields(['volume_percent' => ['alkoholfrei'], 'bottle_size' => ['0.7000']], [], 1),
         );
     }
 
     public function test_no_sort_field_without_any_value(): void
     {
-        $this->config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getSortOptionKeys')->willReturn(['attr:volume_percent:asc']);
 
-        self::assertSame([], $this->sut->buildSortFields([], [], 1));
+        self::assertSame([], $this->createSubject($config)->buildSortFields([], [], 1));
     }
 
     public function test_store_label_of_a_sortable_attribute(): void
     {
-        self::assertSame('Alkohol Vol.-%', $this->sut->getStoreLabel('volume_percent', 2));
-        self::assertNull($this->sut->getStoreLabel('unknown', 2));
+        $sut = $this->createSubject();
+        self::assertSame('Alkohol Vol.-%', $sut->getStoreLabel('volume_percent', 2));
+        self::assertNull($sut->getStoreLabel('unknown', 2));
     }
 
     /** @param list<string> $optionLabels */
-    private function createAttribute(?int $id, string $input, string $backendType, array $optionLabels = []): Attribute&MockObject
+    private function createAttribute(?int $id, string $input, string $backendType, array $optionLabels = []): Attribute&Stub
     {
         $options = [['value' => '', 'label' => ' ']];
         foreach ($optionLabels as $i => $label) {
             $options[] = ['value' => (string) ($i + 1), 'label' => $label];
         }
-        $source = $this->createMock(SourceInterface::class);
+        $source = $this->createStub(SourceInterface::class);
         $source->method('getAllOptions')->willReturn($options);
-        $attribute = $this->createMock(Attribute::class);
+        $attribute = $this->createStub(Attribute::class);
         $attribute->method('getId')->willReturn($id);
         $attribute->method('getFrontendInput')->willReturn($input);
         $attribute->method('getBackendType')->willReturn($backendType);

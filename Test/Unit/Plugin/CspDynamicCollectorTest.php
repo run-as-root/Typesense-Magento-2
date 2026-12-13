@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Plugin;
 
 use Magento\Csp\Model\Policy\FetchPolicy;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Plugin\CspDynamicCollector;
 
 final class CspDynamicCollectorTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
+    private TypeSenseConfigInterface&Stub $config;
     private CspDynamicCollector $subject;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->subject = new CspDynamicCollector($this->config);
     }
 

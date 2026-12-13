@@ -19,20 +19,23 @@ final class DocumentDeleterTest extends TestCase
 {
     private TypeSenseClientFactory&MockObject $clientFactory;
     private Collections&MockObject $collections;
-    private LoggerInterface&MockObject $logger;
-    private DocumentDeleter $sut;
 
     protected function setUp(): void
     {
         $this->clientFactory = $this->createMock(TypeSenseClientFactory::class);
         $this->collections = $this->createMock(Collections::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->collections = $this->collections;
         $this->clientFactory->method('create')->with(3)->willReturn($client);
+    }
 
-        $this->sut = new DocumentDeleter($this->clientFactory, $this->logger);
+    private function createSubject(?LoggerInterface $logger = null): DocumentDeleter
+    {
+        return new DocumentDeleter(
+            $this->clientFactory,
+            $logger ?? $this->createStub(LoggerInterface::class),
+        );
     }
 
     public function test_deletes_in_chunks_of_100_using_id_filter(): void
@@ -47,7 +50,7 @@ final class DocumentDeleterTest extends TestCase
             });
         $this->stubCollection('rar_product_de', $documents);
 
-        $deleted = $this->sut->deleteByIds('rar_product_de', range(1, 250), 3);
+        $deleted = $this->createSubject()->deleteByIds('rar_product_de', range(1, 250), 3);
 
         self::assertSame(300, $deleted);
         self::assertStringStartsWith('id:[1,2,', $filters[0]);
@@ -59,24 +62,25 @@ final class DocumentDeleterTest extends TestCase
     {
         $this->collections->expects(self::never())->method('offsetGet');
 
-        self::assertSame(0, $this->sut->deleteByIds('rar_product_de', [], 3));
+        self::assertSame(0, $this->createSubject()->deleteByIds('rar_product_de', [], 3));
     }
 
     public function test_missing_collection_returns_zero(): void
     {
-        $documents = $this->createMock(Documents::class);
+        $documents = $this->createStub(Documents::class);
         $documents->method('delete')->willThrowException(new ObjectNotFound('not found'));
         $this->stubCollection('rar_product_de', $documents);
-        $this->logger->expects(self::never())->method('info');
-        $this->logger->expects(self::never())->method('warning');
-        $this->logger->expects(self::never())->method('error');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('info');
+        $logger->expects(self::never())->method('warning');
+        $logger->expects(self::never())->method('error');
 
-        self::assertSame(0, $this->sut->deleteByIds('rar_product_de', ['1'], 3));
+        self::assertSame(0, $this->createSubject($logger)->deleteByIds('rar_product_de', ['1'], 3));
     }
 
     private function stubCollection(string $name, Documents $documents): void
     {
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->documents = $documents;
         $this->collections->method('offsetGet')->with($name)->willReturn($collection);
     }

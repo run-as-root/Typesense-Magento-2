@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product\Decompound;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Decompound\CatalogWordsProvider;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Decompound\CompoundTailExtractor;
@@ -26,14 +26,13 @@ final class NameDecompounderTest extends TestCase
         'Lausanne' => ['Anne'],
     ];
 
-    private CompoundTailExtractor&MockObject $extractor;
-    private CatalogWordsProvider&MockObject $catalogWordsProvider;
+    private CatalogWordsProvider&Stub $catalogWordsProvider;
     private NameDecompounder $sut;
 
     protected function setUp(): void
     {
-        $this->extractor = $this->createMock(CompoundTailExtractor::class);
-        $this->extractor->method('getTails')->willReturnCallback(
+        $extractor = $this->createStub(CompoundTailExtractor::class);
+        $extractor->method('getTails')->willReturnCallback(
             static function (string $word): array {
                 if (mb_strtolower(mb_substr($word, 0, 1)) === mb_substr($word, 0, 1)) {
                     self::fail('Extractor must not be called for lowercase-first word: ' . $word);
@@ -42,9 +41,9 @@ final class NameDecompounderTest extends TestCase
                 return self::TAILS[$word] ?? [];
             },
         );
-        $this->catalogWordsProvider = $this->createMock(CatalogWordsProvider::class);
+        $this->catalogWordsProvider = $this->createStub(CatalogWordsProvider::class);
         $this->catalogWordsProvider->method('getWords')->willReturn([]);
-        $this->sut = new NameDecompounder($this->extractor, $this->catalogWordsProvider);
+        $this->sut = new NameDecompounder($extractor, $this->catalogWordsProvider);
     }
 
     public function test_field_name(): void

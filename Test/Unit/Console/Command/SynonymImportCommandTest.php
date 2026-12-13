@@ -7,7 +7,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\Console\Command;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
@@ -19,39 +19,43 @@ use Typesense\Exceptions\ObjectNotFound;
 
 final class SynonymImportCommandTest extends TestCase
 {
-    private StoreRepositoryInterface&MockObject $storeRepository;
-    private CollectionSynonymImporter&MockObject $importer;
+    private CollectionSynonymImporter&Stub $importer;
     private CommandTester $tester;
 
-    protected function setUp(): void
-    {
-        $this->storeRepository = $this->createMock(StoreRepositoryInterface::class);
-        $this->storeRepository->method('getList')->willReturn([
+    private function setUpFixture(
+        (StoreRepositoryInterface&Stub)|null $storeRepository = null,
+        (CollectionSynonymImporter&Stub)|null $importer = null,
+    ): void {
+        $storeRepository ??= $this->createStub(StoreRepositoryInterface::class);
+        $storeRepository->method('getList')->willReturn([
             $this->store(0, 'admin', true),
             $this->store(3, 'de', true),
             $this->store(4, 'at', true),
             $this->store(5, 'ch', false),
         ]);
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('isEnabled')->willReturn(true);
-        $nameResolver = $this->createMock(CollectionNameResolverInterface::class);
+        $nameResolver = $this->createStub(CollectionNameResolverInterface::class);
         $nameResolver->method('resolve')->willReturnCallback(
             static fn (string $entity, string $code): string => sprintf('rar_%s_%s', $entity, $code),
         );
-        $this->importer = $this->createMock(CollectionSynonymImporter::class);
+        $this->importer = $importer ?? $this->createStub(CollectionSynonymImporter::class);
 
         $this->tester = new CommandTester(new SynonymImportCommand(
-            $this->storeRepository,
+            $storeRepository,
             $config,
             $nameResolver,
             $this->importer,
-            $this->createMock(LoggerInterface::class),
+            $this->createStub(LoggerInterface::class),
         ));
     }
 
     public function test_pattern_without_store_placeholder_is_rejected(): void
     {
-        $this->importer->expects(self::never())->method('import');
+        $importer = $this->createMock(CollectionSynonymImporter::class);
+        $this->setUpFixture(importer: $importer);
+
+        $importer->expects(self::never())->method('import');
 
         $exitCode = $this->tester->execute(['--source' => 'shop-products']);
 
@@ -61,7 +65,10 @@ final class SynonymImportCommandTest extends TestCase
 
     public function test_unknown_entity_is_rejected(): void
     {
-        $this->importer->expects(self::never())->method('import');
+        $importer = $this->createMock(CollectionSynonymImporter::class);
+        $this->setUpFixture(importer: $importer);
+
+        $importer->expects(self::never())->method('import');
 
         $exitCode = $this->tester->execute(['--source' => 'shop_{store}-products', '--entity' => 'cms_page']);
 
@@ -71,8 +78,11 @@ final class SynonymImportCommandTest extends TestCase
 
     public function test_each_enabled_store_imports_into_its_alias(): void
     {
+        $importer = $this->createMock(CollectionSynonymImporter::class);
+        $this->setUpFixture(importer: $importer);
+
         $calls = [];
-        $this->importer->expects(self::exactly(2))
+        $importer->expects(self::exactly(2))
             ->method('import')
             ->willReturnCallback(static function (string $source, string $alias, bool $dryRun) use (&$calls): array {
                 $calls[] = [$source, $alias, $dryRun];
@@ -95,8 +105,12 @@ final class SynonymImportCommandTest extends TestCase
 
     public function test_unknown_store_fails(): void
     {
-        $this->storeRepository->method('get')->with('xx')->willThrowException(new NoSuchEntityException(__('missing')));
-        $this->importer->expects(self::never())->method('import');
+        $storeRepository = $this->createMock(StoreRepositoryInterface::class);
+        $importer = $this->createMock(CollectionSynonymImporter::class);
+        $this->setUpFixture(storeRepository: $storeRepository, importer: $importer);
+
+        $storeRepository->method('get')->with('xx')->willThrowException(new NoSuchEntityException(__('missing')));
+        $importer->expects(self::never())->method('import');
 
         $exitCode = $this->tester->execute(['--source' => 'shop_{store}-products', '--store' => 'xx']);
 
@@ -106,6 +120,8 @@ final class SynonymImportCommandTest extends TestCase
 
     public function test_missing_source_collection_warns_and_continues(): void
     {
+        $this->setUpFixture();
+
         $this->importer->method('import')->willReturnCallback(
             static fn (string $source): array => $source === 'shop_de-products'
                 ? throw new ObjectNotFound('not found')
@@ -121,6 +137,8 @@ final class SynonymImportCommandTest extends TestCase
 
     public function test_no_store_finding_its_source_collection_fails_the_command(): void
     {
+        $this->setUpFixture();
+
         $this->importer->method('import')->willThrowException(new ObjectNotFound('not found'));
 
         $exitCode = $this->tester->execute(['--source' => 'shop_{store}-productz']);
@@ -133,6 +151,8 @@ final class SynonymImportCommandTest extends TestCase
 
     public function test_failures_set_the_exit_code(): void
     {
+        $this->setUpFixture();
+
         $this->importer->method('import')->willReturnCallback(
             static fn (string $source): array => $source === 'shop_de-products'
                 ? throw new \RuntimeException('boom')
@@ -147,20 +167,24 @@ final class SynonymImportCommandTest extends TestCase
 
     public function test_dry_run_is_marked(): void
     {
-        $this->importer->expects(self::once())
+        $storeRepository = $this->createMock(StoreRepositoryInterface::class);
+        $importer = $this->createMock(CollectionSynonymImporter::class);
+        $this->setUpFixture(storeRepository: $storeRepository, importer: $importer);
+
+        $importer->expects(self::once())
             ->method('import')
             ->with('shop_de-products', 'rar_product_de', true)
             ->willReturn(['created' => 1, 'updated' => 0, 'unchanged' => 0, 'failed' => 0]);
-        $this->storeRepository->method('get')->with('de')->willReturn($this->store(3, 'de', true));
+        $storeRepository->method('get')->with('de')->willReturn($this->store(3, 'de', true));
 
         $this->tester->execute(['--source' => 'shop_{store}-products', '--store' => 'de', '--dry-run' => true]);
 
         self::assertStringContainsString('(dry run)', $this->tester->getDisplay());
     }
 
-    private function store(int $id, string $code, bool $active): StoreInterface&MockObject
+    private function store(int $id, string $code, bool $active): StoreInterface&Stub
     {
-        $store = $this->createMock(StoreInterface::class);
+        $store = $this->createStub(StoreInterface::class);
         $store->method('getId')->willReturn($id);
         $store->method('getCode')->willReturn($code);
         $store->method('getIsActive')->willReturn($active);

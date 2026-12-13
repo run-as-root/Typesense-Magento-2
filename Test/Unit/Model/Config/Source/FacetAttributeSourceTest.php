@@ -12,7 +12,7 @@ final class FacetAttributeSourceTest extends TestCase
 {
     public function test_extra_facet_field_in_core_group(): void
     {
-        $productAttributeSource = $this->createMock(ProductAttributeSource::class);
+        $productAttributeSource = $this->createStub(ProductAttributeSource::class);
         $productAttributeSource->method('toOptionArray')->willReturn([]);
         $sut = new FacetAttributeSource($productAttributeSource, ['is_on_sale' => 'On Sale']);
 

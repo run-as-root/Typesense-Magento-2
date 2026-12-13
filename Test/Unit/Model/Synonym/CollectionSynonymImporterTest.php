@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Synonym;
 
 use Magento\Framework\Exception\NoSuchEntityException;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
@@ -22,27 +23,27 @@ use Typesense\Synonyms;
 
 final class CollectionSynonymImporterTest extends TestCase
 {
-    private Synonyms&MockObject $sourceSynonyms;
-    private SynonymPusher&MockObject $pusher;
+    private Synonyms&Stub $sourceSynonyms;
+    private SynonymPusher&Stub $pusher;
     /** @var array<string, SynonymInterface> stored synonyms by "<collection>|<typesense id>" */
     private array $stored = [];
     /** @var list<SynonymInterface> */
     private array $saved = [];
     private CollectionSynonymImporter $sut;
 
-    protected function setUp(): void
+    private function setUpFixture((SynonymPusher&Stub)|null $pusher = null): void
     {
-        $this->sourceSynonyms = $this->createMock(Synonyms::class);
-        $collection = $this->createMock(Collection::class);
+        $this->sourceSynonyms = $this->createStub(Synonyms::class);
+        $collection = $this->createStub(Collection::class);
         $collection->synonyms = $this->sourceSynonyms;
         $collections = $this->createMock(Collections::class);
         $collections->method('offsetGet')->with('shop_de-products')->willReturn($collection);
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->collections = $collections;
-        $clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
+        $clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
         $clientFactory->method('create')->willReturn($client);
 
-        $repository = $this->createMock(SynonymRepositoryInterface::class);
+        $repository = $this->createStub(SynonymRepositoryInterface::class);
         $repository->method('getByTypesenseId')->willReturnCallback(
             function (string $collectionName, string $typesenseId): SynonymInterface {
                 return $this->stored[$collectionName . '|' . $typesenseId]
@@ -56,31 +57,31 @@ final class CollectionSynonymImporterTest extends TestCase
             return $synonym;
         });
 
-        $factory = $this->createMock(SynonymFactory::class);
+        $factory = $this->createStub(SynonymFactory::class);
         $factory->method('create')->willReturnCallback(
-            fn (): Synonym => $this->getMockBuilder(Synonym::class)
-                ->disableOriginalConstructor()
-                ->onlyMethods(['getId'])
-                ->getMock(),
+            static fn (): Synonym => (new ReflectionClass(Synonym::class))->newInstanceWithoutConstructor(),
         );
-        $this->pusher = $this->createMock(SynonymPusher::class);
+        $this->pusher = $pusher ?? $this->createStub(SynonymPusher::class);
 
         $this->sut = new CollectionSynonymImporter(
             $clientFactory,
             $repository,
             $factory,
             $this->pusher,
-            $this->createMock(LoggerInterface::class),
+            $this->createStub(LoggerInterface::class),
         );
     }
 
     public function test_multi_way_synonym_is_saved_and_pushed(): void
     {
+        $pusher = $this->createMock(SynonymPusher::class);
+        $this->setUpFixture($pusher);
+
         $this->sourceSynonyms->method('retrieve')->willReturn([
             'synonyms' => [['id' => 'tv', 'synonyms' => [' tv ', 'television']]],
         ]);
         $pushed = [];
-        $this->pusher->expects(self::once())
+        $pusher->expects(self::once())
             ->method('push')
             ->willReturnCallback(static function (SynonymInterface $synonym, string $collection) use (&$pushed): void {
                 $pushed[] = [$synonym->getTypesenseId(), $collection];
@@ -99,6 +100,8 @@ final class CollectionSynonymImporterTest extends TestCase
 
     public function test_one_way_synonym_keeps_its_root(): void
     {
+        $this->setUpFixture();
+
         $this->sourceSynonyms->method('retrieve')->willReturn([
             'synonyms' => [['id' => 'phone', 'root' => 'smartphone', 'synonyms' => ['phone', 'mobile']]],
         ]);
@@ -113,10 +116,13 @@ final class CollectionSynonymImporterTest extends TestCase
 
     public function test_unchanged_synonym_is_not_saved_again(): void
     {
+        $pusher = $this->createMock(SynonymPusher::class);
+        $this->setUpFixture($pusher);
+
         $this->sourceSynonyms->method('retrieve')->willReturn([
             'synonyms' => [['id' => 'tv', 'synonyms' => ['tv', 'television']]],
         ]);
-        $this->pusher->expects(self::once())->method('push');
+        $pusher->expects(self::once())->method('push');
 
         $first = $this->sut->import('shop_de-products', 'rar_product_de', false);
         $second = $this->sut->import('shop_de-products', 'rar_product_de', false);
@@ -128,6 +134,8 @@ final class CollectionSynonymImporterTest extends TestCase
 
     public function test_changed_synonym_is_updated(): void
     {
+        $this->setUpFixture();
+
         $this->sourceSynonyms->method('retrieve')->willReturnOnConsecutiveCalls(
             ['synonyms' => [['id' => 'tv', 'synonyms' => ['tv', 'television']]]],
             ['synonyms' => [['id' => 'tv', 'synonyms' => ['tv', 'television', 'telly']]]],
@@ -142,10 +150,13 @@ final class CollectionSynonymImporterTest extends TestCase
 
     public function test_dry_run_saves_and_pushes_nothing(): void
     {
+        $pusher = $this->createMock(SynonymPusher::class);
+        $this->setUpFixture($pusher);
+
         $this->sourceSynonyms->method('retrieve')->willReturn([
             'synonyms' => [['id' => 'tv', 'synonyms' => ['tv', 'television']]],
         ]);
-        $this->pusher->expects(self::never())->method('push');
+        $pusher->expects(self::never())->method('push');
 
         $result = $this->sut->import('shop_de-products', 'rar_product_de', true);
 
@@ -155,6 +166,8 @@ final class CollectionSynonymImporterTest extends TestCase
 
     public function test_failed_push_is_counted(): void
     {
+        $this->setUpFixture();
+
         $this->sourceSynonyms->method('retrieve')->willReturn([
             'synonyms' => [['id' => 'tv', 'synonyms' => ['tv', 'television']]],
         ]);
@@ -167,10 +180,13 @@ final class CollectionSynonymImporterTest extends TestCase
 
     public function test_synonym_whose_push_failed_is_retried_on_the_next_run(): void
     {
+        $pusher = $this->createMock(SynonymPusher::class);
+        $this->setUpFixture($pusher);
+
         $this->sourceSynonyms->method('retrieve')->willReturn([
             'synonyms' => [['id' => 'tv', 'synonyms' => ['tv', 'television']]],
         ]);
-        $this->pusher->expects(self::exactly(2))
+        $pusher->expects(self::exactly(2))
             ->method('push')
             ->willReturnOnConsecutiveCalls(
                 self::throwException(new \RuntimeException('no collection')),

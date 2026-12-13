@@ -16,7 +16,7 @@ final class RatingSignalTest extends TestCase
 
         self::assertEqualsWithDelta(
             0.8,
-            $sut->getValue($this->createMock(Product::class), ['rating_summary' => 80], 1),
+            $sut->getValue($this->createStub(Product::class), ['rating_summary' => 80], 1),
             0.00001,
         );
     }
@@ -25,6 +25,6 @@ final class RatingSignalTest extends TestCase
     {
         $sut = new RatingSignal();
 
-        self::assertSame(0.0, $sut->getValue($this->createMock(Product::class), [], 1));
+        self::assertSame(0.0, $sut->getValue($this->createStub(Product::class), [], 1));
     }
 }

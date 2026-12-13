@@ -12,7 +12,7 @@ use Magento\Framework\Api\SearchResultsInterfaceFactory;
 use Magento\Framework\Exception\CouldNotDeleteException;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\Data\CategoryVirtualRuleInterface;
 use RunAsRoot\TypeSense\Model\ResourceModel\CategoryVirtualRule as CategoryVirtualRuleResource;
@@ -24,123 +24,132 @@ use RunAsRoot\TypeSense\Model\VirtualRule\CategoryVirtualRuleRepository;
 
 final class CategoryVirtualRuleRepositoryTest extends TestCase
 {
-    private CategoryVirtualRuleFactory&MockObject $factory;
-    private CategoryVirtualRuleResource&MockObject $resource;
-    private CollectionFactory&MockObject $collectionFactory;
-    private SearchResultsInterfaceFactory&MockObject $searchResultsFactory;
-    private CollectionProcessorInterface&MockObject $collectionProcessor;
-    private SearchCriteriaBuilder&MockObject $searchCriteriaBuilder;
-    private CategoryVirtualRuleRepository $sut;
+    private CategoryVirtualRuleFactory&Stub $factory;
+    private CollectionFactory&Stub $collectionFactory;
+    private SearchResultsInterfaceFactory&Stub $searchResultsFactory;
+    private SearchCriteriaBuilder&Stub $searchCriteriaBuilder;
 
     protected function setUp(): void
     {
-        $this->factory = $this->createMock(CategoryVirtualRuleFactory::class);
-        $this->resource = $this->createMock(CategoryVirtualRuleResource::class);
-        $this->collectionFactory = $this->createMock(CollectionFactory::class);
-        $this->searchResultsFactory = $this->createMock(SearchResultsInterfaceFactory::class);
-        $this->collectionProcessor = $this->createMock(CollectionProcessorInterface::class);
-        $this->searchCriteriaBuilder = $this->createMock(SearchCriteriaBuilder::class);
+        $this->factory = $this->createStub(CategoryVirtualRuleFactory::class);
+        $this->collectionFactory = $this->createStub(CollectionFactory::class);
+        $this->searchResultsFactory = $this->createStub(SearchResultsInterfaceFactory::class);
+        $this->searchCriteriaBuilder = $this->createStub(SearchCriteriaBuilder::class);
+    }
 
-        $this->sut = new CategoryVirtualRuleRepository(
+    private function createSubject(
+        ?CategoryVirtualRuleResource $resource = null,
+        ?CollectionProcessorInterface $collectionProcessor = null,
+    ): CategoryVirtualRuleRepository {
+        return new CategoryVirtualRuleRepository(
             $this->factory,
-            $this->resource,
+            $resource ?? $this->createStub(CategoryVirtualRuleResource::class),
             $this->collectionFactory,
             $this->searchResultsFactory,
-            $this->collectionProcessor,
+            $collectionProcessor ?? $this->createStub(CollectionProcessorInterface::class),
             $this->searchCriteriaBuilder,
         );
     }
 
     public function test_get_by_id_returns_entity_when_found(): void
     {
-        $entity = $this->createMock(CategoryVirtualRule::class);
+        $entity = $this->createStub(CategoryVirtualRule::class);
         $entity->method('getId')->willReturn(1);
 
         $this->factory->method('create')->willReturn($entity);
-        $this->resource->expects(self::once())->method('load')->with($entity, 1);
+        $resource = $this->createMock(CategoryVirtualRuleResource::class);
+        $resource->expects(self::once())->method('load')->with($entity, 1);
 
-        self::assertSame($entity, $this->sut->getById(1));
+        self::assertSame($entity, $this->createSubject($resource)->getById(1));
     }
 
     public function test_get_by_id_throws_when_not_found(): void
     {
-        $entity = $this->createMock(CategoryVirtualRule::class);
+        $entity = $this->createStub(CategoryVirtualRule::class);
         $entity->method('getId')->willReturn(null);
 
         $this->factory->method('create')->willReturn($entity);
-        $this->resource->method('load')->with($entity, 99);
+        $resource = $this->createMock(CategoryVirtualRuleResource::class);
+        $resource->method('load')->with($entity, 99);
 
         $this->expectException(NoSuchEntityException::class);
 
-        $this->sut->getById(99);
+        $this->createSubject($resource)->getById(99);
     }
 
     public function test_save_persists_entity(): void
     {
-        $entity = $this->createMock(CategoryVirtualRule::class);
+        $entity = $this->createStub(CategoryVirtualRule::class);
 
-        $this->resource->expects(self::once())->method('save')->with($entity);
+        $resource = $this->createMock(CategoryVirtualRuleResource::class);
+        $resource->expects(self::once())->method('save')->with($entity);
 
-        self::assertSame($entity, $this->sut->save($entity));
+        self::assertSame($entity, $this->createSubject($resource)->save($entity));
     }
 
     public function test_save_throws_could_not_save_exception_on_error(): void
     {
-        $entity = $this->createMock(CategoryVirtualRule::class);
+        $entity = $this->createStub(CategoryVirtualRule::class);
 
-        $this->resource->method('save')->willThrowException(new \Exception('DB error'));
+        $resource = $this->createStub(CategoryVirtualRuleResource::class);
+        $resource->method('save')->willThrowException(new \Exception('DB error'));
 
         $this->expectException(CouldNotSaveException::class);
 
-        $this->sut->save($entity);
+        $this->createSubject($resource)->save($entity);
     }
 
     public function test_delete_removes_entity(): void
     {
-        $entity = $this->createMock(CategoryVirtualRule::class);
+        $entity = $this->createStub(CategoryVirtualRule::class);
 
-        $this->resource->expects(self::once())->method('delete')->with($entity);
+        $resource = $this->createMock(CategoryVirtualRuleResource::class);
+        $resource->expects(self::once())->method('delete')->with($entity);
 
-        self::assertTrue($this->sut->delete($entity));
+        self::assertTrue($this->createSubject($resource)->delete($entity));
     }
 
     public function test_delete_throws_could_not_delete_exception_on_error(): void
     {
-        $entity = $this->createMock(CategoryVirtualRule::class);
+        $entity = $this->createStub(CategoryVirtualRule::class);
 
-        $this->resource->method('delete')->willThrowException(new \Exception('DB error'));
+        $resource = $this->createStub(CategoryVirtualRuleResource::class);
+        $resource->method('delete')->willThrowException(new \Exception('DB error'));
 
         $this->expectException(CouldNotDeleteException::class);
 
-        $this->sut->delete($entity);
+        $this->createSubject($resource)->delete($entity);
     }
 
     public function test_get_list_returns_search_results(): void
     {
-        $searchCriteria = $this->createMock(SearchCriteriaInterface::class);
-        $collection = $this->createMock(Collection::class);
+        $searchCriteria = $this->createStub(SearchCriteriaInterface::class);
+        $collection = $this->createStub(Collection::class);
         $searchResults = $this->createMock(SearchResultsInterface::class);
-        $items = [$this->createMock(CategoryVirtualRule::class)];
+        $items = [$this->createStub(CategoryVirtualRule::class)];
 
         $this->collectionFactory->method('create')->willReturn($collection);
         $collection->method('getItems')->willReturn($items);
         $collection->method('getSize')->willReturn(1);
         $this->searchResultsFactory->method('create')->willReturn($searchResults);
 
-        $this->collectionProcessor->expects(self::once())->method('process')->with($searchCriteria, $collection);
+        $collectionProcessor = $this->createMock(CollectionProcessorInterface::class);
+        $collectionProcessor->expects(self::once())->method('process')->with($searchCriteria, $collection);
         $searchResults->expects(self::once())->method('setSearchCriteria')->with($searchCriteria);
         $searchResults->expects(self::once())->method('setItems')->with($items);
         $searchResults->expects(self::once())->method('setTotalCount')->with(1);
 
-        self::assertSame($searchResults, $this->sut->getList($searchCriteria));
+        $sut = $this->createSubject(collectionProcessor: $collectionProcessor);
+
+        self::assertSame($searchResults, $sut->getList($searchCriteria));
     }
 
     public function test_find_by_category_and_store_returns_first_match(): void
     {
-        $rule = $this->createMock(CategoryVirtualRuleInterface::class);
-        $searchCriteria = $this->createMock(SearchCriteriaInterface::class);
-        $collection = $this->createMock(Collection::class);
-        $searchResults = $this->createMock(SearchResultsInterface::class);
+        $rule = $this->createStub(CategoryVirtualRuleInterface::class);
+        $searchCriteria = $this->createStub(SearchCriteriaInterface::class);
+        $collection = $this->createStub(Collection::class);
+        $searchResults = $this->createStub(SearchResultsInterface::class);
 
         $this->searchCriteriaBuilder->method('addFilter')->willReturnSelf();
         $this->searchCriteriaBuilder->method('create')->willReturn($searchCriteria);
@@ -151,14 +160,14 @@ final class CategoryVirtualRuleRepositoryTest extends TestCase
         $this->searchResultsFactory->method('create')->willReturn($searchResults);
         $searchResults->method('getItems')->willReturn([$rule]);
 
-        self::assertSame($rule, $this->sut->findByCategoryAndStore(10, 1));
+        self::assertSame($rule, $this->createSubject()->findByCategoryAndStore(10, 1));
     }
 
     public function test_find_by_category_and_store_returns_null_when_no_match(): void
     {
-        $searchCriteria = $this->createMock(SearchCriteriaInterface::class);
-        $collection = $this->createMock(Collection::class);
-        $searchResults = $this->createMock(SearchResultsInterface::class);
+        $searchCriteria = $this->createStub(SearchCriteriaInterface::class);
+        $collection = $this->createStub(Collection::class);
+        $searchResults = $this->createStub(SearchResultsInterface::class);
 
         $this->searchCriteriaBuilder->method('addFilter')->willReturnSelf();
         $this->searchCriteriaBuilder->method('create')->willReturn($searchCriteria);
@@ -169,15 +178,15 @@ final class CategoryVirtualRuleRepositoryTest extends TestCase
         $this->searchResultsFactory->method('create')->willReturn($searchResults);
         $searchResults->method('getItems')->willReturn([]);
 
-        self::assertNull($this->sut->findByCategoryAndStore(10, 1));
+        self::assertNull($this->createSubject()->findByCategoryAndStore(10, 1));
     }
 
     public function test_find_rules_by_virtual_category_root_id_returns_mirrors(): void
     {
-        $mirrorRule = $this->createMock(CategoryVirtualRuleInterface::class);
-        $searchCriteria = $this->createMock(SearchCriteriaInterface::class);
-        $collection = $this->createMock(Collection::class);
-        $searchResults = $this->createMock(SearchResultsInterface::class);
+        $mirrorRule = $this->createStub(CategoryVirtualRuleInterface::class);
+        $searchCriteria = $this->createStub(SearchCriteriaInterface::class);
+        $collection = $this->createStub(Collection::class);
+        $searchResults = $this->createStub(SearchResultsInterface::class);
 
         $this->searchCriteriaBuilder->method('addFilter')->willReturnSelf();
         $this->searchCriteriaBuilder->method('create')->willReturn($searchCriteria);
@@ -188,14 +197,14 @@ final class CategoryVirtualRuleRepositoryTest extends TestCase
         $this->searchResultsFactory->method('create')->willReturn($searchResults);
         $searchResults->method('getItems')->willReturn([$mirrorRule]);
 
-        self::assertSame([$mirrorRule], $this->sut->findRulesByVirtualCategoryRootId(30, 1));
+        self::assertSame([$mirrorRule], $this->createSubject()->findRulesByVirtualCategoryRootId(30, 1));
     }
 
     public function test_find_rules_by_virtual_category_root_id_returns_empty_array_when_no_mirrors(): void
     {
-        $searchCriteria = $this->createMock(SearchCriteriaInterface::class);
-        $collection = $this->createMock(Collection::class);
-        $searchResults = $this->createMock(SearchResultsInterface::class);
+        $searchCriteria = $this->createStub(SearchCriteriaInterface::class);
+        $collection = $this->createStub(Collection::class);
+        $searchResults = $this->createStub(SearchResultsInterface::class);
 
         $this->searchCriteriaBuilder->method('addFilter')->willReturnSelf();
         $this->searchCriteriaBuilder->method('create')->willReturn($searchCriteria);
@@ -206,6 +215,6 @@ final class CategoryVirtualRuleRepositoryTest extends TestCase
         $this->searchResultsFactory->method('create')->willReturn($searchResults);
         $searchResults->method('getItems')->willReturn([]);
 
-        self::assertSame([], $this->sut->findRulesByVirtualCategoryRootId(30, 1));
+        self::assertSame([], $this->createSubject()->findRulesByVirtualCategoryRootId(30, 1));
     }
 }

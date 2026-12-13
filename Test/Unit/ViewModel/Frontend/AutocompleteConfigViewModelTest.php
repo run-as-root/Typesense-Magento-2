@@ -7,7 +7,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\ViewModel\Frontend;
 use Magento\Search\Helper\Data as SearchHelper;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
@@ -18,39 +18,37 @@ use RunAsRoot\TypeSense\ViewModel\Frontend\AutocompleteConfigViewModel;
 
 final class AutocompleteConfigViewModelTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private StoreManagerInterface&MockObject $storeManager;
-    private CollectionNameResolverInterface&MockObject $collectionNameResolver;
-    private Store&MockObject $store;
-    private SearchRequestParamsBuilder&MockObject $requestParamsBuilder;
-    private SearchParametersProvider&MockObject $searchParametersProvider;
-    private SearchHelper&MockObject $searchHelper;
-    private ProductSchemaProviderInterface&MockObject $schemaProvider;
-    private AutocompleteConfigViewModel $sut;
+    private StoreManagerInterface&Stub $storeManager;
+    private CollectionNameResolverInterface&Stub $collectionNameResolver;
+    private SearchHelper&Stub $searchHelper;
+    private ProductSchemaProviderInterface&Stub $schemaProvider;
 
     protected function setUp(): void
     {
-        $this->config                = $this->createMock(TypeSenseConfigInterface::class);
-        $this->storeManager          = $this->createMock(StoreManagerInterface::class);
-        $this->collectionNameResolver = $this->createMock(CollectionNameResolverInterface::class);
+        $this->storeManager          = $this->createStub(StoreManagerInterface::class);
+        $this->collectionNameResolver = $this->createStub(CollectionNameResolverInterface::class);
 
-        $this->store = $this->createMock(Store::class);
-        $this->store->method('getCode')->willReturn('default');
-        $this->store->method('getId')->willReturn(1);
-        $this->store->method('getBaseUrl')->willReturn('https://shop.test/de/');
-        $this->storeManager->method('getStore')->willReturn($this->store);
+        $store = $this->createStub(Store::class);
+        $store->method('getCode')->willReturn('default');
+        $store->method('getId')->willReturn(1);
+        $store->method('getBaseUrl')->willReturn('https://shop.test/de/');
+        $this->storeManager->method('getStore')->willReturn($store);
 
-        $this->requestParamsBuilder = $this->createMock(SearchRequestParamsBuilder::class);
-        $this->searchParametersProvider = $this->createMock(SearchParametersProvider::class);
-        $this->searchHelper = $this->createMock(SearchHelper::class);
-        $this->schemaProvider = $this->createMock(ProductSchemaProviderInterface::class);
+        $this->searchHelper = $this->createStub(SearchHelper::class);
+        $this->schemaProvider = $this->createStub(ProductSchemaProviderInterface::class);
+    }
 
-        $this->sut = new AutocompleteConfigViewModel(
-            $this->config,
+    private function createSubject(
+        ?TypeSenseConfigInterface $config = null,
+        ?SearchRequestParamsBuilder $requestParamsBuilder = null,
+        ?SearchParametersProvider $searchParametersProvider = null,
+    ): AutocompleteConfigViewModel {
+        return new AutocompleteConfigViewModel(
+            $config ?? $this->createStub(TypeSenseConfigInterface::class),
             $this->storeManager,
             $this->collectionNameResolver,
-            $this->requestParamsBuilder,
-            $this->searchParametersProvider,
+            $requestParamsBuilder ?? $this->createStub(SearchRequestParamsBuilder::class),
+            $searchParametersProvider ?? $this->createStub(SearchParametersProvider::class),
             $this->searchHelper,
             $this->schemaProvider,
         );
@@ -58,39 +56,43 @@ final class AutocompleteConfigViewModelTest extends TestCase
 
     public function test_is_enabled_returns_true_when_both_module_and_autocomplete_are_enabled(): void
     {
-        $this->config->method('isEnabled')->willReturn(true);
-        $this->config->method('isAutocompleteEnabled')->willReturn(true);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('isEnabled')->willReturn(true);
+        $config->method('isAutocompleteEnabled')->willReturn(true);
 
-        self::assertTrue($this->sut->isEnabled());
+        self::assertTrue($this->createSubject($config)->isEnabled());
     }
 
     public function test_is_enabled_returns_false_when_module_is_disabled(): void
     {
-        $this->config->method('isEnabled')->willReturn(false);
-        $this->config->method('isAutocompleteEnabled')->willReturn(true);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('isEnabled')->willReturn(false);
+        $config->method('isAutocompleteEnabled')->willReturn(true);
 
-        self::assertFalse($this->sut->isEnabled());
+        self::assertFalse($this->createSubject($config)->isEnabled());
     }
 
     public function test_is_enabled_returns_false_when_autocomplete_is_disabled(): void
     {
-        $this->config->method('isEnabled')->willReturn(true);
-        $this->config->method('isAutocompleteEnabled')->willReturn(false);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('isEnabled')->willReturn(true);
+        $config->method('isAutocompleteEnabled')->willReturn(false);
 
-        self::assertFalse($this->sut->isEnabled());
+        self::assertFalse($this->createSubject($config)->isEnabled());
     }
 
     public function test_autocomplete_config_has_min_query_length_collections_and_no_admin_key(): void
     {
-        $this->config->method('getApiKey')->willReturn('admin-secret-key');
-        $this->config->method('getSearchOnlyApiKey')->willReturn('search-only-key');
-        $this->config->method('getAutocompleteProductCount')->willReturn(6);
-        $this->config->method('getAutocompleteCategoryCount')->willReturn(3);
-        $this->config->method('getAutocompleteCmsPageCount')->willReturn(2);
-        $this->config->method('getAutocompleteSuggestionCount')->willReturn(4);
-        $this->config->method('isCategoryIndexingEnabled')->willReturn(true);
-        $this->config->method('isCmsPageIndexingEnabled')->willReturn(true);
-        $this->config->method('isSuggestionIndexingEnabled')->willReturn(true);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getApiKey')->willReturn('admin-secret-key');
+        $config->method('getSearchOnlyApiKey')->willReturn('search-only-key');
+        $config->method('getAutocompleteProductCount')->willReturn(6);
+        $config->method('getAutocompleteCategoryCount')->willReturn(3);
+        $config->method('getAutocompleteCmsPageCount')->willReturn(2);
+        $config->method('getAutocompleteSuggestionCount')->willReturn(4);
+        $config->method('isCategoryIndexingEnabled')->willReturn(true);
+        $config->method('isCmsPageIndexingEnabled')->willReturn(true);
+        $config->method('isSuggestionIndexingEnabled')->willReturn(true);
         $this->searchHelper->method('getMinQueryLength')->willReturn('3');
         $this->searchHelper->method('getResultUrl')->willReturn('https://shop.test/de/catalogsearch/result/');
         $this->collectionNameResolver
@@ -102,7 +104,8 @@ final class AutocompleteConfigViewModelTest extends TestCase
                 ['suggestion', 'default', 1, 'prefix_suggestion_default'],
             ]);
 
-        $result = $this->sut->getConfig();
+        $sut = $this->createSubject($config);
+        $result = $sut->getConfig();
 
         self::assertSame(3, $result['minQueryLength']);
         self::assertSame('prefix_product_default', $result['productCollection']);
@@ -117,7 +120,7 @@ final class AutocompleteConfigViewModelTest extends TestCase
         self::assertSame('https://shop.test/de/', $result['baseUrl']);
 
         // The shared client (js/client-loader.phtml) holds the search-only key; this config needs none.
-        $json = $this->sut->getJsonConfig();
+        $json = $sut->getJsonConfig();
         self::assertStringNotContainsString('admin-secret-key', $json);
         self::assertStringNotContainsString('search-only-key', $json);
         self::assertStringNotContainsStringIgnoringCase('apikey', $json);
@@ -125,15 +128,16 @@ final class AutocompleteConfigViewModelTest extends TestCase
 
     public function test_sections_without_an_index_or_a_count_have_no_collection(): void
     {
-        $this->config->method('getAutocompleteCategoryCount')->willReturn(0);
-        $this->config->method('getAutocompleteCmsPageCount')->willReturn(2);
-        $this->config->method('getAutocompleteSuggestionCount')->willReturn(4);
-        $this->config->method('isCategoryIndexingEnabled')->willReturn(true);
-        $this->config->method('isCmsPageIndexingEnabled')->willReturn(false);
-        $this->config->method('isSuggestionIndexingEnabled')->willReturn(true);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getAutocompleteCategoryCount')->willReturn(0);
+        $config->method('getAutocompleteCmsPageCount')->willReturn(2);
+        $config->method('getAutocompleteSuggestionCount')->willReturn(4);
+        $config->method('isCategoryIndexingEnabled')->willReturn(true);
+        $config->method('isCmsPageIndexingEnabled')->willReturn(false);
+        $config->method('isSuggestionIndexingEnabled')->willReturn(true);
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
 
-        $result = $this->sut->getConfig();
+        $result = $this->createSubject($config)->getConfig();
 
         self::assertNull($result['categoryCollection']);
         self::assertNull($result['pageCollection']);
@@ -148,30 +152,34 @@ final class AutocompleteConfigViewModelTest extends TestCase
             ['name' => 'name', 'type' => 'string'],
         ]);
         $groupBy = 'variant_group';
-        $this->config->method('getAutocompleteGroupBy')->willReturnCallback(
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getAutocompleteGroupBy')->willReturnCallback(
             static function () use (&$groupBy): string {
                 return $groupBy;
             },
         );
 
-        self::assertSame('variant_group', $this->sut->getConfig()['groupBy']);
+        $sut = $this->createSubject($config);
+
+        self::assertSame('variant_group', $sut->getConfig()['groupBy']);
 
         $groupBy = 'name';
-        self::assertNull($this->sut->getConfig()['groupBy']);
+        self::assertNull($sut->getConfig()['groupBy']);
 
         $groupBy = 'missing_field';
-        self::assertNull($this->sut->getConfig()['groupBy']);
+        self::assertNull($sut->getConfig()['groupBy']);
 
         $groupBy = '';
-        self::assertNull($this->sut->getConfig()['groupBy']);
+        self::assertNull($sut->getConfig()['groupBy']);
     }
 
     public function test_config_carries_highlighting_and_price_visibility(): void
     {
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
-        $this->config->method('isHighlightEnabled')->with(1)->willReturn(true);
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('isHighlightEnabled')->with(1)->willReturn(true);
 
-        $result = $this->sut->getConfig();
+        $result = $this->createSubject($config)->getConfig();
 
         self::assertTrue($result['highlight']);
         self::assertTrue($result['showPrices']);
@@ -183,19 +191,22 @@ final class AutocompleteConfigViewModelTest extends TestCase
 
         self::assertSame(
             ['id', 'name', 'sku', 'url', 'image_url', 'final_price', 'price'],
-            $this->sut->getConfig()['productFields'],
+            $this->createSubject()->getConfig()['productFields'],
         );
     }
 
     public function test_extra_product_fields_are_appended_without_duplicates(): void
     {
+        $searchParametersProvider = $this->createStub(SearchParametersProvider::class);
+        $requestParamsBuilder = $this->createStub(SearchRequestParamsBuilder::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
         $sut = new AutocompleteConfigViewModel(
-            $this->config,
+            $config,
             $this->storeManager,
             $this->collectionNameResolver,
-            $this->requestParamsBuilder,
-            $this->searchParametersProvider,
+            $requestParamsBuilder,
+            $searchParametersProvider,
             $this->searchHelper,
             $this->schemaProvider,
             ['uvp_price', 'sku', 'uvp_price'],
@@ -208,20 +219,23 @@ final class AutocompleteConfigViewModelTest extends TestCase
 
     public function test_product_fields_follow_get_product_fields(): void
     {
+        $searchParametersProvider = $this->createStub(SearchParametersProvider::class);
+        $requestParamsBuilder = $this->createStub(SearchRequestParamsBuilder::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
         $sut = $this->getMockBuilder(AutocompleteConfigViewModel::class)
             ->setConstructorArgs([
-                $this->config,
+                $config,
                 $this->storeManager,
                 $this->collectionNameResolver,
-                $this->requestParamsBuilder,
-                $this->searchParametersProvider,
+                $requestParamsBuilder,
+                $searchParametersProvider,
                 $this->searchHelper,
                 $this->schemaProvider,
             ])
             ->onlyMethods(['getProductFields'])
             ->getMock();
-        $sut->method('getProductFields')->willReturn(['id', 'name', 'brand']);
+        $sut->expects(self::once())->method('getProductFields')->willReturn(['id', 'name', 'brand']);
 
         self::assertSame(['id', 'name', 'brand'], $sut->getConfig()['productFields']);
     }
@@ -234,22 +248,24 @@ final class AutocompleteConfigViewModelTest extends TestCase
         $this->searchHelper->method('getQueryParamName')->willReturn('q');
         $this->searchHelper->method('getEscapedQueryText')->willReturn('&lt;b&gt;');
 
-        self::assertSame(2, $this->sut->getMinQueryLength());
-        self::assertSame(128, $this->sut->getMaxQueryLength());
-        self::assertSame('https://shop.test/catalogsearch/result/', $this->sut->getResultUrl());
-        self::assertSame('q', $this->sut->getQueryParamName());
-        self::assertSame('&lt;b&gt;', $this->sut->getEscapedQueryText());
+        $sut = $this->createSubject();
+        self::assertSame(2, $sut->getMinQueryLength());
+        self::assertSame(128, $sut->getMaxQueryLength());
+        self::assertSame('https://shop.test/catalogsearch/result/', $sut->getResultUrl());
+        self::assertSame('q', $sut->getQueryParamName());
+        self::assertSame('&lt;b&gt;', $sut->getEscapedQueryText());
     }
 
     public function test_get_json_config_returns_valid_json_string(): void
     {
-        $this->config->method('getAutocompleteProductCount')->willReturn(4);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getAutocompleteProductCount')->willReturn(4);
 
         $this->collectionNameResolver->method('resolve')->willReturn('collection_name');
 
-        $json = $this->sut->getJsonConfig();
+        $json = $this->createSubject($config)->getJsonConfig();
 
-        self::assertIsString($json);
+        self::assertJson($json);
         $decoded = json_decode($json, true);
         self::assertIsArray($decoded);
         self::assertSame(4, $decoded['productCount']);
@@ -258,17 +274,23 @@ final class AutocompleteConfigViewModelTest extends TestCase
     public function test_config_contains_request_and_cache_params(): void
     {
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
-        $this->requestParamsBuilder->method('build')
+        $requestParamsBuilder = $this->createMock(SearchRequestParamsBuilder::class);
+        $requestParamsBuilder->method('build')
             ->with(SearchRequestParamsBuilder::CONTEXT_AUTOCOMPLETE, 1)
             ->willReturn(['query_by' => 'name,sku,description', 'num_typos' => 2]);
-        $this->requestParamsBuilder->method('getRelevanceSortBy')
+        $requestParamsBuilder->method('getRelevanceSortBy')
             ->with(SearchRequestParamsBuilder::CONTEXT_AUTOCOMPLETE, 1)
             ->willReturn(null);
-        $this->searchParametersProvider->method('getCacheParameters')
+        $searchParametersProvider = $this->createMock(SearchParametersProvider::class);
+        $searchParametersProvider->method('getCacheParameters')
             ->with(1)
             ->willReturn(['use_cache' => true, 'cache_ttl' => 300]);
 
-        $result = $this->sut->getConfig();
+        $sut = $this->createSubject(
+            requestParamsBuilder: $requestParamsBuilder,
+            searchParametersProvider: $searchParametersProvider,
+        );
+        $result = $sut->getConfig();
 
         self::assertSame(['query_by' => 'name,sku,description', 'num_typos' => 2], $result['requestParams']);
         self::assertSame(['use_cache' => true, 'cache_ttl' => 300], $result['cacheParams']);
@@ -279,9 +301,10 @@ final class AutocompleteConfigViewModelTest extends TestCase
     public function test_view_models_expose_direct_matches_flag(): void
     {
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
-        $this->config->method('isDirectMatchesFirstEnabled')->with(1)->willReturn(true);
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('isDirectMatchesFirstEnabled')->with(1)->willReturn(true);
 
-        $result = $this->sut->getConfig();
+        $result = $this->createSubject($config)->getConfig();
 
         self::assertTrue($result['directMatchesFirst']);
     }
@@ -290,9 +313,10 @@ final class AutocompleteConfigViewModelTest extends TestCase
     {
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
         $sortBy = "_eval([(name:=`</script><!--<script>a & 'b' \"c\"`):5]):desc";
-        $this->requestParamsBuilder->method('getRelevanceSortBy')->willReturn($sortBy);
+        $requestParamsBuilder = $this->createStub(SearchRequestParamsBuilder::class);
+        $requestParamsBuilder->method('getRelevanceSortBy')->willReturn($sortBy);
 
-        $json = $this->sut->getJsonConfig();
+        $json = $this->createSubject(requestParamsBuilder: $requestParamsBuilder)->getJsonConfig();
 
         foreach (['<', '>', '&', "'"] as $character) {
             self::assertStringNotContainsString($character, $json);
@@ -306,18 +330,19 @@ final class AutocompleteConfigViewModelTest extends TestCase
         $this->schemaProvider->method('getFields')->willReturn([
             ['name' => 'taste', 'type' => 'string[]', 'facet' => true],
         ]);
-        $this->config->method('isSuggestionIndexingEnabled')->willReturn(true);
-        $this->config->method('getAutocompleteSuggestionCount')->willReturn(4);
-        $this->config->method('getAutocompletePopularSearchCount')->with(1)->willReturn(6);
-        $this->config->method('getAutocompleteProductMetaFields')->with(1)
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('isSuggestionIndexingEnabled')->willReturn(true);
+        $config->method('getAutocompleteSuggestionCount')->willReturn(4);
+        $config->method('getAutocompletePopularSearchCount')->with(1)->willReturn(6);
+        $config->method('getAutocompleteProductMetaFields')->with(1)
             ->willReturn(['categories.lvl1', 'volume_percent', 'taste', 'bad field']);
-        $this->config->method('isAutocompleteCrossSellEnabled')->with(1)->willReturn(true);
-        $this->config->method('getAutocompleteCrossSellCount')->with(1)->willReturn(4);
-        $this->config->method('getAutocompleteCrossSellFallbackAttribute')->with(1)->willReturn('taste');
-        $this->config->method('getAutocompleteCrossSellFallbackSort')->with(1)->willReturn('sales_count:desc');
-        $this->config->method('getAutocompleteCrossSellMetaFields')->with(1)->willReturn(['trade_name', 'taste']);
+        $config->method('isAutocompleteCrossSellEnabled')->with(1)->willReturn(true);
+        $config->method('getAutocompleteCrossSellCount')->with(1)->willReturn(4);
+        $config->method('getAutocompleteCrossSellFallbackAttribute')->with(1)->willReturn('taste');
+        $config->method('getAutocompleteCrossSellFallbackSort')->with(1)->willReturn('sales_count:desc');
+        $config->method('getAutocompleteCrossSellMetaFields')->with(1)->willReturn(['trade_name', 'taste']);
 
-        $result = $this->sut->getConfig();
+        $result = $this->createSubject($config)->getConfig();
 
         self::assertSame(['categories.lvl1', 'volume_percent', 'taste'], $result['productMetaFields']);
         self::assertSame(4, $result['crossSellCount']);
@@ -334,11 +359,12 @@ final class AutocompleteConfigViewModelTest extends TestCase
 
     public function test_suggestion_guards_are_passed_to_the_storefront(): void
     {
-        $this->config->method('getSuggestionMinCount')->willReturn(3);
-        $this->config->method('getSuggestionMaxLength')->willReturn(60);
-        $this->config->method('getSuggestionDenylist')->willReturn(['casino', 'ärger']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getSuggestionMinCount')->willReturn(3);
+        $config->method('getSuggestionMaxLength')->willReturn(60);
+        $config->method('getSuggestionDenylist')->willReturn(['casino', 'ärger']);
 
-        $result = $this->sut->getConfig();
+        $result = $this->createSubject($config)->getConfig();
 
         self::assertSame(3, $result['suggestionMinCount']);
         self::assertSame(60, $result['suggestionMaxLength']);
@@ -348,13 +374,14 @@ final class AutocompleteConfigViewModelTest extends TestCase
     public function test_disabled_cross_sells_and_a_missing_suggestion_index_send_no_extra_searches(): void
     {
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
-        $this->config->method('isSuggestionIndexingEnabled')->willReturn(false);
-        $this->config->method('getAutocompletePopularSearchCount')->willReturn(6);
-        $this->config->method('isAutocompleteCrossSellEnabled')->willReturn(false);
-        $this->config->method('getAutocompleteCrossSellCount')->willReturn(4);
-        $this->config->method('getAutocompleteCrossSellFallbackAttribute')->willReturn('taste');
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('isSuggestionIndexingEnabled')->willReturn(false);
+        $config->method('getAutocompletePopularSearchCount')->willReturn(6);
+        $config->method('isAutocompleteCrossSellEnabled')->willReturn(false);
+        $config->method('getAutocompleteCrossSellCount')->willReturn(4);
+        $config->method('getAutocompleteCrossSellFallbackAttribute')->willReturn('taste');
 
-        $result = $this->sut->getConfig();
+        $result = $this->createSubject($config)->getConfig();
 
         self::assertSame(0, $result['crossSellCount']);
         self::assertSame(0, $result['popularSearchCount']);
@@ -366,12 +393,13 @@ final class AutocompleteConfigViewModelTest extends TestCase
     {
         $this->collectionNameResolver->method('resolve')->willReturn('collection');
         $this->schemaProvider->method('getFields')->willReturn([['name' => 'color', 'type' => 'string[]']]);
-        $this->config->method('isAutocompleteCrossSellEnabled')->willReturn(true);
-        $this->config->method('getAutocompleteCrossSellCount')->willReturn(4);
-        $this->config->method('getAutocompleteCrossSellFallbackAttribute')->willReturn('missing_field');
-        $this->config->method('getAutocompleteCrossSellFallbackSort')->willReturn('');
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('isAutocompleteCrossSellEnabled')->willReturn(true);
+        $config->method('getAutocompleteCrossSellCount')->willReturn(4);
+        $config->method('getAutocompleteCrossSellFallbackAttribute')->willReturn('missing_field');
+        $config->method('getAutocompleteCrossSellFallbackSort')->willReturn('');
 
-        $result = $this->sut->getConfig();
+        $result = $this->createSubject($config)->getConfig();
 
         self::assertSame(4, $result['crossSellCount']);
         self::assertNull($result['crossSellFallbackField']);

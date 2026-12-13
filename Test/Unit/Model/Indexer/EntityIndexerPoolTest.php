@@ -12,7 +12,7 @@ final class EntityIndexerPoolTest extends TestCase
 {
     public function test_get_indexer_returns_registered_indexer(): void
     {
-        $mockIndexer = $this->createMock(EntityIndexerInterface::class);
+        $mockIndexer = $this->createStub(EntityIndexerInterface::class);
         $mockIndexer->method('getEntityType')->willReturn('product');
 
         $pool = new EntityIndexerPool(['product' => $mockIndexer]);
@@ -31,8 +31,8 @@ final class EntityIndexerPoolTest extends TestCase
 
     public function test_get_all_returns_all_indexers(): void
     {
-        $product = $this->createMock(EntityIndexerInterface::class);
-        $category = $this->createMock(EntityIndexerInterface::class);
+        $product = $this->createStub(EntityIndexerInterface::class);
+        $category = $this->createStub(EntityIndexerInterface::class);
 
         $pool = new EntityIndexerPool(['product' => $product, 'category' => $category]);
 
@@ -41,7 +41,7 @@ final class EntityIndexerPoolTest extends TestCase
 
     public function test_has_indexer_returns_true_for_registered(): void
     {
-        $mockIndexer = $this->createMock(EntityIndexerInterface::class);
+        $mockIndexer = $this->createStub(EntityIndexerInterface::class);
         $pool = new EntityIndexerPool(['product' => $mockIndexer]);
 
         self::assertTrue($pool->hasIndexer('product'));

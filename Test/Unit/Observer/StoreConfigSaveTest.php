@@ -21,7 +21,7 @@ final class StoreConfigSaveTest extends TestCase
     public function test_store_save_updates_only_its_model_and_reconciles_its_own_query_rules(): void
     {
         $stores = $this->createMock(StoreManagerInterface::class);
-        $store = $this->createMock(StoreInterface::class);
+        $store = $this->createStub(StoreInterface::class);
         $store->method('getId')->willReturn(5);
         $store->method('getCode')->willReturn('fr');
         $stores->expects(self::once())->method('getStore')->with('fr')->willReturn($store);
@@ -46,9 +46,9 @@ final class StoreConfigSaveTest extends TestCase
     public function test_website_save_only_visits_that_websites_stores(): void
     {
         $stores = $this->createMock(StoreManagerInterface::class);
-        $store = $this->createMock(StoreInterface::class);
+        $store = $this->createStub(StoreInterface::class);
         $store->method('getId')->willReturn(8);
-        $website = $this->createMock(Website::class);
+        $website = $this->createStub(Website::class);
         $website->method('getStores')->willReturn([$store]);
         $stores->method('getWebsite')->with('uk')->willReturn($website);
         $stores->expects(self::never())->method('getStores');
@@ -62,7 +62,7 @@ final class StoreConfigSaveTest extends TestCase
             $models,
             $stores,
             $config,
-            $this->createMock(CollectionNameResolverInterface::class),
+            $this->createStub(CollectionNameResolverInterface::class),
             $queries,
         );
         $listener->execute(new Observer(['event' => new Event(['website' => 'uk'])]));

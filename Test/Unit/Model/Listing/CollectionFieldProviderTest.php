@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Listing;
 
 use Magento\Framework\App\CacheInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
@@ -16,34 +16,43 @@ use Typesense\Collections;
 
 final class CollectionFieldProviderTest extends TestCase
 {
-    private Collection&MockObject $collection;
-    private CacheInterface&MockObject $cache;
-    private LoggerInterface&MockObject $logger;
+    private Collection&Stub $collection;
+    private CacheInterface&Stub $cache;
     private CollectionFieldProvider $sut;
 
-    protected function setUp(): void
-    {
-        $this->collection = $this->createMock(Collection::class);
+    private function setUpFixture(
+        (Collection&Stub)|null $collection = null,
+        (CacheInterface&Stub)|null $cache = null,
+        ?LoggerInterface $logger = null,
+    ): void {
+        $this->collection = $collection ?? $this->createStub(Collection::class);
         $collections = $this->createMock(Collections::class);
         $collections->method('offsetGet')->with('rar_product_de')->willReturn($this->collection);
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->collections = $collections;
-        $clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
+        $clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
         $clientFactory->method('create')->willReturn($client);
-        $this->cache = $this->createMock(CacheInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->cache = $cache ?? $this->createStub(CacheInterface::class);
 
-        $this->sut = new CollectionFieldProvider($clientFactory, $this->cache, $this->logger);
+        $this->sut = new CollectionFieldProvider(
+            $clientFactory,
+            $this->cache,
+            $logger ?? $this->createStub(LoggerInterface::class),
+        );
     }
 
     public function test_concrete_fields_of_the_collection_behind_the_alias_are_known(): void
     {
-        $this->collection->expects(self::once())->method('retrieve')->willReturn(['fields' => [
+        $collection = $this->createMock(Collection::class);
+        $cache = $this->createMock(CacheInterface::class);
+        $this->setUpFixture(collection: $collection, cache: $cache);
+
+        $collection->expects(self::once())->method('retrieve')->willReturn(['fields' => [
             ['name' => 'id'],
             ['name' => 'category_position_.*'],
             ['name' => 'category_position_10'],
         ]]);
-        $this->cache->expects(self::once())->method('save')
+        $cache->expects(self::once())->method('save')
             ->with('["id","category_position_.*","category_position_10"]', 'run_as_root_typesense_fields_rar_product_de', [], 300);
 
         self::assertTrue($this->sut->hasField('rar_product_de', 'category_position_10'));
@@ -52,28 +61,39 @@ final class CollectionFieldProviderTest extends TestCase
 
     public function test_cached_field_names_spare_the_request(): void
     {
+        $collection = $this->createMock(Collection::class);
+        $this->setUpFixture(collection: $collection);
+
         $this->cache->method('load')->willReturn('["category_position_10"]');
-        $this->collection->expects(self::never())->method('retrieve');
+        $collection->expects(self::never())->method('retrieve');
 
         self::assertTrue($this->sut->hasField('rar_product_de', 'category_position_10'));
     }
 
     public function test_unreachable_typesense_means_no_fields_and_is_not_cached(): void
     {
+        $cache = $this->createMock(CacheInterface::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $this->setUpFixture(cache: $cache, logger: $logger);
+
         $this->collection->method('retrieve')->willThrowException(new \RuntimeException('timeout'));
-        $this->cache->expects(self::never())->method('save');
-        $this->logger->expects(self::once())->method('warning');
+        $cache->expects(self::never())->method('save');
+        $logger->expects(self::once())->method('warning');
 
         self::assertFalse($this->sut->hasField('rar_product_de', 'category_position_10'));
     }
 
     public function test_invalidate_drops_the_cached_and_the_remembered_fields(): void
     {
-        $this->collection->expects(self::exactly(2))->method('retrieve')->willReturnOnConsecutiveCalls(
+        $collection = $this->createMock(Collection::class);
+        $cache = $this->createMock(CacheInterface::class);
+        $this->setUpFixture(collection: $collection, cache: $cache);
+
+        $collection->expects(self::exactly(2))->method('retrieve')->willReturnOnConsecutiveCalls(
             ['fields' => [['name' => 'id']]],
             ['fields' => [['name' => 'id'], ['name' => 'volume_percent_sort']]],
         );
-        $this->cache->expects(self::once())->method('remove')->with('run_as_root_typesense_fields_rar_product_de');
+        $cache->expects(self::once())->method('remove')->with('run_as_root_typesense_fields_rar_product_de');
 
         self::assertFalse($this->sut->hasField('rar_product_de', 'volume_percent_sort'));
         $this->sut->invalidate('rar_product_de');

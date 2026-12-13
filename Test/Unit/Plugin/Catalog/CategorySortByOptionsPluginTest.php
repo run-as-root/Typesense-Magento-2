@@ -15,7 +15,7 @@ final class CategorySortByOptionsPluginTest extends TestCase
     {
         $sut = new CategorySortByOptionsPlugin(new SortOptionPool());
 
-        $result = $sut->afterGetAllOptions($this->createMock(Sortby::class), [
+        $result = $sut->afterGetAllOptions($this->createStub(Sortby::class), [
             ['label' => 'Position', 'value' => 'position'],
             ['label' => 'Product Name', 'value' => 'name'],
             ['label' => 'Price', 'value' => 'price'],
@@ -40,7 +40,7 @@ final class CategorySortByOptionsPluginTest extends TestCase
             ['label' => 'Recommended', 'value' => 'recommended'],
         ];
 
-        $result = $sut->afterGetAllOptions($this->createMock(Sortby::class), $existing);
+        $result = $sut->afterGetAllOptions($this->createStub(Sortby::class), $existing);
 
         self::assertSame($existing, array_slice($result, 0, 3));
         self::assertSame(
@@ -56,7 +56,7 @@ final class CategorySortByOptionsPluginTest extends TestCase
             'popular_desc' => ['label' => 'Popular desc', 'value' => 'popularity:desc', 'code' => 'popularity'],
         ]));
 
-        $result = $sut->afterGetAllOptions($this->createMock(Sortby::class), []);
+        $result = $sut->afterGetAllOptions($this->createStub(Sortby::class), []);
 
         self::assertSame(1, count(array_keys(array_column($result, 'value'), 'popularity', true)));
     }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\ElasticSuite;
 
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\ElasticSuite\CatalogLookup;
@@ -19,13 +19,12 @@ final class OptimizerConverterTest extends TestCase
     private const ES_COMBINE = 'Smile\\ElasticsuiteVirtualCategory\\Model\\Rule\\Condition\\Combine';
     private const ES_PRODUCT = 'Smile\\ElasticsuiteVirtualCategory\\Model\\Rule\\Condition\\Product';
 
-    private CatalogLookup&MockObject $catalogLookup;
-    private TypeSenseConfigInterface&MockObject $config;
+    private CatalogLookup&Stub $catalogLookup;
     private OptimizerConverter $sut;
 
     protected function setUp(): void
     {
-        $this->catalogLookup = $this->createMock(CatalogLookup::class);
+        $this->catalogLookup = $this->createStub(CatalogLookup::class);
         $this->catalogLookup->method('findSkusContaining')->willReturnCallback(
             static fn (string $value): array => match ($value) {
                 '10148-group' => ['10148-group'],
@@ -36,10 +35,14 @@ final class OptimizerConverterTest extends TestCase
                 default => [],
             },
         );
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->config->method('getAdditionalAttributes')->willReturn(['trade_name', 'color']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn(['trade_name', 'color']);
 
-        $this->sut = new OptimizerConverter($this->catalogLookup, $this->config, new ConditionsToFilterByCompiler($this->createMock(\Magento\Eav\Model\Config::class)));
+        $this->sut = new OptimizerConverter(
+            $this->catalogLookup,
+            $config,
+            new ConditionsToFilterByCompiler($this->createStub(\Magento\Eav\Model\Config::class)),
+        );
     }
 
     public function test_constant_score_sku_contains_on_an_exact_sku_becomes_an_is_one_of_condition(): void

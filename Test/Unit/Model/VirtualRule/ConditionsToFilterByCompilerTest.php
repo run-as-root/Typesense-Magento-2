@@ -14,7 +14,7 @@ final class ConditionsToFilterByCompilerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->sut = new ConditionsToFilterByCompiler($this->createMock(\Magento\Eav\Model\Config::class));
+        $this->sut = new ConditionsToFilterByCompiler($this->createStub(\Magento\Eav\Model\Config::class));
     }
 
     public function test_compiles_equals_operator_with_string_value(): void
@@ -181,7 +181,7 @@ final class ConditionsToFilterByCompilerTest extends TestCase
         });
         $attribute->method('getSource')->willReturn($source);
         $source->method('getOptionText')->with('47')->willReturn('Rot');
-        $config = $this->createMock(\Magento\Eav\Model\Config::class);
+        $config = $this->createStub(\Magento\Eav\Model\Config::class);
         $config->method('getAttribute')->willReturn($attribute);
 
         $filter = (new ConditionsToFilterByCompiler($config))->compile(['attribute' => 'color', 'value' => '47'], 3);

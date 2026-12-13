@@ -6,54 +6,60 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product;
 
 use Magento\Catalog\Helper\Image as ImageHelper;
 use Magento\Catalog\Model\Product;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ImageResolver;
 
 final class ImageResolverTest extends TestCase
 {
-    private ImageHelper&MockObject $imageHelper;
-    private TypeSenseConfigInterface&MockObject $config;
-    private ImageResolver $sut;
+    private TypeSenseConfigInterface&Stub $config;
 
     protected function setUp(): void
     {
-        $this->imageHelper = $this->createMock(ImageHelper::class);
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->sut = new ImageResolver($this->imageHelper, $this->config);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
+    }
+
+    private function createSubject(ImageHelper $imageHelper): ImageResolver
+    {
+        return new ImageResolver($imageHelper, $this->config);
     }
 
     public function test_image_url_uses_configured_listing_image_id(): void
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getImage')->willReturn('/a/b/shoe.jpg');
         $this->config->method('getListingImageId')->willReturn('category_page_list');
-        $this->imageHelper->expects(self::once())
+        $imageHelper = $this->createMock(ImageHelper::class);
+        $imageHelper->expects(self::once())
             ->method('init')
             ->with($product, 'category_page_list')
             ->willReturnSelf();
-        $this->imageHelper->method('getUrl')->willReturn('https://example.com/media/cache/shoe.jpg');
+        $imageHelper->method('getUrl')->willReturn('https://example.com/media/cache/shoe.jpg');
 
-        self::assertSame('https://example.com/media/cache/shoe.jpg', $this->sut->getImageUrl($product));
+        $sut = $this->createSubject($imageHelper);
+
+        self::assertSame('https://example.com/media/cache/shoe.jpg', $sut->getImageUrl($product));
     }
 
     public function test_returns_empty_string_without_image(): void
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getImage')->willReturn('no_selection');
-        $this->imageHelper->expects(self::never())->method('init');
+        $imageHelper = $this->createMock(ImageHelper::class);
+        $imageHelper->expects(self::never())->method('init');
 
-        self::assertSame('', $this->sut->getImageUrl($product));
+        self::assertSame('', $this->createSubject($imageHelper)->getImageUrl($product));
     }
 
     public function test_returns_empty_string_when_helper_fails(): void
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getImage')->willReturn('/a/b/shoe.jpg');
         $this->config->method('getListingImageId')->willReturn('category_page_grid');
-        $this->imageHelper->method('init')->willThrowException(new \RuntimeException('boom'));
+        $imageHelper = $this->createStub(ImageHelper::class);
+        $imageHelper->method('init')->willThrowException(new \RuntimeException('boom'));
 
-        self::assertSame('', $this->sut->getImageUrl($product));
+        self::assertSame('', $this->createSubject($imageHelper)->getImageUrl($product));
     }
 }

@@ -14,13 +14,13 @@ final class NewSignalTest extends TestCase
     {
         $sut = new NewSignal();
 
-        self::assertSame(1.0, $sut->getValue($this->createMock(Product::class), ['is_new' => true], 1));
+        self::assertSame(1.0, $sut->getValue($this->createStub(Product::class), ['is_new' => true], 1));
     }
 
     public function test_product_that_is_not_new_or_without_flag_scores_zero(): void
     {
         $sut = new NewSignal();
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
 
         self::assertSame(0.0, $sut->getValue($product, ['is_new' => false], 1));
         self::assertSame(0.0, $sut->getValue($product, [], 1));

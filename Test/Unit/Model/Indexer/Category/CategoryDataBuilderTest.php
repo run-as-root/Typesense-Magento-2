@@ -10,20 +10,20 @@ use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCo
 use Magento\Framework\Url;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Category\CategoryDataBuilder;
 
 final class CategoryDataBuilderTest extends TestCase
 {
-    private CategoryCollectionFactory&MockObject $collectionFactory;
-    private StoreManagerInterface&MockObject $storeManager;
+    private CategoryCollectionFactory&Stub $collectionFactory;
+    private StoreManagerInterface&Stub $storeManager;
     private CategoryDataBuilder $sut;
 
     protected function setUp(): void
     {
-        $this->collectionFactory = $this->createMock(CategoryCollectionFactory::class);
-        $this->storeManager = $this->createMock(StoreManagerInterface::class);
+        $this->collectionFactory = $this->createStub(CategoryCollectionFactory::class);
+        $this->storeManager = $this->createStub(StoreManagerInterface::class);
 
         $this->sut = new CategoryDataBuilder(
             $this->collectionFactory,
@@ -33,7 +33,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_returns_document_with_core_fields(): void
     {
-        $category = $this->createCategoryMock(
+        $category = $this->createCategory(
             id: 5,
             name: 'Electronics',
             urlKey: 'electronics',
@@ -63,7 +63,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_includes_description_when_set(): void
     {
-        $category = $this->createCategoryMock();
+        $category = $this->createCategory();
         $category->method('getUrl')->willReturn('');
         $category->method('getImageUrl')->willReturn('');
         $category->method('getData')->willReturnMap([
@@ -77,7 +77,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_omits_description_when_null(): void
     {
-        $category = $this->createCategoryMock();
+        $category = $this->createCategory();
         $category->method('getUrl')->willReturn('');
         $category->method('getImageUrl')->willReturn('');
         $category->method('getData')->willReturnMap([
@@ -91,7 +91,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_omits_description_when_empty_string(): void
     {
-        $category = $this->createCategoryMock();
+        $category = $this->createCategory();
         $category->method('getUrl')->willReturn('');
         $category->method('getImageUrl')->willReturn('');
         $category->method('getData')->willReturnMap([
@@ -105,7 +105,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_strips_html_from_description(): void
     {
-        $category = $this->createCategoryMock();
+        $category = $this->createCategory();
         $category->method('getUrl')->willReturn('');
         $category->method('getImageUrl')->willReturn('');
         $category->method('getData')->willReturnMap([
@@ -119,7 +119,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_includes_image_url_when_set(): void
     {
-        $category = $this->createCategoryMock();
+        $category = $this->createCategory();
         $category->method('getUrl')->willReturn('');
         $category->method('getImageUrl')->willReturn('https://example.com/cat-image.jpg');
         $category->method('getData')->willReturnMap([
@@ -133,7 +133,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_omits_image_url_when_empty(): void
     {
-        $category = $this->createCategoryMock();
+        $category = $this->createCategory();
         $category->method('getUrl')->willReturn('');
         $category->method('getImageUrl')->willReturn('');
         $category->method('getData')->willReturnMap([
@@ -147,7 +147,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_resolves_url_in_the_given_store(): void
     {
-        $category = $this->createCategoryMock();
+        $category = $this->createMock(Category::class);
+        $category->method('getUrlInstance')->willReturn($this->createStub(Url::class));
         $category->expects(self::once())->method('setData')->with('store_id', 3);
         $category->method('getUrl')->willReturn('');
         $category->method('getImageUrl')->willReturn('');
@@ -160,7 +161,7 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_build_scopes_the_shared_url_instance_to_the_store_and_restores_it(): void
     {
-        $previousScope = $this->createMock(Store::class);
+        $previousScope = $this->createStub(Store::class);
         $url = $this->createMock(Url::class);
         $url->method('getData')->with('scope')->willReturn($previousScope);
         $scopes = [];
@@ -169,7 +170,7 @@ final class CategoryDataBuilderTest extends TestCase
 
             return $url;
         });
-        $category = $this->createCategoryMock(url: $url);
+        $category = $this->createCategory(url: $url);
         $category->method('getUrl')->willReturnCallback(function () use (&$scopes): string {
             self::assertSame([3], $scopes);
 
@@ -188,7 +189,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_get_category_collection_filters_active_categories(): void
     {
-        $collection = $this->createCollectionMock();
+        $collection = $this->createMock(CategoryCollection::class);
+        $this->useCollection($collection);
 
         $collection->expects(self::once())
             ->method('addAttributeToFilter')
@@ -199,7 +201,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_get_category_collection_restricts_to_store_root_subtree(): void
     {
-        $collection = $this->createCollectionMock(storeId: 3, rootCategoryId: 42);
+        $collection = $this->createStub(CategoryCollection::class);
+        $this->useCollection($collection, storeId: 3, rootCategoryId: 42);
         $calls = $this->recordFieldFilters($collection);
 
         $this->sut->getCategoryCollection([], 3);
@@ -209,7 +212,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_get_category_collection_keeps_store_root_filter_for_entity_ids(): void
     {
-        $collection = $this->createCollectionMock(storeId: 3, rootCategoryId: 42);
+        $collection = $this->createStub(CategoryCollection::class);
+        $this->useCollection($collection, storeId: 3, rootCategoryId: 42);
         $calls = $this->recordFieldFilters($collection);
 
         // Ids from another root must not be yielded, so a partial reindex deletes them from this store.
@@ -220,7 +224,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_get_category_collection_excludes_root_categories(): void
     {
-        $collection = $this->createCollectionMock();
+        $collection = $this->createStub(CategoryCollection::class);
+        $this->useCollection($collection);
         $calls = $this->recordFieldFilters($collection);
 
         $this->sut->getCategoryCollection([], 1);
@@ -230,7 +235,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_get_category_collection_filters_by_entity_ids_when_provided(): void
     {
-        $collection = $this->createCollectionMock();
+        $collection = $this->createStub(CategoryCollection::class);
+        $this->useCollection($collection);
         $calls = $this->recordFieldFilters($collection);
 
         $this->sut->getCategoryCollection([1, 2, 3], 1);
@@ -240,7 +246,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_get_category_collection_does_not_filter_entity_ids_when_empty(): void
     {
-        $collection = $this->createCollectionMock();
+        $collection = $this->createStub(CategoryCollection::class);
+        $this->useCollection($collection);
         $calls = $this->recordFieldFilters($collection);
 
         $this->sut->getCategoryCollection([], 1);
@@ -250,7 +257,8 @@ final class CategoryDataBuilderTest extends TestCase
 
     public function test_get_category_collection_sets_store_id(): void
     {
-        $collection = $this->createCollectionMock(storeId: 3);
+        $collection = $this->createMock(CategoryCollection::class);
+        $this->useCollection($collection, storeId: 3);
 
         $collection->expects(self::once())
             ->method('setStoreId')
@@ -259,23 +267,21 @@ final class CategoryDataBuilderTest extends TestCase
         $this->sut->getCategoryCollection([], 3);
     }
 
-    private function createCollectionMock(int $storeId = 1, int $rootCategoryId = 2): CategoryCollection&MockObject
+    private function useCollection(CategoryCollection $collection, int $storeId = 1, int $rootCategoryId = 2): void
     {
-        $collection = $this->createMock(CategoryCollection::class);
         $this->collectionFactory->method('create')->willReturn($collection);
 
-        $store = $this->createMock(Store::class);
+        $store = $this->createStub(Store::class);
         $store->method('getRootCategoryId')->willReturn($rootCategoryId);
         $this->storeManager->method('getStore')->willReturnMap([[$storeId, $store]]);
-
-        return $collection;
     }
 
     /**
      * @return \ArrayObject<int, array{0: string, 1: mixed}>
      */
-    private function recordFieldFilters(CategoryCollection&MockObject $collection): \ArrayObject
+    private function recordFieldFilters(CategoryCollection&Stub $collection): \ArrayObject
     {
+        /** @var \ArrayObject<int, array{string, mixed}> $calls */
         $calls = new \ArrayObject();
         $collection->method('addFieldToFilter')
             ->willReturnCallback(function (string $field, mixed $condition) use ($collection, $calls): CategoryCollection {
@@ -287,9 +293,9 @@ final class CategoryDataBuilderTest extends TestCase
     }
 
     /**
-     * @return Category&MockObject
+     * @return Category&Stub
      */
-    private function createCategoryMock(
+    private function createCategory(
         int $id = 1,
         string $name = 'Test Category',
         string $urlKey = 'test-category',
@@ -298,9 +304,9 @@ final class CategoryDataBuilderTest extends TestCase
         int $productCount = 10,
         bool $isActive = true,
         ?Url $url = null,
-    ): Category&MockObject {
-        $category = $this->createMock(Category::class);
-        $category->method('getUrlInstance')->willReturn($url ?? $this->createMock(Url::class));
+    ): Category&Stub {
+        $category = $this->createStub(Category::class);
+        $category->method('getUrlInstance')->willReturn($url ?? $this->createStub(Url::class));
         $category->method('getId')->willReturn($id);
         $category->method('getName')->willReturn($name);
         $category->method('getUrlKey')->willReturn($urlKey);

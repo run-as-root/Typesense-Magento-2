@@ -6,7 +6,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product;
 
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\CategoryPositionResolver;
@@ -16,102 +16,114 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\ProductSchemaProviderInterface;
 
 final class ProductEntityIndexerTest extends TestCase
 {
-    private ProductDataBuilder&MockObject $dataBuilder;
-    private ProductSchemaProviderInterface&MockObject $schemaProvider;
-    private CategoryPositionResolver&MockObject $positionResolver;
+    private ProductSchemaProviderInterface&Stub $schemaProvider;
+    private CategoryPositionResolver&Stub $positionResolver;
     private TypeSenseConfigInterface $config;
-    private ProductEntityIndexer $sut;
 
     protected function setUp(): void
     {
-        $this->dataBuilder = $this->createMock(ProductDataBuilder::class);
-        $this->schemaProvider = $this->createMock(ProductSchemaProviderInterface::class);
-        $this->positionResolver = $this->createMock(CategoryPositionResolver::class);
+        $this->schemaProvider = $this->createStub(ProductSchemaProviderInterface::class);
+        $this->positionResolver = $this->createStub(CategoryPositionResolver::class);
         $this->positionResolver->method('toFields')->willReturn([]);
 
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->config->method('getBatchSize')->willReturn(2);
-        $this->sut = new ProductEntityIndexer($this->dataBuilder, $this->schemaProvider, $this->positionResolver, $this->config);
+    }
+
+    private function createSubject(?ProductDataBuilder $dataBuilder = null): ProductEntityIndexer
+    {
+        return new ProductEntityIndexer(
+            $dataBuilder ?? $this->createStub(ProductDataBuilder::class),
+            $this->schemaProvider,
+            $this->positionResolver,
+            $this->config,
+        );
     }
 
     public function test_products_without_a_document_are_not_yielded(): void
     {
-        $indexed = $this->createMock(Product::class);
-        $skipped = $this->createMock(Product::class);
-        $collection = $this->createMock(ProductCollection::class);
+        $indexed = $this->createStub(Product::class);
+        $skipped = $this->createStub(Product::class);
+        $collection = $this->createStub(ProductCollection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$skipped, $indexed]));
         $collection->method('getItems')->willReturn([]);
-        $this->dataBuilder->method('getProductCollection')->with([5, 6], 2)->willReturn($collection);
-        $this->dataBuilder->method('build')->willReturnMap([[$skipped, 2, null], [$indexed, 2, ['id' => '6']]]);
+        $dataBuilder = $this->createMock(ProductDataBuilder::class);
+        $dataBuilder->method('getProductCollection')->with([5, 6], 2)->willReturn($collection);
+        $dataBuilder->method('build')->willReturnMap([[$skipped, 2, null], [$indexed, 2, ['id' => '6']]]);
 
-        self::assertSame([['id' => '6']], iterator_to_array($this->sut->buildDocuments([5, 6], 2), false));
+        $sut = $this->createSubject($dataBuilder);
+
+        self::assertSame([['id' => '6']], iterator_to_array($sut->buildDocuments([5, 6], 2), false));
     }
 
     public function test_children_of_the_batch_are_preloaded_before_documents_are_built(): void
     {
-        $product = $this->createMock(Product::class);
-        $collection = $this->createMock(ProductCollection::class);
+        $product = $this->createStub(Product::class);
+        $collection = $this->createStub(ProductCollection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$product]));
         $collection->method('getItems')->willReturn([]);
-        $this->dataBuilder->method('getProductCollection')->willReturn($collection);
+        $dataBuilder = $this->createMock(ProductDataBuilder::class);
+        $dataBuilder->method('getProductCollection')->willReturn($collection);
         $calls = [];
-        $this->dataBuilder->expects(self::once())->method('preloadChildren')->with($collection, 2)
+        $dataBuilder->expects(self::once())->method('preloadChildren')->with($collection, 2)
             ->willReturnCallback(static function () use (&$calls): void {
                 $calls[] = 'preload';
             });
-        $this->dataBuilder->method('build')->willReturnCallback(static function () use (&$calls): array {
+        $dataBuilder->method('build')->willReturnCallback(static function () use (&$calls): array {
             $calls[] = 'build';
 
             return ['id' => '1'];
         });
 
-        iterator_to_array($this->sut->buildDocuments([1], 2), false);
+        iterator_to_array($this->createSubject($dataBuilder)->buildDocuments([1], 2), false);
 
         self::assertSame(['preload', 'build'], $calls);
     }
 
     public function test_cross_sells_of_the_batch_are_preloaded_before_documents_are_built(): void
     {
-        $product = $this->createMock(Product::class);
-        $collection = $this->createMock(ProductCollection::class);
+        $product = $this->createStub(Product::class);
+        $collection = $this->createStub(ProductCollection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$product]));
         $collection->method('getItems')->willReturn([]);
-        $this->dataBuilder->method('getProductCollection')->willReturn($collection);
+        $dataBuilder = $this->createMock(ProductDataBuilder::class);
+        $dataBuilder->method('getProductCollection')->willReturn($collection);
         $calls = [];
-        $this->dataBuilder->expects(self::once())->method('preloadCrossSells')->with($collection)
+        $dataBuilder->expects(self::once())->method('preloadCrossSells')->with($collection)
             ->willReturnCallback(static function () use (&$calls): void {
                 $calls[] = 'preload';
             });
-        $this->dataBuilder->method('build')->willReturnCallback(static function () use (&$calls): array {
+        $dataBuilder->method('build')->willReturnCallback(static function () use (&$calls): array {
             $calls[] = 'build';
 
             return ['id' => '1'];
         });
 
-        iterator_to_array($this->sut->buildDocuments([1], 2), false);
+        iterator_to_array($this->createSubject($dataBuilder)->buildDocuments([1], 2), false);
 
         self::assertSame(['preload', 'build'], $calls);
     }
 
     public function test_sales_counts_of_the_batch_are_preloaded_before_documents_are_built(): void
     {
-        $product = $this->createMock(Product::class);
-        $collection = $this->createMock(ProductCollection::class);
+        $product = $this->createStub(Product::class);
+        $collection = $this->createStub(ProductCollection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$product]));
         $collection->method('getItems')->willReturn([]);
-        $this->dataBuilder->method('getProductCollection')->willReturn($collection);
+        $dataBuilder = $this->createMock(ProductDataBuilder::class);
+        $dataBuilder->method('getProductCollection')->willReturn($collection);
         $calls = [];
-        $this->dataBuilder->expects(self::once())->method('preloadSalesCounts')->with($collection, 2)
+        $dataBuilder->expects(self::once())->method('preloadSalesCounts')->with($collection, 2)
             ->willReturnCallback(static function () use (&$calls): void {
                 $calls[] = 'preload';
             });
-        $this->dataBuilder->method('build')->willReturnCallback(static function () use (&$calls): array {
+        $dataBuilder->method('build')->willReturnCallback(static function () use (&$calls): array {
             $calls[] = 'build';
 
             return ['id' => '1'];
         });
 
-        iterator_to_array($this->sut->buildDocuments([1], 2), false);
+        iterator_to_array($this->createSubject($dataBuilder)->buildDocuments([1], 2), false);
 
         self::assertSame(['preload', 'build'], $calls);
     }
@@ -120,20 +132,21 @@ final class ProductEntityIndexerTest extends TestCase
     {
         $this->schemaProvider->method('getCollectionSettings')->willReturn(['enable_nested_fields' => true]);
 
-        self::assertSame(['enable_nested_fields' => true], $this->sut->getCollectionSettings());
+        self::assertSame(['enable_nested_fields' => true], $this->createSubject()->getCollectionSettings());
     }
 
     public function test_category_positions_of_the_batch_are_loaded_once_and_added_to_each_document(): void
     {
-        $first = $this->createMock(Product::class);
+        $first = $this->createStub(Product::class);
         $first->method('getId')->willReturn('5');
-        $second = $this->createMock(Product::class);
+        $second = $this->createStub(Product::class);
         $second->method('getId')->willReturn('6');
-        $collection = $this->createMock(ProductCollection::class);
+        $collection = $this->createStub(ProductCollection::class);
         $collection->method('getItems')->willReturn([5 => $first, 6 => $second]);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$first, $second]));
-        $this->dataBuilder->method('getProductCollection')->willReturn($collection);
-        $this->dataBuilder->method('build')->willReturnMap([
+        $dataBuilder = $this->createStub(ProductDataBuilder::class);
+        $dataBuilder->method('getProductCollection')->willReturn($collection);
+        $dataBuilder->method('build')->willReturnMap([
             [$first, 2, ['id' => '5', 'category_ids' => [10]]],
             [$second, 2, ['id' => '6', 'category_ids' => []]],
         ]);
@@ -143,7 +156,7 @@ final class ProductEntityIndexerTest extends TestCase
             [[10 => 3], [10], ['category_position_10' => 3]],
             [[], [], []],
         ]);
-        $sut = new ProductEntityIndexer($this->dataBuilder, $this->schemaProvider, $positionResolver, $this->config);
+        $sut = new ProductEntityIndexer($dataBuilder, $this->schemaProvider, $positionResolver, $this->config);
 
         self::assertSame(
             [
@@ -166,7 +179,7 @@ final class ProductEntityIndexerTest extends TestCase
                 ['name' => 'id', 'type' => 'string'],
                 ['name' => 'category_position_.*', 'type' => 'int32', 'optional' => true, 'sort' => true],
             ],
-            $this->sut->getSchemaFields(),
+            $this->createSubject()->getSchemaFields(),
         );
     }
 
@@ -176,7 +189,7 @@ final class ProductEntityIndexerTest extends TestCase
         foreach ([[10, 11], [14]] as $i => $ids) {
             $products = [];
             foreach ($ids as $id) {
-                $product = $this->createMock(Product::class);
+                $product = $this->createStub(Product::class);
                 $product->method('getId')->willReturn((string) $id);
                 $products[$id] = $product;
             }
@@ -191,8 +204,11 @@ final class ProductEntityIndexerTest extends TestCase
             $collection->expects(self::once())->method('clear');
             $batches[] = $collection;
         }
-        $this->dataBuilder->method('getProductCollection')->willReturnOnConsecutiveCalls(...$batches);
-        $this->dataBuilder->method('build')->willReturnCallback(fn ($p) => ['id' => $p->getId()]);
-        self::assertSame(['10', '11', '14'], array_column(iterator_to_array($this->sut->buildDocuments([], 2), false), 'id'));
+        $dataBuilder = $this->createStub(ProductDataBuilder::class);
+        $dataBuilder->method('getProductCollection')->willReturnOnConsecutiveCalls(...$batches);
+        $dataBuilder->method('build')->willReturnCallback(fn ($p) => ['id' => $p->getId()]);
+        $sut = $this->createSubject($dataBuilder);
+
+        self::assertSame(['10', '11', '14'], array_column(iterator_to_array($sut->buildDocuments([], 2), false), 'id'));
     }
 }

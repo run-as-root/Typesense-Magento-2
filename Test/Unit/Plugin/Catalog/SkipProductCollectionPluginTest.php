@@ -15,7 +15,9 @@ use Magento\Framework\View\Layout\ProcessorInterface;
 use Magento\Framework\View\LayoutInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
@@ -27,23 +29,20 @@ use RunAsRoot\TypeSense\Plugin\Catalog\SkipProductCollectionPlugin;
  */
 final class SkipProductCollectionPluginTest extends TestCase
 {
-    private ProcessorInterface&MockObject $layoutUpdate;
-    private TypeSenseConfigInterface&MockObject $config;
+    private ProcessorInterface&Stub $layoutUpdate;
+    private TypeSenseConfigInterface&Stub $config;
     private CollectionFactory&MockObject $collectionFactory;
-    private ListProduct&MockObject $block;
+    private ListProduct $block;
     private SkipProductCollectionPlugin $sut;
 
     protected function setUp(): void
     {
-        $this->layoutUpdate = $this->createMock(ProcessorInterface::class);
-        $layout = $this->createMock(LayoutInterface::class);
+        $this->layoutUpdate = $this->createStub(ProcessorInterface::class);
+        $layout = $this->createStub(LayoutInterface::class);
         $layout->method('getUpdate')->willReturn($this->layoutUpdate);
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->collectionFactory = $this->createMock(CollectionFactory::class);
-        $this->block = $this->getMockBuilder(ListProduct::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['getLayer'])
-            ->getMock();
+        $this->block = (new ReflectionClass(ListProduct::class))->newInstanceWithoutConstructor();
 
         $this->sut = new SkipProductCollectionPlugin($layout, $this->config, $this->collectionFactory);
     }
@@ -92,9 +91,9 @@ final class SkipProductCollectionPluginTest extends TestCase
         $category = $this->createMock(Category::class);
         $category->method('getId')->willReturn(7);
         $category->method('getData')->with('display_mode')->willReturn(Category::DM_PRODUCT);
-        $layer = $this->createMock(Layer::class);
+        $layer = $this->createStub(Layer::class);
         $layer->method('getCurrentCategory')->willReturn($category);
-        $this->block->method('getLayer')->willReturn($layer);
+        (new ReflectionProperty(ListProduct::class, '_catalogLayer'))->setValue($this->block, $layer);
 
         $this->sut->beforeGetIdentities($this->block);
 

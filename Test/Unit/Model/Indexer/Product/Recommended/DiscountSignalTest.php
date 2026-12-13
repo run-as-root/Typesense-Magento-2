@@ -21,7 +21,7 @@ final class DiscountSignalTest extends TestCase
         $sut = new DiscountSignal();
         $document = ['final_price' => $finalPrice, 'regular_price' => $regularPrice];
 
-        self::assertEqualsWithDelta($expected, $sut->getValue($this->createMock(Product::class), $document, 1), 0.00001);
+        self::assertEqualsWithDelta($expected, $sut->getValue($this->createStub(Product::class), $document, 1), 0.00001);
     }
 
     /** @return array<string, array{float, float, float}> */
@@ -40,6 +40,6 @@ final class DiscountSignalTest extends TestCase
     {
         $sut = new DiscountSignal();
 
-        self::assertSame(0.0, $sut->getValue($this->createMock(Product::class), [], 1));
+        self::assertSame(0.0, $sut->getValue($this->createStub(Product::class), [], 1));
     }
 }

@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\ViewModel\Frontend;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\ViewModel\Frontend\InstantSearchConfigViewModel;
 
 final class InstantSearchConfigViewModelTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
+    private TypeSenseConfigInterface&Stub $config;
     private InstantSearchConfigViewModel $sut;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->sut = new InstantSearchConfigViewModel($this->config);
     }
 

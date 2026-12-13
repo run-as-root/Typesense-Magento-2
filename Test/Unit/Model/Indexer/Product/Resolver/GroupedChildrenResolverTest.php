@@ -6,7 +6,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product\Resolver;
 
 use Magento\Catalog\Model\Product;
 use Magento\GroupedProduct\Model\Product\Type\Grouped;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\PriceCalculatorInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\GroupedChildrenResolver;
@@ -14,14 +14,14 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolverInterface;
 
 final class GroupedChildrenResolverTest extends TestCase
 {
-    private PriceCalculatorInterface&MockObject $priceCalculator;
-    private SalableResolverInterface&MockObject $salableResolver;
+    private PriceCalculatorInterface&Stub $priceCalculator;
+    private SalableResolverInterface&Stub $salableResolver;
     private GroupedChildrenResolver $sut;
 
     protected function setUp(): void
     {
-        $this->priceCalculator = $this->createMock(PriceCalculatorInterface::class);
-        $this->salableResolver = $this->createMock(SalableResolverInterface::class);
+        $this->priceCalculator = $this->createStub(PriceCalculatorInterface::class);
+        $this->salableResolver = $this->createStub(SalableResolverInterface::class);
 
         $this->sut = new GroupedChildrenResolver($this->priceCalculator, $this->salableResolver);
     }
@@ -63,7 +63,7 @@ final class GroupedChildrenResolverTest extends TestCase
 
     public function test_children_come_from_the_associated_products_of_the_parent(): void
     {
-        $parent = $this->createMock(Product::class);
+        $parent = $this->createStub(Product::class);
         $typeInstance = $this->createMock(Grouped::class);
         $typeInstance->expects(self::once())->method('getAssociatedProducts')->with($parent)->willReturn([]);
         $parent->method('getTypeInstance')->willReturn($typeInstance);
@@ -77,19 +77,19 @@ final class GroupedChildrenResolverTest extends TestCase
     }
 
     /** @param Product[] $children */
-    private function createParent(array $children): Product&MockObject
+    private function createParent(array $children): Product&Stub
     {
-        $typeInstance = $this->createMock(Grouped::class);
+        $typeInstance = $this->createStub(Grouped::class);
         $typeInstance->method('getAssociatedProducts')->willReturn($children);
-        $parent = $this->createMock(Product::class);
+        $parent = $this->createStub(Product::class);
         $parent->method('getTypeInstance')->willReturn($typeInstance);
 
         return $parent;
     }
 
-    private function createChild(int $id, string $sku, string $name): Product&MockObject
+    private function createChild(int $id, string $sku, string $name): Product&Stub
     {
-        $child = $this->createMock(Product::class);
+        $child = $this->createStub(Product::class);
         $child->method('getId')->willReturn($id);
         $child->method('getSku')->willReturn($sku);
         $child->method('getName')->willReturn($name);

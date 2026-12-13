@@ -12,7 +12,7 @@ use Magento\Framework\Data\Collection\AbstractDb as AbstractCollection;
 use Magento\Framework\Exception\CouldNotDeleteException;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\Data\CategoryMerchandisingInterface;
 use RunAsRoot\TypeSense\Model\Merchandising\CategoryMerchandising;
@@ -24,121 +24,128 @@ use RunAsRoot\TypeSense\Model\ResourceModel\CategoryMerchandising\CollectionFact
 
 final class CategoryMerchandisingRepositoryTest extends TestCase
 {
-    private CategoryMerchandisingFactory&MockObject $factory;
-    private CategoryMerchandisingResource&MockObject $resource;
-    private CollectionFactory&MockObject $collectionFactory;
-    private SearchResultsInterfaceFactory&MockObject $searchResultsFactory;
-    private CollectionProcessorInterface&MockObject $collectionProcessor;
-    private CategoryMerchandisingRepository $sut;
+    private CategoryMerchandisingFactory&Stub $factory;
+    private CollectionFactory&Stub $collectionFactory;
+    private SearchResultsInterfaceFactory&Stub $searchResultsFactory;
 
     protected function setUp(): void
     {
-        $this->factory = $this->createMock(CategoryMerchandisingFactory::class);
-        $this->resource = $this->createMock(CategoryMerchandisingResource::class);
-        $this->collectionFactory = $this->createMock(CollectionFactory::class);
-        $this->searchResultsFactory = $this->createMock(SearchResultsInterfaceFactory::class);
-        $this->collectionProcessor = $this->createMock(CollectionProcessorInterface::class);
+        $this->factory = $this->createStub(CategoryMerchandisingFactory::class);
+        $this->collectionFactory = $this->createStub(CollectionFactory::class);
+        $this->searchResultsFactory = $this->createStub(SearchResultsInterfaceFactory::class);
+    }
 
-        $this->sut = new CategoryMerchandisingRepository(
+    private function createSubject(
+        ?CategoryMerchandisingResource $resource = null,
+        ?CollectionProcessorInterface $collectionProcessor = null,
+    ): CategoryMerchandisingRepository {
+        return new CategoryMerchandisingRepository(
             $this->factory,
-            $this->resource,
+            $resource ?? $this->createStub(CategoryMerchandisingResource::class),
             $this->collectionFactory,
             $this->searchResultsFactory,
-            $this->collectionProcessor,
+            $collectionProcessor ?? $this->createStub(CollectionProcessorInterface::class),
         );
     }
 
     public function test_get_by_id_returns_entity_when_found(): void
     {
-        $entity = $this->createMock(CategoryMerchandising::class);
+        $entity = $this->createStub(CategoryMerchandising::class);
         $entity->method('getId')->willReturn(1);
 
         $this->factory->method('create')->willReturn($entity);
-        $this->resource->expects(self::once())
+        $resource = $this->createMock(CategoryMerchandisingResource::class);
+        $resource->expects(self::once())
             ->method('load')
             ->with($entity, 1);
 
-        $result = $this->sut->getById(1);
+        $result = $this->createSubject($resource)->getById(1);
 
         self::assertSame($entity, $result);
     }
 
     public function test_get_by_id_throws_when_not_found(): void
     {
-        $entity = $this->createMock(CategoryMerchandising::class);
+        $entity = $this->createStub(CategoryMerchandising::class);
         $entity->method('getId')->willReturn(null);
 
         $this->factory->method('create')->willReturn($entity);
-        $this->resource->method('load')->with($entity, 99);
+        $resource = $this->createMock(CategoryMerchandisingResource::class);
+        $resource->method('load')->with($entity, 99);
 
         $this->expectException(NoSuchEntityException::class);
 
-        $this->sut->getById(99);
+        $this->createSubject($resource)->getById(99);
     }
 
     public function test_save_persists_entity(): void
     {
-        $entity = $this->createMock(CategoryMerchandising::class);
+        $entity = $this->createStub(CategoryMerchandising::class);
 
-        $this->resource->expects(self::once())
+        $resource = $this->createMock(CategoryMerchandisingResource::class);
+        $resource->expects(self::once())
             ->method('save')
             ->with($entity);
 
-        $result = $this->sut->save($entity);
+        $result = $this->createSubject($resource)->save($entity);
 
         self::assertSame($entity, $result);
     }
 
     public function test_save_throws_could_not_save_exception_on_error(): void
     {
-        $entity = $this->createMock(CategoryMerchandising::class);
+        $entity = $this->createStub(CategoryMerchandising::class);
 
-        $this->resource->method('save')
+        $resource = $this->createStub(CategoryMerchandisingResource::class);
+        $resource->method('save')
             ->willThrowException(new \Exception('DB error'));
 
         $this->expectException(CouldNotSaveException::class);
 
-        $this->sut->save($entity);
+        $this->createSubject($resource)->save($entity);
     }
 
     public function test_delete_removes_entity(): void
     {
-        $entity = $this->createMock(CategoryMerchandising::class);
+        $entity = $this->createStub(CategoryMerchandising::class);
 
-        $this->resource->expects(self::once())
+        $resource = $this->createMock(CategoryMerchandisingResource::class);
+        $resource->expects(self::once())
             ->method('delete')
             ->with($entity);
 
-        $result = $this->sut->delete($entity);
+        $result = $this->createSubject($resource)->delete($entity);
 
         self::assertTrue($result);
     }
 
     public function test_delete_throws_could_not_delete_exception_on_error(): void
     {
-        $entity = $this->createMock(CategoryMerchandising::class);
+        $entity = $this->createStub(CategoryMerchandising::class);
 
-        $this->resource->method('delete')
+        $resource = $this->createStub(CategoryMerchandisingResource::class);
+        $resource->method('delete')
             ->willThrowException(new \Exception('DB error'));
 
         $this->expectException(CouldNotDeleteException::class);
 
-        $this->sut->delete($entity);
+        $this->createSubject($resource)->delete($entity);
     }
 
     public function test_get_list_returns_search_results(): void
     {
-        $searchCriteria = $this->createMock(SearchCriteriaInterface::class);
-        $collection = $this->createMock(Collection::class);
+        $searchCriteria = $this->createStub(SearchCriteriaInterface::class);
+        $collection = $this->createStub(Collection::class);
         $searchResults = $this->createMock(SearchResultsInterface::class);
-        $items = [$this->createMock(CategoryMerchandising::class)];
+        $items = [$this->createStub(CategoryMerchandising::class)];
 
         $this->collectionFactory->method('create')->willReturn($collection);
         $collection->method('getItems')->willReturn($items);
         $collection->method('getSize')->willReturn(1);
         $this->searchResultsFactory->method('create')->willReturn($searchResults);
 
-        $this->collectionProcessor->expects(self::once())
+        $collectionProcessor = $this->createMock(CollectionProcessorInterface::class);
+        $collectionProcessor->expects(self::once())
             ->method('process')
             ->with($searchCriteria, $collection);
 
@@ -146,7 +153,7 @@ final class CategoryMerchandisingRepositoryTest extends TestCase
         $searchResults->expects(self::once())->method('setItems')->with($items);
         $searchResults->expects(self::once())->method('setTotalCount')->with(1);
 
-        $result = $this->sut->getList($searchCriteria);
+        $result = $this->createSubject(collectionProcessor: $collectionProcessor)->getList($searchCriteria);
 
         self::assertSame($searchResults, $result);
     }

@@ -27,7 +27,7 @@ final class NewProductResolverTest extends TestCase
     #[DataProvider('newsWindows')]
     public function test_is_new_true_only_inside_news_date_window(?string $from, ?string $to, bool $expected): void
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getData')->willReturnMap([
             ['news_from_date', null, $from],
             ['news_to_date', null, $to],

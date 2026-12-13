@@ -19,14 +19,14 @@ final class SearchableAttributesTest extends TestCase
 
     protected function setUp(): void
     {
-        $context = $this->createMock(Context::class);
-        $context->method('getEventDispatcher')->willReturn($this->createMock(ManagerInterface::class));
+        $context = $this->createStub(Context::class);
+        $context->method('getEventDispatcher')->willReturn($this->createStub(ManagerInterface::class));
 
         $this->sut = new SearchableAttributes(
             $context,
-            $this->createMock(Registry::class),
-            $this->createMock(ScopeConfigInterface::class),
-            $this->createMock(TypeListInterface::class),
+            $this->createStub(Registry::class),
+            $this->createStub(ScopeConfigInterface::class),
+            $this->createStub(TypeListInterface::class),
             null,
             null,
             [],

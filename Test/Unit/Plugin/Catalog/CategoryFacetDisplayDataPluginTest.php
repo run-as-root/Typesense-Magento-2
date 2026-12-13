@@ -18,7 +18,7 @@ final class CategoryFacetDisplayDataPluginTest extends TestCase
         $sut = new CategoryFacetDisplayDataPlugin($facetDisplay);
 
         $result = $sut->afterGetData(
-            $this->createMock(DataProvider::class),
+            $this->createStub(DataProvider::class),
             [139 => ['name' => 'Geschenke für Männer'], '' => ['parent' => 3]],
         );
 
@@ -27,6 +27,6 @@ final class CategoryFacetDisplayDataPluginTest extends TestCase
             ['attribute_code' => 'taste', 'display_mode' => '2'],
         ], $result[139]['typesense_facet_display']);
         self::assertArrayNotHasKey('typesense_facet_display', $result['']);
-        self::assertNull($sut->afterGetData($this->createMock(DataProvider::class), null));
+        self::assertNull($sut->afterGetData($this->createStub(DataProvider::class), null));
     }
 }

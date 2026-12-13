@@ -10,7 +10,7 @@ use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CategoryVirtualRuleRepositoryInterface;
@@ -28,19 +28,11 @@ use RunAsRoot\TypeSense\Model\VirtualRule\VirtualRuleCacheInvalidator;
 
 final class SaveTest extends TestCase
 {
-    private Context&MockObject $context;
-    private RequestInterface&MockObject $request;
-    private JsonFactory&MockObject $jsonFactory;
-    private Json&MockObject $resultJson;
-    private CategoryVirtualRuleRepositoryInterface&MockObject $ruleRepository;
-    private CategoryVirtualRuleFactory&MockObject $ruleFactory;
-    private ConditionsRuleFactory&MockObject $conditionsRuleFactory;
-    private VirtualRuleCacheInvalidator&MockObject $cacheInvalidator;
-    private CategoryMerchandisingSync&MockObject $merchandisingSync;
-    private StoreManagerInterface&MockObject $storeManager;
-    private TypeSenseConfigInterface&MockObject $config;
-    private LoggerInterface&MockObject $logger;
-    private Save $sut;
+    private Context&Stub $context;
+    private JsonFactory&Stub $jsonFactory;
+    private Json&Stub $resultJson;
+    private CategoryVirtualRuleFactory&Stub $ruleFactory;
+    private ConditionsRuleFactory&Stub $conditionsRuleFactory;
 
     /** @var array<string, mixed> */
     private array $params = [];
@@ -50,47 +42,50 @@ final class SaveTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->request = $this->createMock(RequestInterface::class);
-        $this->request->method('getParam')->willReturnCallback(
+        $request = $this->createStub(RequestInterface::class);
+        $request->method('getParam')->willReturnCallback(
             fn(string $key, $default = null) => $this->params[$key] ?? $default,
         );
 
-        $this->context = $this->createMock(Context::class);
-        $this->context->method('getRequest')->willReturn($this->request);
+        $this->context = $this->createStub(Context::class);
+        $this->context->method('getRequest')->willReturn($request);
 
-        $this->resultJson = $this->createMock(Json::class);
+        $this->resultJson = $this->createStub(Json::class);
         $this->resultJson->method('setData')->willReturnCallback(function (array $data) {
             $this->jsonPayload = $data;
 
             return $this->resultJson;
         });
 
-        $this->jsonFactory = $this->createMock(JsonFactory::class);
+        $this->jsonFactory = $this->createStub(JsonFactory::class);
         $this->jsonFactory->method('create')->willReturn($this->resultJson);
 
-        $this->ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
-        $this->ruleFactory = $this->createMock(CategoryVirtualRuleFactory::class);
-        $this->conditionsRuleFactory = $this->createMock(ConditionsRuleFactory::class);
-        $this->cacheInvalidator = $this->createMock(VirtualRuleCacheInvalidator::class);
-        $this->merchandisingSync = $this->createMock(CategoryMerchandisingSync::class);
-        $this->storeManager = $this->createMock(StoreManagerInterface::class);
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->ruleFactory = $this->createStub(CategoryVirtualRuleFactory::class);
+        $this->conditionsRuleFactory = $this->createStub(ConditionsRuleFactory::class);
+    }
 
-        $this->sut = new Save(
+    private function createSubject(
+        CategoryVirtualRuleRepositoryInterface $ruleRepository,
+        ?VirtualRuleCacheInvalidator $cacheInvalidator = null,
+        ?CategoryMerchandisingSync $merchandisingSync = null,
+        ?StoreManagerInterface $storeManager = null,
+        ?TypeSenseConfigInterface $config = null,
+        ?LoggerInterface $logger = null,
+    ): Save {
+        return new Save(
             $this->context,
             $this->jsonFactory,
-            $this->ruleRepository,
+            $ruleRepository,
             $this->ruleFactory,
             $this->conditionsRuleFactory,
-            $this->cacheInvalidator,
-            $this->merchandisingSync,
-            $this->storeManager,
-            new AllowedAttributeValidator($this->config),
+            $cacheInvalidator ?? $this->createStub(VirtualRuleCacheInvalidator::class),
+            $merchandisingSync ?? $this->createStub(CategoryMerchandisingSync::class),
+            $storeManager ?? $this->createStub(StoreManagerInterface::class),
+            new AllowedAttributeValidator($config ?? $this->createStub(TypeSenseConfigInterface::class)),
             new \RunAsRoot\TypeSense\Model\VirtualRule\ConditionsToFilterByCompiler(
-                $this->createMock(\Magento\Eav\Model\Config::class),
+                $this->createStub(\Magento\Eav\Model\Config::class),
             ),
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
         );
     }
 
@@ -107,10 +102,12 @@ final class SaveTest extends TestCase
         $conditionsArray = $this->conditionsTree(['sku', 'color']);
         $this->stubParsedConditions($conditionsArray);
 
-        $this->config->method('getAdditionalAttributes')->with(1)->willReturn(['color']);
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->with(1)->willReturn(['color']);
 
         $rule = $this->createMock(CategoryVirtualRule::class);
-        $this->ruleRepository->method('findByCategoryAndStore')->with(5, 1)->willReturn(null);
+        $ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
+        $ruleRepository->method('findByCategoryAndStore')->with(5, 1)->willReturn(null);
         $this->ruleFactory->method('create')->willReturn($rule);
 
         $rule->expects(self::once())->method('setCategoryId')->with(5)->willReturnSelf();
@@ -123,17 +120,21 @@ final class SaveTest extends TestCase
         $rule->expects(self::once())->method('setVirtualCategoryRootId')->with(10)->willReturnSelf();
         $rule->expects(self::once())->method('setCompiledFilterCache')->with(null)->willReturnSelf();
 
-        $this->ruleRepository->expects(self::once())->method('save')->with($rule);
+        $ruleRepository->expects(self::once())->method('save')->with($rule);
 
-        $this->cacheInvalidator->method('invalidate')->with(5, 1)->willReturn([]);
+        $cacheInvalidator = $this->createMock(VirtualRuleCacheInvalidator::class);
+        $cacheInvalidator->method('invalidate')->with(5, 1)->willReturn([]);
 
-        $store = $this->createMock(StoreInterface::class);
+        $store = $this->createStub(StoreInterface::class);
         $store->method('getCode')->willReturn('default');
-        $this->storeManager->method('getStore')->with(1)->willReturn($store);
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->method('getStore')->with(1)->willReturn($store);
 
-        $this->merchandisingSync->expects(self::once())->method('sync')->with(5, 1, 'default');
+        $merchandisingSync = $this->createMock(CategoryMerchandisingSync::class);
+        $merchandisingSync->expects(self::once())->method('sync')->with(5, 1, 'default');
 
-        $this->sut->execute();
+        $sut = $this->createSubject($ruleRepository, $cacheInvalidator, $merchandisingSync, $storeManager, $config);
+        $sut->execute();
 
         self::assertSame(['success' => true], $this->jsonPayload);
     }
@@ -147,34 +148,40 @@ final class SaveTest extends TestCase
         ];
 
         $this->stubParsedConditions($this->conditionsTree(['sku']));
-        $this->config->method('getAdditionalAttributes')->willReturn([]);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn([]);
 
-        $rule = $this->createMock(CategoryVirtualRule::class);
+        $rule = $this->createStub(CategoryVirtualRule::class);
         $rule->method('setCategoryId')->willReturnSelf();
         $rule->method('setStoreId')->willReturnSelf();
         $rule->method('setIsVirtual')->willReturnSelf();
         $rule->method('setConditionsSerialized')->willReturnSelf();
         $rule->method('setVirtualCategoryRootId')->willReturnSelf();
         $rule->method('setCompiledFilterCache')->willReturnSelf();
-        $this->ruleRepository->method('findByCategoryAndStore')->willReturn($rule);
+        $ruleRepository = $this->createStub(CategoryVirtualRuleRepositoryInterface::class);
+        $ruleRepository->method('findByCategoryAndStore')->willReturn($rule);
 
         // invalidate() reports two ancestors as cleared; the edited category (7) itself never
         // appears here since Save already nulled its own cache before calling invalidate() — see
         // Save::execute()'s docblock. Both must still be synced.
-        $this->cacheInvalidator->expects(self::once())->method('invalidate')->with(7, 1)->willReturn([9, 12]);
+        $cacheInvalidator = $this->createMock(VirtualRuleCacheInvalidator::class);
+        $cacheInvalidator->expects(self::once())->method('invalidate')->with(7, 1)->willReturn([9, 12]);
 
-        $store = $this->createMock(StoreInterface::class);
+        $store = $this->createStub(StoreInterface::class);
         $store->method('getCode')->willReturn('default');
-        $this->storeManager->method('getStore')->with(1)->willReturn($store);
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->method('getStore')->with(1)->willReturn($store);
 
         $syncCalls = [];
-        $this->merchandisingSync->expects(self::exactly(3))
+        $merchandisingSync = $this->createMock(CategoryMerchandisingSync::class);
+        $merchandisingSync->expects(self::exactly(3))
             ->method('sync')
             ->willReturnCallback(function (int $categoryId, int $storeId, string $storeCode) use (&$syncCalls): void {
                 $syncCalls[] = [$categoryId, $storeId, $storeCode];
             });
 
-        $this->sut->execute();
+        $sut = $this->createSubject($ruleRepository, $cacheInvalidator, $merchandisingSync, $storeManager, $config);
+        $sut->execute();
 
         self::assertSame([[7, 1, 'default'], [9, 1, 'default'], [12, 1, 'default']], $syncCalls);
     }
@@ -188,14 +195,24 @@ final class SaveTest extends TestCase
         ];
 
         $this->stubParsedConditions($this->conditionsTree(['not_an_allowed_attribute']));
-        $this->config->method('getAdditionalAttributes')->willReturn(['color']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn(['color']);
 
-        $this->ruleRepository->expects(self::never())->method('findByCategoryAndStore');
-        $this->ruleRepository->expects(self::never())->method('save');
-        $this->cacheInvalidator->expects(self::never())->method('invalidate');
-        $this->merchandisingSync->expects(self::never())->method('sync');
+        $ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
+        $ruleRepository->expects(self::never())->method('findByCategoryAndStore');
+        $ruleRepository->expects(self::never())->method('save');
+        $cacheInvalidator = $this->createMock(VirtualRuleCacheInvalidator::class);
+        $cacheInvalidator->expects(self::never())->method('invalidate');
+        $merchandisingSync = $this->createMock(CategoryMerchandisingSync::class);
+        $merchandisingSync->expects(self::never())->method('sync');
 
-        $this->sut->execute();
+        $sut = $this->createSubject(
+            ruleRepository: $ruleRepository,
+            cacheInvalidator: $cacheInvalidator,
+            merchandisingSync: $merchandisingSync,
+            config: $config,
+        );
+        $sut->execute();
 
         self::assertIsArray($this->jsonPayload);
         self::assertFalse($this->jsonPayload['success']);
@@ -233,14 +250,24 @@ final class SaveTest extends TestCase
             ],
         ];
         $this->stubParsedConditions($conditionsArray);
-        $this->config->method('getAdditionalAttributes')->willReturn(['color']);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getAdditionalAttributes')->willReturn(['color']);
 
-        $this->ruleRepository->expects(self::never())->method('findByCategoryAndStore');
-        $this->ruleRepository->expects(self::never())->method('save');
-        $this->cacheInvalidator->expects(self::never())->method('invalidate');
-        $this->merchandisingSync->expects(self::never())->method('sync');
+        $ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
+        $ruleRepository->expects(self::never())->method('findByCategoryAndStore');
+        $ruleRepository->expects(self::never())->method('save');
+        $cacheInvalidator = $this->createMock(VirtualRuleCacheInvalidator::class);
+        $cacheInvalidator->expects(self::never())->method('invalidate');
+        $merchandisingSync = $this->createMock(CategoryMerchandisingSync::class);
+        $merchandisingSync->expects(self::never())->method('sync');
 
-        $this->sut->execute();
+        $sut = $this->createSubject(
+            ruleRepository: $ruleRepository,
+            cacheInvalidator: $cacheInvalidator,
+            merchandisingSync: $merchandisingSync,
+            config: $config,
+        );
+        $sut->execute();
 
         self::assertIsArray($this->jsonPayload);
         self::assertFalse($this->jsonPayload['success']);
@@ -255,16 +282,24 @@ final class SaveTest extends TestCase
             'rule' => ['conditions' => $this->flatConditionsPost()],
         ];
 
-        $conditionsRule = $this->createMock(ConditionsRule::class);
+        $conditionsRule = $this->createStub(ConditionsRule::class);
         $this->conditionsRuleFactory->method('create')->willReturn($conditionsRule);
         $conditionsRule->method('loadPost')->willThrowException(new \RuntimeException('malformed rule payload'));
 
-        $this->logger->expects(self::once())->method('error');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
 
-        $this->ruleRepository->expects(self::never())->method('save');
-        $this->merchandisingSync->expects(self::never())->method('sync');
+        $ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
+        $ruleRepository->expects(self::never())->method('save');
+        $merchandisingSync = $this->createMock(CategoryMerchandisingSync::class);
+        $merchandisingSync->expects(self::never())->method('sync');
 
-        $this->sut->execute();
+        $sut = $this->createSubject(
+            ruleRepository: $ruleRepository,
+            merchandisingSync: $merchandisingSync,
+            logger: $logger,
+        );
+        $sut->execute();
 
         self::assertSame(
             ['success' => false, 'message' => 'Invalid rule conditions payload.'],
@@ -276,9 +311,10 @@ final class SaveTest extends TestCase
     {
         $this->params = ['category_id' => 0];
 
-        $this->ruleRepository->expects(self::never())->method('save');
+        $ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
+        $ruleRepository->expects(self::never())->method('save');
 
-        $this->sut->execute();
+        $this->createSubject($ruleRepository)->execute();
 
         self::assertSame(
             ['success' => false, 'message' => 'category_id is required.'],
@@ -309,7 +345,7 @@ final class SaveTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<int|string, array<string, string>>
      */
     private function flatConditionsPost(): array
     {
@@ -329,11 +365,11 @@ final class SaveTest extends TestCase
      */
     private function stubParsedConditions(array $conditionsArray): void
     {
-        $conditionsRule = $this->createMock(ConditionsRule::class);
+        $conditionsRule = $this->createStub(ConditionsRule::class);
         $this->conditionsRuleFactory->method('create')->willReturn($conditionsRule);
         $conditionsRule->method('loadPost')->willReturnSelf();
 
-        $combine = $this->createMock(Combine::class);
+        $combine = $this->createStub(Combine::class);
         $combine->method('asArray')->willReturn($conditionsArray);
         $conditionsRule->method('getConditions')->willReturn($combine);
     }
@@ -342,7 +378,8 @@ final class SaveTest extends TestCase
     {
         $this->params = ['category_id' => 5, 'store_id' => 1, 'is_virtual' => 1];
         $this->stubParsedConditions(['attribute' => 'sku', 'operator' => '{}', 'value' => 'shoe']);
-        $this->ruleRepository->expects(self::never())->method('save');
-        $this->sut->execute();
+        $ruleRepository = $this->createMock(CategoryVirtualRuleRepositoryInterface::class);
+        $ruleRepository->expects(self::never())->method('save');
+        $this->createSubject($ruleRepository)->execute();
     }
 }

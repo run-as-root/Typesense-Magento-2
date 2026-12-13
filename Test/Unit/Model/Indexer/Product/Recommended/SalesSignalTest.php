@@ -24,18 +24,18 @@ final class SalesSignalTest extends TestCase
 
     public function test_value_is_the_share_of_the_full_score(): void
     {
-        $value = $this->sut->getValue($this->createMock(Product::class), ['sales_count' => 50], 2);
+        $value = $this->sut->getValue($this->createStub(Product::class), ['sales_count' => 50], 2);
 
         self::assertEqualsWithDelta(0.5, $value, 0.00001);
     }
 
     public function test_value_is_capped_at_one(): void
     {
-        self::assertSame(1.0, $this->sut->getValue($this->createMock(Product::class), ['sales_count' => 300], 2));
+        self::assertSame(1.0, $this->sut->getValue($this->createStub(Product::class), ['sales_count' => 300], 2));
     }
 
     public function test_missing_sales_score_zero(): void
     {
-        self::assertSame(0.0, $this->sut->getValue($this->createMock(Product::class), [], 2));
+        self::assertSame(0.0, $this->sut->getValue($this->createStub(Product::class), [], 2));
     }
 }

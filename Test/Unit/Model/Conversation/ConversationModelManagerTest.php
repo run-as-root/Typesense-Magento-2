@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Conversation;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
@@ -13,17 +13,15 @@ use RunAsRoot\TypeSense\Model\Conversation\ConversationModelManager;
 
 final class ConversationModelManagerTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private TypeSenseClientFactoryInterface&MockObject $clientFactory;
-    private LoggerInterface&MockObject $logger;
+    private TypeSenseConfigInterface&Stub $config;
     private ConversationModelManager $sut;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
-        $this->sut = new ConversationModelManager($this->config, $this->clientFactory, $this->logger);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
+        $clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
+        $logger = $this->createStub(LoggerInterface::class);
+        $this->sut = new ConversationModelManager($this->config, $clientFactory, $logger);
     }
 
     public function test_get_model_id_returns_constant(): void

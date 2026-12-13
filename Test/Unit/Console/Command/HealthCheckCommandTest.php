@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Console\Command;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
 use RunAsRoot\TypeSense\Console\Command\HealthCheckCommand;
@@ -15,23 +15,23 @@ use Typesense\Health;
 
 final class HealthCheckCommandTest extends TestCase
 {
-    private TypeSenseClientFactoryInterface&MockObject $clientFactory;
-    private TypeSenseConfigInterface&MockObject $config;
+    private TypeSenseClientFactoryInterface&Stub $clientFactory;
+    private TypeSenseConfigInterface&Stub $config;
     private HealthCheckCommand $command;
 
     protected function setUp(): void
     {
-        $this->clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
+        $this->clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
         $this->command = new HealthCheckCommand($this->clientFactory, $this->config);
     }
 
     public function test_successful_health_check_outputs_ok_status(): void
     {
-        $health = $this->createMock(Health::class);
+        $health = $this->createStub(Health::class);
         $health->method('retrieve')->willReturn(['ok' => true]);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->health = $health;
 
         $this->clientFactory->method('create')->willReturn($client);
@@ -50,10 +50,10 @@ final class HealthCheckCommandTest extends TestCase
 
     public function test_failed_health_check_outputs_error_status(): void
     {
-        $health = $this->createMock(Health::class);
+        $health = $this->createStub(Health::class);
         $health->method('retrieve')->willThrowException(new \Exception('Connection refused'));
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->health = $health;
 
         $this->clientFactory->method('create')->willReturn($client);
@@ -71,10 +71,10 @@ final class HealthCheckCommandTest extends TestCase
 
     public function test_unhealthy_status_when_ok_is_false(): void
     {
-        $health = $this->createMock(Health::class);
+        $health = $this->createStub(Health::class);
         $health->method('retrieve')->willReturn(['ok' => false]);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->health = $health;
 
         $this->clientFactory->method('create')->willReturn($client);
@@ -92,10 +92,10 @@ final class HealthCheckCommandTest extends TestCase
 
     public function test_health_check_displays_connection_details(): void
     {
-        $health = $this->createMock(Health::class);
+        $health = $this->createStub(Health::class);
         $health->method('retrieve')->willReturn(['ok' => true]);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->health = $health;
 
         $this->clientFactory->method('create')->willReturn($client);

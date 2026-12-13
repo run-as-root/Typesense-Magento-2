@@ -6,7 +6,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Listing;
 
 use Magento\Eav\Model\Config as EavConfig;
 use Magento\Eav\Model\Entity\Attribute;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductSchemaProviderInterface;
@@ -14,25 +14,31 @@ use RunAsRoot\TypeSense\Model\Listing\FacetConfigBuilder;
 
 final class FacetConfigBuilderTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private ProductSchemaProviderInterface&MockObject $schemaProvider;
-    private EavConfig&MockObject $eavConfig;
-    private FacetConfigBuilder $sut;
+    private ProductSchemaProviderInterface&Stub $schemaProvider;
+    private EavConfig&Stub $eavConfig;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->schemaProvider = $this->createMock(ProductSchemaProviderInterface::class);
-        $this->eavConfig = $this->createMock(EavConfig::class);
-        $this->sut = new FacetConfigBuilder($this->config, $this->schemaProvider, $this->eavConfig);
+        $this->schemaProvider = $this->createStub(ProductSchemaProviderInterface::class);
+        $this->eavConfig = $this->createStub(EavConfig::class);
+    }
+
+    private function createSubject(TypeSenseConfigInterface $config): FacetConfigBuilder
+    {
+        return new FacetConfigBuilder(
+            $config,
+            $this->schemaProvider,
+            $this->eavConfig,
+        );
     }
 
     public function test_unsupported_facet_types_fall_back_to_dropdown_price_is_always_a_slider_and_labels_use_store_label_or_code(): void
     {
-        $this->config->method('getFacetFilters')->willReturn([
+        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config->method('getFacetFilters')->willReturn([
             'color', 'size', 'volume', 'in_stock', 'price', 'visibility', 'sales_count',
         ]);
-        $this->config->method('getFacetTypes')->with(1)->willReturn([
+        $config->method('getFacetTypes')->with(1)->willReturn([
             'color' => ['type' => 'slider', 'searchable' => true],
             'size' => ['type' => 'checkbox', 'searchable' => true],
             'volume' => ['type' => 'slider', 'searchable' => false],
@@ -52,7 +58,7 @@ final class FacetConfigBuilderTest extends TestCase
         $color = $this->createMock(Attribute::class);
         $color->method('getId')->willReturn(93);
         $color->method('getStoreLabel')->with(1)->willReturn('Farbe');
-        $missing = $this->createMock(Attribute::class);
+        $missing = $this->createStub(Attribute::class);
         $missing->method('getId')->willReturn(null);
         $this->eavConfig->method('getAttribute')->willReturnCallback(
             static fn (string $entityType, string $code): Attribute => $code === 'color' ? $color : $missing,
@@ -68,27 +74,29 @@ final class FacetConfigBuilderTest extends TestCase
             ['field' => 'price', 'label' => 'Price', 'type' => 'slider', 'searchable' => false, 'boolean' => false, 'numeric' => 'float'],
             ['field' => 'visibility', 'label' => 'Visibility', 'type' => 'dropdown', 'searchable' => false, 'boolean' => false, 'numeric' => 'int32'],
             ['field' => 'sales_count', 'label' => 'Sales Count', 'type' => 'dropdown', 'searchable' => false, 'boolean' => false, 'numeric' => 'int64'],
-        ], $this->sut->build(1));
+        ], $this->createSubject($config)->build(1));
     }
 
     public function test_facets_missing_from_the_schema_or_not_faceted_are_dropped(): void
     {
         // Typesense answers facet_by or filter_by on such a field with a 400, which fails the whole listing search.
-        $this->config->method('getFacetFilters')->willReturn(['weight', 'color', 'category_ids']);
-        $this->config->method('getFacetTypes')->willReturn([]);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getFacetFilters')->willReturn(['weight', 'color', 'category_ids']);
+        $config->method('getFacetTypes')->willReturn([]);
         $this->schemaProvider->method('getFields')->willReturn([
             ['name' => 'color', 'type' => 'string', 'facet' => true],
             ['name' => 'category_ids', 'type' => 'int32[]'],
         ]);
-        $this->eavConfig->method('getAttribute')->willReturn($this->createMock(Attribute::class));
+        $this->eavConfig->method('getAttribute')->willReturn($this->createStub(Attribute::class));
 
-        self::assertSame(['color'], array_column($this->sut->build(1), 'field'));
+        self::assertSame(['color'], array_column($this->createSubject($config)->build(1), 'field'));
     }
 
     public function test_search_page_drops_attributes_not_used_in_search_results_layered_navigation(): void
     {
-        $this->config->method('getFacetFilters')->willReturn(['color', 'taste', 'price', 'in_stock']);
-        $this->config->method('getFacetTypes')->willReturn([]);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getFacetFilters')->willReturn(['color', 'taste', 'price', 'in_stock']);
+        $config->method('getFacetTypes')->willReturn([]);
         $this->schemaProvider->method('getFields')->willReturn([
             ['name' => 'color', 'type' => 'string[]', 'facet' => true],
             ['name' => 'taste', 'type' => 'string[]', 'facet' => true],
@@ -104,14 +112,17 @@ final class FacetConfigBuilderTest extends TestCase
             fn (string $entityType, string $code): Attribute => $attributes[$code] ?? $this->createAttribute(null, '0'),
         );
 
-        self::assertSame(['taste', 'in_stock'], array_column($this->sut->build(1, true), 'field'));
-        self::assertSame(['color', 'taste', 'price', 'in_stock'], array_column($this->sut->build(1), 'field'));
+        $sut = $this->createSubject($config);
+
+        self::assertSame(['taste', 'in_stock'], array_column($sut->build(1, true), 'field'));
+        self::assertSame(['color', 'taste', 'price', 'in_stock'], array_column($sut->build(1), 'field'));
     }
 
     public function test_category_fields_in_the_facet_filters_are_left_to_the_category_facet(): void
     {
-        $this->config->method('getFacetFilters')->willReturn(['categories.lvl0', 'color', 'category_ids', 'categories.lvl2']);
-        $this->config->method('getFacetTypes')->willReturn([]);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getFacetFilters')->willReturn(['categories.lvl0', 'color', 'category_ids', 'categories.lvl2']);
+        $config->method('getFacetTypes')->willReturn([]);
         $this->schemaProvider->method('getFields')->willReturn([
             ['name' => 'color', 'type' => 'string[]', 'facet' => true],
             ['name' => 'category_ids', 'type' => 'int32[]', 'facet' => true],
@@ -120,23 +131,26 @@ final class FacetConfigBuilderTest extends TestCase
         ]);
         $this->eavConfig->method('getAttribute')->willReturn($this->createAttribute(93, '1'));
 
-        self::assertSame(['color'], array_column($this->sut->build(1), 'field'));
-        self::assertSame(['color'], array_column($this->sut->build(1, true), 'field'));
+        $sut = $this->createSubject($config);
+
+        self::assertSame(['color'], array_column($sut->build(1), 'field'));
+        self::assertSame(['color'], array_column($sut->build(1, true), 'field'));
     }
 
     public function test_search_page_keeps_an_attribute_whose_flag_is_not_loaded(): void
     {
-        $this->config->method('getFacetFilters')->willReturn(['color']);
-        $this->config->method('getFacetTypes')->willReturn([]);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getFacetFilters')->willReturn(['color']);
+        $config->method('getFacetTypes')->willReturn([]);
         $this->schemaProvider->method('getFields')->willReturn([['name' => 'color', 'type' => 'string[]', 'facet' => true]]);
         $this->eavConfig->method('getAttribute')->willReturn($this->createAttribute(93, null));
 
-        self::assertSame(['color'], array_column($this->sut->build(1, true), 'field'));
+        self::assertSame(['color'], array_column($this->createSubject($config)->build(1, true), 'field'));
     }
 
-    private function createAttribute(?int $id, ?string $filterableInSearch): Attribute&MockObject
+    private function createAttribute(?int $id, ?string $filterableInSearch): Attribute&Stub
     {
-        $attribute = $this->createMock(Attribute::class);
+        $attribute = $this->createStub(Attribute::class);
         $attribute->method('getId')->willReturn($id);
         $attribute->method('getStoreLabel')->willReturn('Label');
         $attribute->method('getData')->willReturnMap([['is_filterable_in_search', null, $filterableInSearch]]);
@@ -146,15 +160,16 @@ final class FacetConfigBuilderTest extends TestCase
 
     public function test_extra_facet_field_label(): void
     {
-        $this->config->method('getFacetFilters')->willReturn(['is_on_sale']);
-        $this->config->method('getFacetTypes')->willReturn([]);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getFacetFilters')->willReturn(['is_on_sale']);
+        $config->method('getFacetTypes')->willReturn([]);
         $this->schemaProvider->method('getFields')->willReturn([
             ['name' => 'is_on_sale', 'type' => 'bool', 'facet' => true],
         ]);
-        $missing = $this->createMock(Attribute::class);
+        $missing = $this->createStub(Attribute::class);
         $missing->method('getId')->willReturn(null);
         $this->eavConfig->method('getAttribute')->willReturn($missing);
-        $sut = new FacetConfigBuilder($this->config, $this->schemaProvider, $this->eavConfig, ['is_on_sale' => 'On Sale']);
+        $sut = new FacetConfigBuilder($config, $this->schemaProvider, $this->eavConfig, ['is_on_sale' => 'On Sale']);
 
         self::assertSame('On Sale', $sut->build(1)[0]['label']);
     }

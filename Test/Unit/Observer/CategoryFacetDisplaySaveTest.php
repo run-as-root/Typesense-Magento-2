@@ -22,7 +22,7 @@ final class CategoryFacetDisplaySaveTest extends TestCase
 
     protected function setUp(): void
     {
-        $request = $this->createMock(RequestInterface::class);
+        $request = $this->createStub(RequestInterface::class);
         $request->method('getParam')->willReturnCallback(fn (string $key): mixed => $this->params[$key] ?? null);
         $this->facetDisplay = $this->createMock(CategoryFacetDisplay::class);
         $this->sut = new CategoryFacetDisplaySave($request, $this->facetDisplay);
@@ -83,7 +83,7 @@ final class CategoryFacetDisplaySaveTest extends TestCase
 
     private function observer(int $categoryId, bool $isNew = false): Observer
     {
-        $category = $this->createMock(Category::class);
+        $category = $this->createStub(Category::class);
         $category->method('getId')->willReturn($categoryId);
         $category->method('isObjectNew')->willReturn($isNew);
 

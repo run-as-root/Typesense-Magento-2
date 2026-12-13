@@ -9,24 +9,25 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\CrossSellResolver;
 
 final class CrossSellResolverTest extends TestCase
 {
     private AdapterInterface&MockObject $connection;
-    private Select&MockObject $select;
+    private Select&Stub $select;
     /** @var list<array{0: string, 1: mixed}> */
     private array $conditions = [];
     private CrossSellResolver $sut;
 
     protected function setUp(): void
     {
-        $resource = $this->createMock(ResourceConnection::class);
+        $resource = $this->createStub(ResourceConnection::class);
         $this->connection = $this->createMock(AdapterInterface::class);
         $resource->method('getConnection')->willReturn($this->connection);
         $resource->method('getTableName')->willReturnArgument(0);
-        $this->select = $this->createMock(Select::class);
+        $this->select = $this->createStub(Select::class);
         $this->select->method('from')->willReturnSelf();
         $this->select->method('joinLeft')->willReturnSelf();
         $this->select->method('where')->willReturnCallback(function (string $condition, mixed $value): Select {

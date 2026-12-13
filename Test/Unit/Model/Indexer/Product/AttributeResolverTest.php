@@ -19,26 +19,26 @@ final class AttributeResolverTest extends TestCase
 
     protected function setUp(): void
     {
-        $material = $this->createMock(Attribute::class);
+        $material = $this->createStub(Attribute::class);
         $material->method('getAttributeCode')->willReturn('material');
         $material->method('getFrontendInput')->willReturn('multiselect');
-        $color = $this->createMock(Attribute::class);
+        $color = $this->createStub(Attribute::class);
         $color->method('getAttributeCode')->willReturn('color');
         $color->method('getFrontendInput')->willReturn('select');
 
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$material, $color]));
-        $factory = $this->createMock(CollectionFactory::class);
+        $factory = $this->createStub(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['material', 'color']);
 
-        $this->sut = new AttributeResolver($factory, $config, $this->createMock(SortableAttributeProvider::class));
+        $this->sut = new AttributeResolver($factory, $config, $this->createStub(SortableAttributeProvider::class));
     }
 
     public function test_multiselect_attribute_is_indexed_as_label_array(): void
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getAttributeText')->willReturnMap([
             ['material', ['Wood', 'Glass']],
             ['color', 'Red'],
@@ -49,7 +49,7 @@ final class AttributeResolverTest extends TestCase
 
     public function test_multiselect_with_single_option_is_still_an_array(): void
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getAttributeText')->willReturnMap([
             ['material', 'Wood'],
             ['color', false],
@@ -60,48 +60,50 @@ final class AttributeResolverTest extends TestCase
 
     public function test_attributes_named_like_core_document_fields_are_not_extra(): void
     {
-        $isNew = $this->createMock(Attribute::class);
+        $isNew = $this->createStub(Attribute::class);
         $isNew->method('getAttributeCode')->willReturn('is_new');
         $isNew->method('getFrontendInput')->willReturn('boolean');
-        $categoryIds = $this->createMock(Attribute::class);
+        $categoryIds = $this->createStub(Attribute::class);
         $categoryIds->method('getAttributeCode')->willReturn('category_ids');
         $categoryIds->method('getFrontendInput')->willReturn('text');
-        $color = $this->createMock(Attribute::class);
+        $color = $this->createStub(Attribute::class);
         $color->method('getAttributeCode')->willReturn('color');
         $color->method('getFrontendInput')->willReturn('select');
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$isNew, $categoryIds, $color]));
-        $factory = $this->createMock(CollectionFactory::class);
+        $factory = $this->createStub(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['is_new', 'category_ids', 'color']);
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getAttributeText')->willReturnMap([['is_new', 'Yes'], ['color', 'Red']]);
         $product->method('getData')->willReturn('5');
 
-        $extra = (new AttributeResolver($factory, $config, $this->createMock(SortableAttributeProvider::class)))->getExtraAttributes($product);
+        $resolver = new AttributeResolver($factory, $config, $this->createStub(SortableAttributeProvider::class));
+        $extra = $resolver->getExtraAttributes($product);
 
         self::assertSame(['color' => ['Red']], $extra);
     }
 
     public function test_text_attribute_values_are_a_single_string_in_a_list(): void
     {
-        $abv = $this->createMock(Attribute::class);
+        $abv = $this->createStub(Attribute::class);
         $abv->method('getAttributeCode')->willReturn('abv');
         $abv->method('getFrontendInput')->willReturn('text');
-        $empty = $this->createMock(Attribute::class);
+        $empty = $this->createStub(Attribute::class);
         $empty->method('getAttributeCode')->willReturn('origin');
         $empty->method('getFrontendInput')->willReturn('text');
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([$abv, $empty]));
-        $factory = $this->createMock(CollectionFactory::class);
+        $factory = $this->createStub(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['abv', 'origin']);
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
         $product->method('getData')->willReturnMap([['abv', null, 40.5], ['origin', null, '']]);
 
-        self::assertSame(['abv' => ['40.5']], (new AttributeResolver($factory, $config, $this->createMock(SortableAttributeProvider::class)))->getExtraAttributes($product));
+        $resolver = new AttributeResolver($factory, $config, $this->createStub(SortableAttributeProvider::class));
+        self::assertSame(['abv' => ['40.5']], $resolver->getExtraAttributes($product));
     }
 
     public function test_sortable_attributes_are_loaded_next_to_the_additional_attributes(): void
@@ -111,14 +113,15 @@ final class AttributeResolverTest extends TestCase
         $collection->expects(self::once())
             ->method('addFieldToFilter')
             ->with('attribute_code', ['in' => ['color', 'volume_percent']]);
-        $factory = $this->createMock(CollectionFactory::class);
+        $factory = $this->createStub(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn(['color', 'volume_percent']);
-        $sortableAttributes = $this->createMock(SortableAttributeProvider::class);
+        $sortableAttributes = $this->createStub(SortableAttributeProvider::class);
         $sortableAttributes->method('getSortableAttributes')->willReturn(['volume_percent' => 'float']);
 
-        (new AttributeResolver($factory, $config, $sortableAttributes))->getExtraAttributes($this->createMock(Product::class));
+        $resolver = new AttributeResolver($factory, $config, $sortableAttributes);
+        $resolver->getExtraAttributes($this->createStub(Product::class));
     }
 
     public function test_sortable_attribute_that_is_no_additional_attribute_is_loaded_too(): void
@@ -128,14 +131,15 @@ final class AttributeResolverTest extends TestCase
         $collection->expects(self::once())
             ->method('addFieldToFilter')
             ->with('attribute_code', ['in' => ['volume_percent']]);
-        $factory = $this->createMock(CollectionFactory::class);
+        $factory = $this->createStub(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
-        $sortableAttributes = $this->createMock(SortableAttributeProvider::class);
+        $sortableAttributes = $this->createStub(SortableAttributeProvider::class);
         $sortableAttributes->method('getSortableAttributes')->willReturn(['volume_percent' => 'float']);
 
-        (new AttributeResolver($factory, $config, $sortableAttributes))->getExtraAttributes($this->createMock(Product::class));
+        $resolver = new AttributeResolver($factory, $config, $sortableAttributes);
+        $resolver->getExtraAttributes($this->createStub(Product::class));
     }
 
     public function test_each_store_gets_the_attributes_of_its_own_sort_options(): void
@@ -143,7 +147,7 @@ final class AttributeResolverTest extends TestCase
         $filters = [];
         $factory = $this->createMock(CollectionFactory::class);
         $factory->expects(self::exactly(2))->method('create')->willReturnCallback(function () use (&$filters): Collection {
-            $collection = $this->createMock(Collection::class);
+            $collection = $this->createStub(Collection::class);
             $collection->method('getIterator')->willReturn(new \ArrayIterator([]));
             $collection->method('addFieldToFilter')->willReturnCallback(
                 function (string $field, array $condition) use (&$filters, $collection): Collection {
@@ -155,16 +159,16 @@ final class AttributeResolverTest extends TestCase
 
             return $collection;
         });
-        $config = $this->createMock(TypeSenseConfigInterface::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getAdditionalAttributes')->willReturn([]);
-        $sortableAttributes = $this->createMock(SortableAttributeProvider::class);
+        $sortableAttributes = $this->createStub(SortableAttributeProvider::class);
         $sortableAttributes->method('getSortableAttributes')
             ->willReturnOnConsecutiveCalls(['volume_percent' => 'float'], ['volume_percent' => 'float'], ['vintage' => 'float']);
         $sut = new AttributeResolver($factory, $config, $sortableAttributes);
 
-        $sut->getExtraAttributes($this->createMock(Product::class));
-        $sut->getExtraAttributes($this->createMock(Product::class));
-        $sut->getExtraAttributes($this->createMock(Product::class));
+        $sut->getExtraAttributes($this->createStub(Product::class));
+        $sut->getExtraAttributes($this->createStub(Product::class));
+        $sut->getExtraAttributes($this->createStub(Product::class));
 
         self::assertSame([['volume_percent'], ['vintage']], $filters);
     }

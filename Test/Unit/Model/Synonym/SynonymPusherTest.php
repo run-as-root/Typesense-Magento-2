@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Synonym;
 
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
@@ -23,16 +24,16 @@ final class SynonymPusherTest extends TestCase
     {
         $this->synonyms = $this->createMock(Synonyms::class);
 
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->synonyms = $this->synonyms;
 
         $collections = $this->createMock(Collections::class);
         $collections->method('offsetGet')->with('rar_product_de_v2')->willReturn($collection);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->collections = $collections;
 
-        $clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
+        $clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
         $clientFactory->method('create')->willReturn($client);
 
         $this->sut = new SynonymPusher($clientFactory);
@@ -64,9 +65,9 @@ final class SynonymPusherTest extends TestCase
         );
     }
 
-    private function synonym(string $id, string $type, ?string $root, array $words): SynonymInterface&MockObject
+    private function synonym(string $id, string $type, ?string $root, array $words): SynonymInterface&Stub
     {
-        $synonym = $this->createMock(SynonymInterface::class);
+        $synonym = $this->createStub(SynonymInterface::class);
         $synonym->method('getTypesenseId')->willReturn($id);
         $synonym->method('getType')->willReturn($type);
         $synonym->method('getRoot')->willReturn($root);

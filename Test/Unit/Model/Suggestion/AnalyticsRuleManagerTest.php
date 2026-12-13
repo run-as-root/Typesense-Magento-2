@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Suggestion;
 
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
 use RunAsRoot\TypeSense\Model\Suggestion\AnalyticsRuleManager;
@@ -27,23 +28,23 @@ final class AnalyticsRuleManagerTest extends TestCase
     ];
 
     private AnalyticsRulesV1&MockObject $rules;
-    private AnalyticsRuleV1&MockObject $rule;
-    private Client&MockObject $client;
+    private AnalyticsRuleV1&Stub $rule;
+    private Client&Stub $client;
     private AnalyticsRuleManager $sut;
 
     protected function setUp(): void
     {
-        $this->rule = $this->createMock(AnalyticsRuleV1::class);
+        $this->rule = $this->createStub(AnalyticsRuleV1::class);
         $this->rules = $this->createMock(AnalyticsRulesV1::class);
         $this->rules->method('offsetGet')->with('rar_suggestion_de_popular')->willReturn($this->rule);
 
-        $analytics = $this->createMock(AnalyticsV1::class);
+        $analytics = $this->createStub(AnalyticsV1::class);
         $analytics->method('rules')->willReturn($this->rules);
 
-        $this->client = $this->createMock(Client::class);
+        $this->client = $this->createStub(Client::class);
         $this->client->analyticsV1 = $analytics;
 
-        $clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
+        $clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
         $clientFactory->method('create')->willReturn($this->client);
 
         $this->sut = new AnalyticsRuleManager($clientFactory);

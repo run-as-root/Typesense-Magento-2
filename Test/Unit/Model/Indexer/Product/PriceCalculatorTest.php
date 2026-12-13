@@ -9,7 +9,7 @@ use Magento\Framework\Pricing\Amount\AmountInterface;
 use Magento\Framework\Pricing\Price\PriceInterface;
 use Magento\Framework\Pricing\PriceInfo\Base as PriceInfo;
 use Magento\Store\Model\Store;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\PriceCalculator;
 
@@ -33,21 +33,21 @@ final class PriceCalculatorTest extends TestCase
     }
 
     /** @param array<string, float> $amounts */
-    private function createProduct(array $amounts): Product&MockObject
+    private function createProduct(array $amounts): Product&Stub
     {
-        $priceInfo = $this->createMock(PriceInfo::class);
+        $priceInfo = $this->createStub(PriceInfo::class);
         $priceInfo->method('getPrice')->willReturnCallback(
             function (string $code) use ($amounts): PriceInterface {
-                $amount = $this->createMock(AmountInterface::class);
+                $amount = $this->createStub(AmountInterface::class);
                 $amount->method('getValue')->willReturn($amounts[$code] ?? 0.0);
-                $price = $this->createMock(PriceInterface::class);
+                $price = $this->createStub(PriceInterface::class);
                 $price->method('getAmount')->willReturn($amount);
 
                 return $price;
             },
         );
-        $product = $this->createMock(Product::class);
-        $product->method('getStore')->willReturn($this->createMock(Store::class));
+        $product = $this->createStub(Product::class);
+        $product->method('getStore')->willReturn($this->createStub(Store::class));
         $product->method('getPriceInfo')->willReturn($priceInfo);
 
         return $product;

@@ -6,7 +6,7 @@ namespace RunAsRoot\TypeSense\Test\Unit\Cron;
 
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
@@ -15,24 +15,24 @@ use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 
 final class ReindexCronTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private IndexerOrchestratorInterface&MockObject $orchestrator;
-    private LoggerInterface&MockObject $logger;
-    private StoreRepositoryInterface&MockObject $storeRepository;
-    private ReindexCron $cron;
+    private TypeSenseConfigInterface&Stub $config;
+    private StoreRepositoryInterface&Stub $storeRepository;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
-        $this->storeRepository = $this->createMock(StoreRepositoryInterface::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
+        $this->storeRepository = $this->createStub(StoreRepositoryInterface::class);
         $this->storeRepository->method('getList')->willReturn([]);
+    }
 
-        $this->cron = new ReindexCron(
+    private function createCron(
+        IndexerOrchestratorInterface $orchestrator,
+        ?LoggerInterface $logger = null,
+    ): ReindexCron {
+        return new ReindexCron(
             $this->config,
-            $this->orchestrator,
-            $this->logger,
+            $orchestrator,
+            $logger ?? $this->createStub(LoggerInterface::class),
             $this->storeRepository,
         );
     }
@@ -42,9 +42,10 @@ final class ReindexCronTest extends TestCase
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isCronEnabled')->willReturn(true);
 
-        $this->orchestrator->expects(self::once())->method('reindexAll');
+        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $orchestrator->expects(self::once())->method('reindexAll');
 
-        $this->cron->execute();
+        $this->createCron($orchestrator)->execute();
     }
 
     public function test_execute_does_nothing_when_module_disabled(): void
@@ -52,10 +53,11 @@ final class ReindexCronTest extends TestCase
         $this->config->method('isEnabled')->willReturn(false);
         $this->config->method('isCronEnabled')->willReturn(true);
 
-        $this->orchestrator->expects(self::never())->method('reindexAll');
-        $this->orchestrator->expects(self::never())->method('reindex');
+        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $orchestrator->expects(self::never())->method('reindexAll');
+        $orchestrator->expects(self::never())->method('reindex');
 
-        $this->cron->execute();
+        $this->createCron($orchestrator)->execute();
     }
 
     public function test_execute_does_nothing_when_cron_disabled(): void
@@ -63,10 +65,11 @@ final class ReindexCronTest extends TestCase
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isCronEnabled')->willReturn(false);
 
-        $this->orchestrator->expects(self::never())->method('reindexAll');
-        $this->orchestrator->expects(self::never())->method('reindex');
+        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $orchestrator->expects(self::never())->method('reindexAll');
+        $orchestrator->expects(self::never())->method('reindex');
 
-        $this->cron->execute();
+        $this->createCron($orchestrator)->execute();
     }
 
     public function test_execute_logs_error_on_exception(): void
@@ -74,47 +77,53 @@ final class ReindexCronTest extends TestCase
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isCronEnabled')->willReturn(true);
 
-        $this->orchestrator->method('reindexAll')
+        $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
+        $orchestrator->method('reindexAll')
             ->willThrowException(new \RuntimeException('Connection refused'));
 
-        $this->logger->expects(self::once())
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())
             ->method('error')
             ->with(self::stringContains('Connection refused'));
 
-        $this->cron->execute();
+        $this->createCron($orchestrator, $logger)->execute();
     }
 
     public function test_execute_runs_when_only_a_store_has_typesense_and_cron_enabled(): void
     {
-        $repository = $this->createMock(StoreRepositoryInterface::class);
+        $logger = $this->createStub(LoggerInterface::class);
+        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $repository = $this->createStub(StoreRepositoryInterface::class);
         $repository->method('getList')->willReturn([$this->store(0, 'admin'), $this->store(2, 'de')]);
-        $cron = new ReindexCron($this->config, $this->orchestrator, $this->logger, $repository);
+        $cron = new ReindexCron($this->config, $orchestrator, $logger, $repository);
 
         $this->config->method('isEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 2);
         $this->config->method('isCronEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 2);
 
-        $this->orchestrator->expects(self::once())->method('reindexAll');
+        $orchestrator->expects(self::once())->method('reindexAll');
 
         $cron->execute();
     }
 
     public function test_execute_does_nothing_when_no_store_has_both_enabled(): void
     {
-        $repository = $this->createMock(StoreRepositoryInterface::class);
+        $logger = $this->createStub(LoggerInterface::class);
+        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $repository = $this->createStub(StoreRepositoryInterface::class);
         $repository->method('getList')->willReturn([$this->store(1, 'en'), $this->store(2, 'de')]);
-        $cron = new ReindexCron($this->config, $this->orchestrator, $this->logger, $repository);
+        $cron = new ReindexCron($this->config, $orchestrator, $logger, $repository);
 
         $this->config->method('isEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 1);
         $this->config->method('isCronEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 2);
 
-        $this->orchestrator->expects(self::never())->method('reindexAll');
+        $orchestrator->expects(self::never())->method('reindexAll');
 
         $cron->execute();
     }
 
-    private function store(int $id, string $code): StoreInterface&MockObject
+    private function store(int $id, string $code): StoreInterface&Stub
     {
-        $store = $this->createMock(StoreInterface::class);
+        $store = $this->createStub(StoreInterface::class);
         $store->method('getId')->willReturn($id);
         $store->method('getCode')->willReturn($code);
 

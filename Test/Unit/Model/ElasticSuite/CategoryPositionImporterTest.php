@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\ElasticSuite;
 
 use Magento\Store\Model\Store;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use RunAsRoot\TypeSense\Api\CategoryMerchandisingRepositoryInterface;
 use RunAsRoot\TypeSense\Api\Data\CategoryMerchandisingInterface;
 use RunAsRoot\TypeSense\Model\Curation\CategoryMerchandisingSync;
@@ -23,11 +24,10 @@ use RunAsRoot\TypeSense\Model\ResourceModel\CategoryMerchandising\CollectionFact
 
 final class CategoryPositionImporterTest extends TestCase
 {
-    private ElasticSuiteReader&MockObject $reader;
-    private CategoryProductTable&MockObject $table;
-    private StoreScope&MockObject $storeScope;
-    private CategoryMerchandisingRepositoryInterface&MockObject $repository;
-    private CategoryMerchandisingSync&MockObject $sync;
+    private CategoryProductTable&Stub $table;
+    private StoreScope&Stub $storeScope;
+    private CategoryMerchandisingRepositoryInterface&Stub $repository;
+    private CategoryMerchandisingSync&Stub $sync;
     /** @var list<array{category_id: int, product_id: int, store_id: int, position: int|null, is_blacklisted: bool}> */
     private array $rows = [];
     /** @var array<int, list<int>> */
@@ -41,16 +41,19 @@ final class CategoryPositionImporterTest extends TestCase
     private ImportReport $report;
     private CategoryPositionImporter $sut;
 
-    protected function setUp(): void
-    {
-        $this->reader = $this->createMock(ElasticSuiteReader::class);
-        $this->reader->method('hasTables')->willReturn(true);
-        $this->reader->method('getCategoryProductPositions')->willReturnCallback(fn (): array => $this->rows);
-        $this->reader->method('getStorePositionCategoryIds')->willReturnCallback(
+    private function setUpFixture(
+        (CategoryProductTable&Stub)|null $table = null,
+        (CategoryMerchandisingRepositoryInterface&Stub)|null $repository = null,
+        (CategoryMerchandisingSync&Stub)|null $sync = null,
+    ): void {
+        $reader = $this->createStub(ElasticSuiteReader::class);
+        $reader->method('hasTables')->willReturn(true);
+        $reader->method('getCategoryProductPositions')->willReturnCallback(fn (): array => $this->rows);
+        $reader->method('getStorePositionCategoryIds')->willReturnCallback(
             fn (): array => $this->storePositionCategories,
         );
 
-        $this->table = $this->createMock(CategoryProductTable::class);
+        $this->table = $table ?? $this->createStub(CategoryProductTable::class);
         $this->table->method('getCategories')->willReturn([
             10 => ['path' => '1/2/10', 'is_anchor' => true],
             11 => ['path' => '1/2/10/11', 'is_anchor' => false],
@@ -69,17 +72,17 @@ final class CategoryPositionImporterTest extends TestCase
             $this->saved[$categoryId] = $positions;
         });
 
-        $this->storeScope = $this->createMock(StoreScope::class);
+        $this->storeScope = $this->createStub(StoreScope::class);
         $this->storeScope->method('getStores')->willReturn([$this->store(3, 'de', 2), $this->store(7, 'uk', 2)]);
 
-        $collection = $this->createMock(Collection::class);
+        $collection = $this->createStub(Collection::class);
         $collection->method('addFieldToFilter')->willReturnSelf();
         $collection->method('getItems')->willReturnCallback(fn (): array => $this->existingMerchandising);
-        $collectionFactory = $this->createMock(CollectionFactory::class);
+        $collectionFactory = $this->createStub(CollectionFactory::class);
         $collectionFactory->method('create')->willReturn($collection);
-        $factory = $this->createMock(CategoryMerchandisingFactory::class);
+        $factory = $this->createStub(CategoryMerchandisingFactory::class);
         $factory->method('create')->willReturnCallback(fn (): CategoryMerchandising => $this->merchandising());
-        $this->repository = $this->createMock(CategoryMerchandisingRepositoryInterface::class);
+        $this->repository = $repository ?? $this->createStub(CategoryMerchandisingRepositoryInterface::class);
         $this->repository->method('save')->willReturnCallback(
             function (CategoryMerchandisingInterface $row): CategoryMerchandisingInterface {
                 $this->savedMerchandising[] = $row;
@@ -87,11 +90,11 @@ final class CategoryPositionImporterTest extends TestCase
                 return $row;
             },
         );
-        $this->sync = $this->createMock(CategoryMerchandisingSync::class);
+        $this->sync = $sync ?? $this->createStub(CategoryMerchandisingSync::class);
         $this->report = new ImportReport();
 
         $this->sut = new CategoryPositionImporter(
-            $this->reader,
+            $reader,
             $this->table,
             new CategoryPositionPlanner(),
             $this->storeScope,
@@ -104,6 +107,8 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_global_positions_become_magento_positions_including_inherited_anchor_products(): void
     {
+        $this->setUpFixture();
+
         $this->rows = [
             $this->row(10, 101, 0, 1),
             $this->row(10, 200, 0, 2),
@@ -126,6 +131,8 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_store_view_positions_are_reported_as_skipped(): void
     {
+        $this->setUpFixture();
+
         $this->rows = [
             $this->row(10, 101, 7, 1),
             $this->row(11, 200, 3, 1),
@@ -148,8 +155,11 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_positions_are_not_written_for_a_single_store_view(): void
     {
+        $table = $this->createMock(CategoryProductTable::class);
+        $this->setUpFixture(table: $table);
+
         $this->rows = [$this->row(10, 101, 0, 1)];
-        $this->table->expects(self::never())->method('savePositions');
+        $table->expects(self::never())->method('savePositions');
 
         $this->sut->import($this->report, false, 'de');
 
@@ -161,6 +171,8 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_blacklisted_products_are_hidden_in_every_store_view_of_the_category_and_synced(): void
     {
+        $this->setUpFixture();
+
         $this->rows = [$this->row(10, 102, 0, null, true)];
         $synced = [];
         $this->sync->method('sync')->willReturnCallback(
@@ -189,6 +201,8 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_a_store_view_using_its_own_positions_takes_its_own_blacklist(): void
     {
+        $this->setUpFixture();
+
         $this->rows = [
             $this->row(10, 102, 0, null, true),
             $this->row(10, 101, 7, null, true),
@@ -208,12 +222,15 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_existing_hide_is_unchanged_and_a_pinned_product_is_not_hidden(): void
     {
+        $sync = $this->createMock(CategoryMerchandisingSync::class);
+        $this->setUpFixture(sync: $sync);
+
         $this->rows = [$this->row(10, 102, 0, null, true)];
         $this->existingMerchandising = [
             $this->merchandising()->setCategoryId(10)->setStoreId(3)->setProductId(102)->setAction('hide'),
             $this->merchandising()->setCategoryId(10)->setStoreId(7)->setProductId(102)->setAction('pin'),
         ];
-        $this->sync->expects(self::never())->method('sync');
+        $sync->expects(self::never())->method('sync');
 
         $this->sut->import($this->report, false, null);
 
@@ -227,10 +244,15 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_dry_run_writes_nothing(): void
     {
+        $table = $this->createMock(CategoryProductTable::class);
+        $repository = $this->createMock(CategoryMerchandisingRepositoryInterface::class);
+        $sync = $this->createMock(CategoryMerchandisingSync::class);
+        $this->setUpFixture(table: $table, repository: $repository, sync: $sync);
+
         $this->rows = [$this->row(10, 101, 0, 1), $this->row(10, 102, 0, null, true)];
-        $this->table->expects(self::never())->method('savePositions');
-        $this->repository->expects(self::never())->method('save');
-        $this->sync->expects(self::never())->method('sync');
+        $table->expects(self::never())->method('savePositions');
+        $repository->expects(self::never())->method('save');
+        $sync->expects(self::never())->method('sync');
 
         $this->sut->import($this->report, true, null);
 
@@ -240,6 +262,8 @@ final class CategoryPositionImporterTest extends TestCase
 
     public function test_missing_table_skips_the_import_with_a_note(): void
     {
+        $this->setUpFixture();
+
         $reader = $this->createMock(ElasticSuiteReader::class);
         $reader->method('hasTables')->willReturn(false);
         $reader->expects(self::never())->method('getCategoryProductPositions');
@@ -248,8 +272,8 @@ final class CategoryPositionImporterTest extends TestCase
             $this->table,
             new CategoryPositionPlanner(),
             $this->storeScope,
-            $this->createMock(CollectionFactory::class),
-            $this->createMock(CategoryMerchandisingFactory::class),
+            $this->createStub(CollectionFactory::class),
+            $this->createStub(CategoryMerchandisingFactory::class),
             $this->repository,
             $this->sync,
         );
@@ -276,9 +300,9 @@ final class CategoryPositionImporterTest extends TestCase
         ];
     }
 
-    private function store(int $id, string $code, int $rootCategoryId): Store&MockObject
+    private function store(int $id, string $code, int $rootCategoryId): Store&Stub
     {
-        $store = $this->createMock(Store::class);
+        $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn($id);
         $store->method('getCode')->willReturn($code);
         $store->method('getRootCategoryId')->willReturn($rootCategoryId);
@@ -288,9 +312,6 @@ final class CategoryPositionImporterTest extends TestCase
 
     private function merchandising(): CategoryMerchandising
     {
-        return $this->getMockBuilder(CategoryMerchandising::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods([])
-            ->getMock();
+        return (new ReflectionClass(CategoryMerchandising::class))->newInstanceWithoutConstructor();
     }
 }

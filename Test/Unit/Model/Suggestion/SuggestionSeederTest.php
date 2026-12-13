@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Suggestion;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
@@ -21,55 +21,58 @@ use Typesense\Documents;
 
 final class SuggestionSeederTest extends TestCase
 {
-    private SearchQueryReader&MockObject $reader;
-    private TypeSenseConfigInterface&MockObject $config;
-    private Documents&MockObject $documents;
-    private LoggerInterface&MockObject $logger;
+    private SearchQueryReader&Stub $reader;
+    private Documents&Stub $documents;
     private SuggestionSeeder $sut;
 
-    protected function setUp(): void
-    {
-        $this->reader = $this->createMock(SearchQueryReader::class);
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->config->method('getSuggestionLimit')->willReturn(1000);
-        $this->config->method('getBatchSize')->willReturn(200);
-        $this->config->method('getSuggestionMaxLength')->willReturn(60);
-        $this->config->method('getSuggestionDenylist')->willReturn(['casino']);
+    private function setUpFixture(
+        (SearchQueryReader&Stub)|null $reader = null,
+        (Documents&Stub)|null $documents = null,
+        ?LoggerInterface $logger = null,
+    ): void {
+        $this->reader = $reader ?? $this->createStub(SearchQueryReader::class);
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getSuggestionLimit')->willReturn(1000);
+        $config->method('getBatchSize')->willReturn(200);
+        $config->method('getSuggestionMaxLength')->willReturn(60);
+        $config->method('getSuggestionDenylist')->willReturn(['casino']);
 
-        $this->documents = $this->createMock(Documents::class);
-        $collection = $this->createMock(Collection::class);
+        $this->documents = $documents ?? $this->createStub(Documents::class);
+        $collection = $this->createStub(Collection::class);
         $collection->documents = $this->documents;
         $collections = $this->createMock(Collections::class);
         $collections->method('offsetGet')->with('rar_suggestion_de')->willReturn($collection);
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->collections = $collections;
-        $clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
+        $clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
         $clientFactory->method('create')->willReturn($client);
 
         $nameResolver = $this->createMock(CollectionNameResolverInterface::class);
         $nameResolver->method('resolve')->with('suggestion', 'de', 3)->willReturn('rar_suggestion_de');
 
-        $this->logger = $this->createMock(LoggerInterface::class);
-
         $this->sut = new SuggestionSeeder(
             $this->reader,
             new AnalyticsQueryKey(),
-            new SuggestionTermFilter($this->config),
+            new SuggestionTermFilter($config),
             $nameResolver,
-            $this->config,
+            $config,
             $clientFactory,
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
         );
     }
 
     public function test_creates_documents_under_the_ids_typesense_analytics_uses(): void
     {
-        $this->reader->expects(self::once())->method('getTopQueries')->with(3, 1000)->willReturn([
+        $reader = $this->createMock(SearchQueryReader::class);
+        $documents = $this->createMock(Documents::class);
+        $this->setUpFixture(reader: $reader, documents: $documents);
+
+        $reader->expects(self::once())->method('getTopQueries')->with(3, 1000)->willReturn([
             ['query' => 'Birne', 'popularity' => 42],
             ['query' => 'gin', 'popularity' => 7],
         ]);
 
-        $this->documents->expects(self::once())
+        $documents->expects(self::once())
             ->method('import')
             ->with(
                 [
@@ -88,6 +91,8 @@ final class SuggestionSeederTest extends TestCase
 
     public function test_terms_normalizing_to_the_same_query_are_merged_and_terms_never_suggested_skipped(): void
     {
+        $this->setUpFixture();
+
         $this->reader->method('getTopQueries')->willReturn([
             ['query' => 'Birne', 'popularity' => 42],
             ['query' => ' birne ', 'popularity' => 8],
@@ -117,6 +122,9 @@ final class SuggestionSeederTest extends TestCase
 
     public function test_existing_documents_are_kept_and_counted_separately_from_failures(): void
     {
+        $logger = $this->createMock(LoggerInterface::class);
+        $this->setUpFixture(logger: $logger);
+
         $this->reader->method('getTopQueries')->willReturn([
             ['query' => 'birne', 'popularity' => 42],
             ['query' => 'gin', 'popularity' => 7],
@@ -128,7 +136,7 @@ final class SuggestionSeederTest extends TestCase
             ['success' => false, 'code' => 400, 'error' => 'Bad JSON.'],
         ]);
 
-        $this->logger->expects(self::once())->method('warning');
+        $logger->expects(self::once())->method('warning');
 
         self::assertSame(
             ['total' => 3, 'imported' => 1, 'existing' => 1, 'failed' => 1],
@@ -138,10 +146,14 @@ final class SuggestionSeederTest extends TestCase
 
     public function test_seed_rows_filters_merges_and_creates(): void
     {
-        $this->reader->expects(self::never())->method('getTopQueries');
+        $reader = $this->createMock(SearchQueryReader::class);
+        $documentsMock = $this->createMock(Documents::class);
+        $this->setUpFixture(reader: $reader, documents: $documentsMock);
+
+        $reader->expects(self::never())->method('getTopQueries');
 
         $imported = [];
-        $this->documents->expects(self::once())->method('import')->willReturnCallback(
+        $documentsMock->expects(self::once())->method('import')->willReturnCallback(
             static function (array $documents, array $params) use (&$imported): array {
                 $imported = [$documents, $params];
 
@@ -164,6 +176,8 @@ final class SuggestionSeederTest extends TestCase
 
     public function test_a_requested_limit_above_the_rule_limit_is_capped(): void
     {
+        $this->setUpFixture();
+
         $limits = [];
         $this->reader->method('getTopQueries')->willReturnCallback(
             static function (int $storeId, int $limit) use (&$limits): array {
@@ -181,9 +195,12 @@ final class SuggestionSeederTest extends TestCase
 
     public function test_popularity_beyond_int32_is_capped(): void
     {
+        $documents = $this->createMock(Documents::class);
+        $this->setUpFixture(documents: $documents);
+
         $this->reader->method('getTopQueries')->willReturn([['query' => 'birne', 'popularity' => 3000000000]]);
 
-        $this->documents->expects(self::once())
+        $documents->expects(self::once())
             ->method('import')
             ->with([['id' => '10629654979707214948', 'q' => 'birne', 'count' => 2147483647]], self::anything())
             ->willReturn([['success' => true]]);
@@ -193,15 +210,21 @@ final class SuggestionSeederTest extends TestCase
 
     public function test_nothing_to_seed_sends_no_request(): void
     {
+        $documents = $this->createMock(Documents::class);
+        $this->setUpFixture(documents: $documents);
+
         $this->reader->method('getTopQueries')->willReturn([]);
 
-        $this->documents->expects(self::never())->method('import');
+        $documents->expects(self::never())->method('import');
 
         self::assertSame(['total' => 0, 'imported' => 0, 'existing' => 0, 'failed' => 0], $this->sut->seed(3, 'de'));
     }
 
     public function test_imports_in_batches_of_the_configured_size(): void
     {
+        $documentsMock = $this->createMock(Documents::class);
+        $this->setUpFixture(documents: $documentsMock);
+
         $rows = [];
         for ($i = 0; $i < 450; $i++) {
             $rows[] = ['query' => 'term ' . $i, 'popularity' => 1000 - $i];
@@ -209,7 +232,7 @@ final class SuggestionSeederTest extends TestCase
         $this->reader->method('getTopQueries')->willReturn($rows);
 
         $sizes = [];
-        $this->documents->expects(self::exactly(3))->method('import')->willReturnCallback(
+        $documentsMock->expects(self::exactly(3))->method('import')->willReturnCallback(
             static function (array $documents) use (&$sizes): array {
                 $sizes[] = count($documents);
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product\Recommended;
 
 use Magento\Catalog\Model\Product;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
@@ -14,15 +14,15 @@ use RunAsRoot\TypeSense\Model\Indexer\Product\Recommended\RecommendedSignalInter
 
 final class RecommendedScoreCalculatorTest extends TestCase
 {
-    private TypeSenseConfigInterface&MockObject $config;
-    private LoggerInterface&MockObject $logger;
-    private Product&MockObject $product;
+    private TypeSenseConfigInterface&Stub $config;
+    private LoggerInterface $logger;
+    private Product&Stub $product;
 
     protected function setUp(): void
     {
-        $this->config = $this->createMock(TypeSenseConfigInterface::class);
-        $this->logger = $this->createMock(LoggerInterface::class);
-        $this->product = $this->createMock(Product::class);
+        $this->config = $this->createStub(TypeSenseConfigInterface::class);
+        $this->logger = $this->createStub(LoggerInterface::class);
+        $this->product = $this->createStub(Product::class);
     }
 
     public function test_score_is_the_weighted_average_scaled_to_10000(): void
@@ -68,11 +68,12 @@ final class RecommendedScoreCalculatorTest extends TestCase
     public function test_throwing_signal_counts_as_zero_and_logs(): void
     {
         $this->stubWeights(['new' => 10.0, 'broken' => 10.0]);
-        $broken = $this->createMock(RecommendedSignalInterface::class);
+        $broken = $this->createStub(RecommendedSignalInterface::class);
         $broken->method('getValue')->willThrowException(new \RuntimeException('boom'));
-        $this->logger->expects(self::once())->method('warning')
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')
             ->with(self::stringContains('broken'));
-        $sut = new RecommendedScoreCalculator($this->config, $this->logger, [
+        $sut = new RecommendedScoreCalculator($this->config, $logger, [
             'new' => $this->signalReturning(1.0),
             'broken' => $broken,
         ]);
@@ -99,9 +100,9 @@ final class RecommendedScoreCalculatorTest extends TestCase
         );
     }
 
-    private function signalReturning(float $value): RecommendedSignalInterface&MockObject
+    private function signalReturning(float $value): RecommendedSignalInterface&Stub
     {
-        $signal = $this->createMock(RecommendedSignalInterface::class);
+        $signal = $this->createStub(RecommendedSignalInterface::class);
         $signal->method('getValue')->willReturn($value);
 
         return $signal;

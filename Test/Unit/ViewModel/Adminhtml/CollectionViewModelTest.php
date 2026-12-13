@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\ViewModel\Adminhtml;
 
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
@@ -15,18 +15,18 @@ use Typesense\Collections;
 
 final class CollectionViewModelTest extends TestCase
 {
-    private TypeSenseClientFactoryInterface&MockObject $clientFactory;
-    private LoggerInterface&MockObject $logger;
-    private CollectionViewModel $sut;
+    private TypeSenseClientFactoryInterface&Stub $clientFactory;
 
     protected function setUp(): void
     {
-        $this->clientFactory = $this->createMock(TypeSenseClientFactoryInterface::class);
-        $this->logger        = $this->createMock(LoggerInterface::class);
+        $this->clientFactory = $this->createStub(TypeSenseClientFactoryInterface::class);
+    }
 
-        $this->sut = new CollectionViewModel(
+    private function createSubject(?LoggerInterface $logger = null): CollectionViewModel
+    {
+        return new CollectionViewModel(
             $this->clientFactory,
-            $this->logger,
+            $logger ?? $this->createStub(LoggerInterface::class),
         );
     }
 
@@ -37,31 +37,32 @@ final class CollectionViewModelTest extends TestCase
             ['name' => 'categories_v1', 'num_documents' => 50, 'created_at' => 1700000001],
         ];
 
-        $collections = $this->createMock(Collections::class);
+        $collections = $this->createStub(Collections::class);
         $collections->method('retrieve')->willReturn($expectedCollections);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->collections = $collections;
 
         $this->clientFactory->method('create')->willReturn($client);
 
-        $result = $this->sut->getCollections();
+        $result = $this->createSubject()->getCollections();
 
         self::assertSame($expectedCollections, $result);
     }
 
     public function test_get_collections_returns_empty_array_on_exception(): void
     {
-        $collections = $this->createMock(Collections::class);
+        $collections = $this->createStub(Collections::class);
         $collections->method('retrieve')->willThrowException(new \Exception('Connection refused'));
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->collections = $collections;
 
         $this->clientFactory->method('create')->willReturn($client);
-        $this->logger->expects(self::once())->method('error');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
 
-        self::assertSame([], $this->sut->getCollections());
+        self::assertSame([], $this->createSubject($logger)->getCollections());
     }
 
     public function test_get_alias_map_builds_correct_mapping(): void
@@ -73,15 +74,15 @@ final class CollectionViewModelTest extends TestCase
             ],
         ];
 
-        $aliases = $this->createMock(Aliases::class);
+        $aliases = $this->createStub(Aliases::class);
         $aliases->method('retrieve')->willReturn($aliasesData);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->aliases = $aliases;
 
         $this->clientFactory->method('create')->willReturn($client);
 
-        $aliasMap = $this->sut->getAliasMap();
+        $aliasMap = $this->createSubject()->getAliasMap();
 
         self::assertSame('products', $aliasMap['products_v1']);
         self::assertSame('categories', $aliasMap['categories_v1']);
@@ -89,16 +90,17 @@ final class CollectionViewModelTest extends TestCase
 
     public function test_get_alias_map_returns_empty_array_on_exception(): void
     {
-        $aliases = $this->createMock(Aliases::class);
+        $aliases = $this->createStub(Aliases::class);
         $aliases->method('retrieve')->willThrowException(new \Exception('API error'));
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->aliases = $aliases;
 
         $this->clientFactory->method('create')->willReturn($client);
-        $this->logger->expects(self::once())->method('error');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
 
-        self::assertSame([], $this->sut->getAliasMap());
+        self::assertSame([], $this->createSubject($logger)->getAliasMap());
     }
 
     public function test_get_alias_map_skips_entries_with_empty_collection_name(): void
@@ -110,15 +112,15 @@ final class CollectionViewModelTest extends TestCase
             ],
         ];
 
-        $aliases = $this->createMock(Aliases::class);
+        $aliases = $this->createStub(Aliases::class);
         $aliases->method('retrieve')->willReturn($aliasesData);
 
-        $client = $this->createMock(Client::class);
+        $client = $this->createStub(Client::class);
         $client->aliases = $aliases;
 
         $this->clientFactory->method('create')->willReturn($client);
 
-        $aliasMap = $this->sut->getAliasMap();
+        $aliasMap = $this->createSubject()->getAliasMap();
 
         self::assertCount(1, $aliasMap);
         self::assertArrayHasKey('products_v1', $aliasMap);

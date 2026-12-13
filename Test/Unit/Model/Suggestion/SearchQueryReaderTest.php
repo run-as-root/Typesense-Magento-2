@@ -7,34 +7,35 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Suggestion;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Suggestion\SearchQueryReader;
 
 final class SearchQueryReaderTest extends TestCase
 {
-    private AdapterInterface&MockObject $connection;
-    private Select&MockObject $select;
+    private AdapterInterface&Stub $connection;
     /** @var array<int, array{string, mixed}> */
     private array $conditions = [];
     private SearchQueryReader $sut;
 
-    protected function setUp(): void
-    {
-        $this->select = $this->createMock(Select::class);
-        $this->select->method('from')->willReturnSelf();
-        $this->select->method('order')->willReturnSelf();
-        $this->select->method('limit')->willReturnSelf();
-        $this->select->method('where')->willReturnCallback(function (string $condition, mixed $value = null): Select {
+    private function setUpFixture(
+        (Select&Stub)|null $select = null,
+        (AdapterInterface&Stub)|null $connection = null,
+    ): void {
+        $select ??= $this->createStub(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->method('order')->willReturnSelf();
+        $select->method('limit')->willReturnSelf();
+        $select->method('where')->willReturnCallback(function (string $condition, mixed $value = null) use ($select): Select {
             $this->conditions[] = [$condition, $value];
 
-            return $this->select;
+            return $select;
         });
 
-        $this->connection = $this->createMock(AdapterInterface::class);
-        $this->connection->method('select')->willReturn($this->select);
+        $this->connection = $connection ?? $this->createStub(AdapterInterface::class);
+        $this->connection->method('select')->willReturn($select);
 
-        $resource = $this->createMock(ResourceConnection::class);
+        $resource = $this->createStub(ResourceConnection::class);
         $resource->method('getConnection')->willReturn($this->connection);
         $resource->method('getTableName')->willReturnCallback(static fn (string $table): string => 'pfx_' . $table);
 
@@ -43,15 +44,19 @@ final class SearchQueryReaderTest extends TestCase
 
     public function test_reads_the_most_popular_active_terms_with_results_in_one_limited_query(): void
     {
-        $this->connection->method('tableColumnExists')->with('pfx_search_query', 'is_active')->willReturn(true);
-        $this->connection->expects(self::once())->method('fetchAll')->with($this->select)->willReturn([
+        $select = $this->createMock(Select::class);
+        $connection = $this->createMock(AdapterInterface::class);
+        $this->setUpFixture(select: $select, connection: $connection);
+
+        $connection->method('tableColumnExists')->with('pfx_search_query', 'is_active')->willReturn(true);
+        $connection->expects(self::once())->method('fetchAll')->with($select)->willReturn([
             ['query_text' => 'Birne', 'popularity' => '42'],
             ['query_text' => 'gin', 'popularity' => '7'],
         ]);
 
-        $this->select->expects(self::once())->method('from')->with('pfx_search_query', ['query_text', 'popularity']);
-        $this->select->expects(self::once())->method('order')->with(['popularity DESC', 'query_id ASC']);
-        $this->select->expects(self::once())->method('limit')->with(50);
+        $select->expects(self::once())->method('from')->with('pfx_search_query', ['query_text', 'popularity']);
+        $select->expects(self::once())->method('order')->with(['popularity DESC', 'query_id ASC']);
+        $select->expects(self::once())->method('limit')->with(50);
 
         $rows = $this->sut->getTopQueries(3, 50);
 
@@ -64,6 +69,8 @@ final class SearchQueryReaderTest extends TestCase
 
     public function test_skips_the_active_filter_when_the_column_does_not_exist(): void
     {
+        $this->setUpFixture();
+
         $this->connection->method('tableColumnExists')->willReturn(false);
         $this->connection->method('fetchAll')->willReturn([]);
 
@@ -73,7 +80,10 @@ final class SearchQueryReaderTest extends TestCase
 
     public function test_a_limit_below_one_reads_nothing(): void
     {
-        $this->connection->expects(self::never())->method('fetchAll');
+        $connection = $this->createMock(AdapterInterface::class);
+        $this->setUpFixture(connection: $connection);
+
+        $connection->expects(self::never())->method('fetchAll');
 
         self::assertSame([], $this->sut->getTopQueries(3, 0));
     }

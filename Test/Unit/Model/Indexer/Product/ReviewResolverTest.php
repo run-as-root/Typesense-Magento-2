@@ -8,19 +8,20 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ReviewResolver;
 
 final class ReviewResolverTest extends TestCase
 {
     private ResourceConnection&MockObject $resourceConnection;
-    private AdapterInterface&MockObject $connection;
+    private AdapterInterface&Stub $connection;
     private ReviewResolver $sut;
 
-    protected function setUp(): void
+    private function setUpFixture((AdapterInterface&Stub)|null $connection = null): void
     {
         $this->resourceConnection = $this->createMock(ResourceConnection::class);
-        $this->connection = $this->createMock(AdapterInterface::class);
+        $this->connection = $connection ?? $this->createStub(AdapterInterface::class);
         $this->resourceConnection->method('getConnection')->willReturn($this->connection);
         $this->resourceConnection->method('getTableName')
             ->with('review_entity_summary')
@@ -31,6 +32,8 @@ final class ReviewResolverTest extends TestCase
 
     public function test_get_rating_summary_returns_zero_when_table_does_not_exist(): void
     {
+        $this->setUpFixture();
+
         $this->connection->method('isTableExists')->willReturn(false);
 
         $result = $this->sut->getRatingSummary(1, 1);
@@ -40,6 +43,8 @@ final class ReviewResolverTest extends TestCase
 
     public function test_get_review_count_returns_zero_when_table_does_not_exist(): void
     {
+        $this->setUpFixture();
+
         $this->connection->method('isTableExists')->willReturn(false);
 
         $result = $this->sut->getReviewCount(1, 1);
@@ -49,7 +54,9 @@ final class ReviewResolverTest extends TestCase
 
     public function test_get_rating_summary_returns_zero_for_unknown_product(): void
     {
-        $select = $this->createMock(Select::class);
+        $this->setUpFixture();
+
+        $select = $this->createStub(Select::class);
         $select->method('from')->willReturnSelf();
         $select->method('where')->willReturnSelf();
 
@@ -66,7 +73,9 @@ final class ReviewResolverTest extends TestCase
 
     public function test_get_rating_summary_returns_correct_value_for_known_product(): void
     {
-        $select = $this->createMock(Select::class);
+        $this->setUpFixture();
+
+        $select = $this->createStub(Select::class);
         $select->method('from')->willReturnSelf();
         $select->method('where')->willReturnSelf();
 
@@ -84,7 +93,9 @@ final class ReviewResolverTest extends TestCase
 
     public function test_get_review_count_returns_correct_value_for_known_product(): void
     {
-        $select = $this->createMock(Select::class);
+        $this->setUpFixture();
+
+        $select = $this->createStub(Select::class);
         $select->method('from')->willReturnSelf();
         $select->method('where')->willReturnSelf();
 
@@ -101,13 +112,16 @@ final class ReviewResolverTest extends TestCase
 
     public function test_ensure_loaded_queries_each_store_once(): void
     {
-        $select = $this->createMock(Select::class);
+        $connection = $this->createMock(AdapterInterface::class);
+        $this->setUpFixture($connection);
+
+        $select = $this->createStub(Select::class);
         $select->method('from')->willReturnSelf();
         $select->method('where')->willReturnSelf();
 
-        $this->connection->method('isTableExists')->willReturn(true);
-        $this->connection->method('select')->willReturn($select);
-        $this->connection->expects(self::exactly(2))->method('fetchAll')->willReturn([]);
+        $connection->method('isTableExists')->willReturn(true);
+        $connection->method('select')->willReturn($select);
+        $connection->expects(self::exactly(2))->method('fetchAll')->willReturn([]);
 
         // Store 1 — two calls, should only trigger one DB query
         $this->sut->getRatingSummary(1, 1);

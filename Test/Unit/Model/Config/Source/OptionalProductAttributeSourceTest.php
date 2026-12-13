@@ -13,7 +13,7 @@ final class OptionalProductAttributeSourceTest extends TestCase
     public function test_prepends_an_empty_option_to_the_product_attributes(): void
     {
         $group = ['label' => 'Text', 'value' => [['value' => 'product_line', 'label' => 'Product line']]];
-        $attributeSource = $this->createMock(ProductAttributeSource::class);
+        $attributeSource = $this->createStub(ProductAttributeSource::class);
         $attributeSource->method('toOptionArray')->willReturn([$group]);
 
         $options = (new OptionalProductAttributeSource($attributeSource))->toOptionArray();
