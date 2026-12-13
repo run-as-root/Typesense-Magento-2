@@ -15,6 +15,9 @@
         <!-- Wrap catalog rule plugins so a synchronous price update counts as already dispatched. -->
         <plugin name="typesense_mass_attributes" sortOrder="-10" type="RunAsRoot\TypeSense\Plugin\Catalog\ProductChange"/>
     </type>
+    <type name="Magento\Review\Model\ResourceModel\Review">
+        <plugin name="typesense_review_summary" type="RunAsRoot\TypeSense\Plugin\Catalog\ReviewChange"/>
+    </type>
 
     <!-- Interface preferences -->
     <preference for="RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface"

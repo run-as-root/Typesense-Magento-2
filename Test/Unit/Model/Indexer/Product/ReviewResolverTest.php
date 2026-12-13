@@ -110,6 +110,36 @@ final class ReviewResolverTest extends TestCase
         self::assertSame(12, $result);
     }
 
+    public function test_reloading_a_batch_picks_up_changed_and_removed_reviews(): void
+    {
+        $connection = $this->createMock(AdapterInterface::class);
+        $this->setUpFixture($connection);
+        $select = $this->createMock(Select::class);
+        $select->method('from')->willReturnSelf();
+        $filters = [];
+        $select->expects(self::exactly(9))->method('where')
+            ->willReturnCallback(static function ($field, $value) use ($select, &$filters) {
+                if ($field === 'entity_pk_value IN (?)') {
+                    $filters[] = $value;
+                }
+                return $select;
+            });
+        $connection->method('isTableExists')->willReturn(true);
+        $connection->method('select')->willReturn($select);
+        $connection->expects(self::exactly(3))->method('fetchAll')->willReturn(
+            [['entity_pk_value' => 5, 'rating_summary' => 85, 'reviews_count' => 1]],
+            [['entity_pk_value' => 5, 'rating_summary' => 95, 'reviews_count' => 2]],
+            [],
+        );
+        foreach ([85, 95, 0] as $expected) {
+            $this->sut->preload([5, 6], 1);
+            self::assertSame($expected, $this->sut->getRatingSummary(5, 1));
+            self::assertSame(0, $this->sut->getReviewCount(6, 1));
+        }
+        self::assertSame(0, $this->sut->getReviewCount(5, 1));
+        self::assertSame(array_fill(0, 3, [5, 6]), $filters);
+    }
+
     public function test_ensure_loaded_queries_each_store_once(): void
     {
         $connection = $this->createMock(AdapterInterface::class);

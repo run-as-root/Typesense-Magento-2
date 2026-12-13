@@ -6,6 +6,7 @@ namespace RunAsRoot\TypeSense\Model\Indexer\Product;
 
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\ResourceModel\Product\Collection;
+use Magento\Customer\Api\Data\GroupInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Api\CollectionSettingsProviderInterface;
 use RunAsRoot\TypeSense\Api\EntityIndexerInterface;
@@ -70,10 +71,14 @@ class ProductEntityIndexer implements EntityIndexerInterface, CollectionSettings
     /** @return \Generator<int, array<string, mixed>> */
     private function buildBatch(Collection $collection, int $storeId): \Generator
     {
+        // Magento's bulk helpers use already loaded items. Load only the current page first.
+        $productIds = array_map('intval', array_keys($collection->getItems()));
+        $collection->addCategoryIds();
+        $collection->addTierPriceDataByGroupId(GroupInterface::NOT_LOGGED_IN_ID);
         $this->dataBuilder->preloadChildren($collection, $storeId);
         $this->dataBuilder->preloadCrossSells($collection);
         $this->dataBuilder->preloadSalesCounts($collection, $storeId);
-        $productIds = array_map('intval', array_keys($collection->getItems()));
+        $this->dataBuilder->preloadReviews($productIds, $storeId);
         $positions = $this->positionResolver->load($productIds);
 
         /** @var Product $product */

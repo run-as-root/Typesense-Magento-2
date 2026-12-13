@@ -107,6 +107,14 @@ class ProductDataBuilder
         $this->salesCountResolver->preload($productIds, $storeId);
     }
 
+    /** @param int[] $productIds */
+    public function preloadReviews(array $productIds, int $storeId): void
+    {
+        if ($this->reviewResolver instanceof ReviewBatchLoaderInterface) {
+            $this->reviewResolver->preload($productIds, $storeId);
+        }
+    }
+
     /**
      * Build a Typesense document array from a product, or null when the product must not be indexed.
      *

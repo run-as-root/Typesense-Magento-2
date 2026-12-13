@@ -62,6 +62,10 @@ The product index depends on `catalog_product_price`. Invalidating that index, f
 
 Product saves, bulk attribute edits and deletions follow the **Typesense product** indexer mode, even when **Product Price** runs on a different schedule. With Update on Save, changes are dispatched after the write. With Update by Schedule, allow the product change log to run.
 
+When MSI processes a reservation or cancellation that changes salability, the module refreshes the affected products and their parents. Keep Magento’s `inventory.reservations.updateSalabilityStatus` consumer running. The update resolves stock for each store’s website and honors **Exclude Out-of-Stock Products**. Review aggregation also triggers a refresh. Both paths use the configured Typesense queue setting. Check the live document before diagnosing a stale browser or proxy response.
+
+Each product batch loads category assignments, tier prices and review summaries together for the current IDs. The next batch replaces the review data, including products without reviews.
+
 ### Queue and cron
 
 With **Use Message Queue** enabled, the Admin and Magento indexers publish to `typesense.reindex`. A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A partial update stays in one message.

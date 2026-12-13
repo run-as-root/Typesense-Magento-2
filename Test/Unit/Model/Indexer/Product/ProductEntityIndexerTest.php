@@ -104,6 +104,21 @@ final class ProductEntityIndexerTest extends TestCase
         self::assertSame(['preload', 'build'], $calls);
     }
 
+    public function test_categories_prices_and_reviews_are_loaded_on_the_materialized_batch(): void
+    {
+        $product = $this->createStub(Product::class);
+        $collection = $this->createMock(ProductCollection::class);
+        $collection->method('getIterator')->willReturn(new \ArrayIterator([$product]));
+        $collection->method('getItems')->willReturn([5 => $product]);
+        $collection->expects(self::once())->method('addCategoryIds');
+        $collection->expects(self::once())->method('addTierPriceDataByGroupId')->with(0);
+        $builder = $this->createMock(ProductDataBuilder::class);
+        $builder->method('getProductCollection')->willReturn($collection);
+        $builder->expects(self::once())->method('preloadReviews')->with([5], 2);
+        $builder->method('build')->willReturn(['id' => '5']);
+        iterator_to_array($this->createSubject($builder)->buildDocuments([5, 6], 2));
+    }
+
     public function test_sales_counts_of_the_batch_are_preloaded_before_documents_are_built(): void
     {
         $product = $this->createStub(Product::class);
