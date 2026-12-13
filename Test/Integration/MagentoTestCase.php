@@ -8,6 +8,8 @@ use Magento\Framework\App\Bootstrap;
 use Magento\Framework\App\MutableScopeConfig;
 use Magento\Framework\App\State;
 use Magento\Framework\FlagManager;
+use Magento\Framework\ObjectManager\Config\Compiled;
+use Magento\Framework\ObjectManager\ConfigInterface;
 use Magento\Framework\ObjectManagerInterface;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
@@ -21,13 +23,14 @@ use Typesense\Exceptions\ObjectNotFound;
 /** Opt in on a disposable Magento installation with a populated default store and a dedicated Typesense server. */
 abstract class MagentoTestCase extends TestCase
 {
-    protected ObjectManagerInterface $objects;
-    protected Client $client;
-    protected IndexerOrchestratorInterface $indexer;
-    protected MutableScopeConfig $config;
-    protected string $alias;
-    protected int $storeId;
-    protected string $storeCode;
+    // Magento 2.4.7 reads and nulls every test property during cleanup, even after a skip.
+    protected ?ObjectManagerInterface $objects = null;
+    protected ?Client $client = null;
+    protected ?IndexerOrchestratorInterface $indexer = null;
+    protected ?MutableScopeConfig $config = null;
+    protected ?string $alias = null;
+    protected ?int $storeId = null;
+    protected ?string $storeCode = null;
 
     protected function setUp(): void
     {
@@ -37,9 +40,17 @@ abstract class MagentoTestCase extends TestCase
         }
         require_once $root . '/app/bootstrap.php';
         $this->objects = Bootstrap::create(BP, $_SERVER)->getObjectManager();
-        $this->objects->configure([
-            TypeSenseConfig::class => ['arguments' => ['scopeConfig' => ['instance' => MutableScopeConfig::class]]],
-        ]);
+        $di = $this->objects->get(ConfigInterface::class);
+        if ($di instanceof Compiled) {
+            // Compiled DI replaces the entire constructor argument list.
+            $arguments = $di->getArguments(TypeSenseConfig::class);
+            $arguments['scopeConfig'] = ['_i_' => MutableScopeConfig::class];
+            $di->extend(['arguments' => [TypeSenseConfig::class => $arguments]]);
+        } else {
+            $di->extend([
+                TypeSenseConfig::class => ['arguments' => ['scopeConfig' => ['instance' => MutableScopeConfig::class]]],
+            ]);
+        }
         $this->objects->get(State::class)->setAreaCode('frontend');
         $this->config = $this->objects->get(MutableScopeConfig::class);
         $stores = $this->objects->get(IndexableStoreResolver::class)->getStores('product');
