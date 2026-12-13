@@ -57,7 +57,7 @@ final class ProductIndexerTest extends MagentoTestCase
         $this->indexer->reindex('product');
         $alias = $this->client->aliases[$this->alias];
         $first = $alias->retrieve()['collection_name'];
-        $invalid = $this->createMock(EntityIndexerInterface::class);
+        $invalid = $this->createStub(EntityIndexerInterface::class);
         $invalid->method('getSchemaFields')->willReturn([['name' => 'sku', 'type' => 'string']]);
         $invalid->method('buildDocuments')->willReturn([['id' => '1']]);
         $orchestrator = $this->objects->create(IndexerOrchestrator::class, [
