@@ -100,6 +100,7 @@ Replace the prefix and store code with yours. The storefront searches the stable
 | Enable Cron Reindexing | No | Schedule a full rebuild. |
 | Cron Schedule | `0 2 * * *` | Run the scheduled rebuild daily at 02:00. |
 | Use Message Queue | No | Send Magento indexer work to [the queue consumer](indexing.md#queue-and-cron). The Typesense CLI and scheduled full rebuild run directly. |
+| Refresh Variants on Review Changes | No | Also refresh the variants of a reviewed product. Enable when variants are indexed and show their parent's rating through a custom review resolver. See [Magento indexers](indexing.md#magento-indexers). |
 
 ### Schema changes
 

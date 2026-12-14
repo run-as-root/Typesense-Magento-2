@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Refresh variants when their parent’s review summary changes. Enable [**Refresh Variants on Review Changes**](docs/indexing.md#magento-indexers) if you index variants and show the parent’s rating on them. The setting is off by default.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

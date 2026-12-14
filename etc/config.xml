@@ -30,6 +30,7 @@
                 <cron_enabled>0</cron_enabled>
                 <cron_schedule>0 2 * * *</cron_schedule>
                 <queue_enabled>0</queue_enabled>
+                <review_refresh_variants>0</review_refresh_variants>
                 <additional_attributes/>
             </indexing>
             <search>
