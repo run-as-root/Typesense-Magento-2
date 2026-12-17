@@ -121,7 +121,7 @@ The `typesense_listing` handle renders `typesenseListing` in `listing/listing.ph
 
 The Alpine components for filters and sorting live under `listing/script/filters/`. The parent block `typesense.listing.script` renders their script slots. The listing eagerly loads the first four images by default, configurable via `eager_load_images_count`. The deferred `listing-core.js` provides URL handling, facet counts and GA4 item formatting.
 
-Child components read the `typesense-state` window event through `typesenseListingState()`. They dispatch changes back to the listing, which owns browser history. The URL uses `q`, `page`, `sort`, `limit`, `price` and one parameter per facet. Multiple values use `|`. The listing accepts Magento’s `p` as a fallback for `page` and clamps invalid pages. Unrelated URL parameters survive listing changes.
+Child components read the `typesense-state` window event through `typesenseListingState()`. They dispatch changes back to the listing, which owns browser history. The URL uses `q`, `page`, `sort`, `limit`, `price` and one parameter per facet. Multiple values use `|`. The listing also reads `%7C` as the separator, because mail clients and chats encode shared links. A pipe inside a value is written as `%257C`. The listing accepts Magento’s `p` as a fallback for `page` and clamps invalid pages. Unrelated URL parameters survive listing changes.
 
 ### Tile API for theme overrides
 

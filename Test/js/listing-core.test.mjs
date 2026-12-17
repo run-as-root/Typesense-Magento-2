@@ -394,6 +394,23 @@ test('parseUrlState ignores unknown keys, bad sort, non-numeric and negative pag
     assert.deepEqual(core.parseUrlState('', config), state());
 });
 
+test('an encoded separator reads the same values as a raw one', () => {
+    const config = searchConfig();
+    const expected = ['Red', 'Blue'];
+
+    for (const search of ['?color=Red|Blue', '?color=Red%7CBlue', '?color=Red%7cBlue']) {
+        assert.deepEqual(core.parseUrlState(search, config).filters.color, expected, search);
+    }
+});
+
+test('a URL whose separators were encoded on the way keeps every value', () => {
+    const config = searchConfig();
+    const query = core.serializeUrlState(state({ filters: { color: ['Black|White', 'Red'] } }), config);
+    const encoded = query.replaceAll('|', '%7C');
+
+    assert.deepEqual(core.parseUrlState(encoded, config).filters.color, ['Black|White', 'Red']);
+});
+
 test('url state round-trips values containing |, - and commas', () => {
     const config = searchConfig();
     const original = state({
@@ -408,7 +425,7 @@ test('url state round-trips values containing |, - and commas', () => {
     const query = core.serializeUrlState(original, config);
 
     assert.match(query, /^\?q=gin%20%26%20tonic&/);
-    assert.ok(query.includes('color=Black%7CWhite|Black-White|Birne%2C%20Williams|Gin%20(Dry)%2050%25'));
+    assert.ok(query.includes('color=Black%257CWhite|Black-White|Birne%2C%20Williams|Gin%20(Dry)%2050%25'));
     assert.ok(query.includes('price=10-50.5'));
 
     const parsed = core.parseUrlState(query, config);

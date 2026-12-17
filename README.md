@@ -65,6 +65,10 @@ The health and list commands use the default connection. Reindexing and the [pro
 
 Before upgrading to 1.0.1 or later, [check the indexing connection for each scope](docs/configuration.md#check-connections-before-upgrading). Remote hosts that used the old default switch to HTTPS. Explicit HTTP and HTTPS settings remain in effect.
 
+### Upgrading from 1.2.0
+
+Run `composer update run-as-root/magento2-typesense` from the Magento root, deploy the updated static assets and flush the full page cache. No reindex is required.
+
 ### Upgrading from 1.1.x
 
 Run `composer require 'run-as-root/magento2-typesense:^1.2'` from the Magento root, then `bin/magento cache:clean config` and restart queue consumers. No reindex is required. [**Refresh Variants on Review Changes**](docs/configuration.md#indexing) is off by default.

@@ -591,6 +591,19 @@
         }
     }
 
+    // Mail clients, chats and crawlers encode the separator of a shared URL, so %7C separates values like |.
+    // A pipe inside a value is therefore escaped twice: %257C.
+    function encodeFacetValue(value) {
+        return encodeURIComponent(value.replace(/\|/g, '%7C'));
+    }
+
+    function decodeFacetValues(rawValue) {
+        return rawValue.split(/\||%7C/i).map(raw => {
+            const value = decode(raw);
+            return value === null ? null : value.replace(/%7C/gi, '|');
+        });
+    }
+
     function emptyState(config) {
         return { q: '', page: 1, sort: defaultSort(config), limit: perPage(config), filters: {}, price: null, facetQueries: {} };
     }
@@ -638,8 +651,7 @@
 
             if (Object.prototype.hasOwnProperty.call(params, key)) {
                 const field = params[key];
-                // Values are encoded one by one, so a literal | can only be the separator.
-                const values = valueList(rawValue.split('|').map(decode))
+                const values = valueList(decodeFacetValues(rawValue))
                     .filter(urlValueFilter(config, field))
                     .slice(0, MAX_VALUES_PER_FACET);
                 if (values.length > 0) {
@@ -687,7 +699,7 @@
         for (const [param, field] of params) {
             const values = valueList(filters[field]);
             if (values.length > 0) {
-                parts.push(encodeURIComponent(param) + '=' + values.map(encodeURIComponent).join('|'));
+                parts.push(encodeURIComponent(param) + '=' + values.map(encodeFacetValue).join('|'));
             }
         }
 
