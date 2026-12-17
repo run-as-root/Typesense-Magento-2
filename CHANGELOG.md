@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-17
+
+### Fixed
+
+- Filter links with several values keep working after a mail client, chat or crawler encodes the `|` separator as `%7C`. Before, the listing read them as one value and showed no products.
+
+### Upgrading
+
+- Deploy the updated static assets and flush the full page cache. No reindex is required.
+- A pipe inside a filter value is now written as `%257C`. Older links to such a value, for example `?color=Black%7CWhite`, are read as two values.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added
