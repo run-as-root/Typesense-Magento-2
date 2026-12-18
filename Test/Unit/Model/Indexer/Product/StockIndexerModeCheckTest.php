@@ -6,16 +6,12 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product;
 
 use Magento\Framework\Indexer\IndexerInterface;
 use Magento\Framework\Indexer\IndexerRegistry;
-use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\StockIndexerModeCheck;
 
 final class StockIndexerModeCheckTest extends TestCase
 {
-    #[TestWith([true, false, true])]
-    #[TestWith([false, true, true])]
-    #[TestWith([true, true, false])]
-    #[TestWith([false, false, false])]
+    /** @dataProvider modesProvider */
     public function test_reports_whether_the_product_and_stock_indexers_run_in_different_modes(
         bool $productScheduled,
         bool $stockScheduled,
@@ -28,6 +24,17 @@ final class StockIndexerModeCheckTest extends TestCase
         ]);
 
         self::assertSame($expected, (new StockIndexerModeCheck($indexers))->hasDifferentModes());
+    }
+
+    /** @return array<string, array{bool, bool, bool}> */
+    public static function modesProvider(): array
+    {
+        return [
+            'product scheduled, stock on save' => [true, false, true],
+            'product on save, stock scheduled' => [false, true, true],
+            'both scheduled' => [true, true, false],
+            'both on save' => [false, false, false],
+        ];
     }
 
     private function createIndexer(bool $scheduled): IndexerInterface

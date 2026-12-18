@@ -11,7 +11,6 @@ use Magento\CatalogInventory\Api\StockRegistryInterface;
 use Magento\CatalogInventory\Model\StockRegistryStorage;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolver;
@@ -28,8 +27,7 @@ final class SalableResolverTest extends TestCase
         $this->storeManager->method('getStore')->willReturnMap([[7, $store]]);
     }
 
-    #[TestWith([1, true])]
-    #[TestWith([0, false])]
+    /** @dataProvider stockStatusProvider */
     public function test_is_salable_reads_the_stock_status_for_the_website_of_the_store(
         int $status,
         bool $expected,
@@ -41,6 +39,15 @@ final class SalableResolverTest extends TestCase
         $sut = $this->createSubject($stockRegistry);
 
         self::assertSame($expected, $sut->isSalable($this->createProduct(35), 7));
+    }
+
+    /** @return array<string, array{int, bool}> */
+    public static function stockStatusProvider(): array
+    {
+        return [
+            'in stock' => [1, true],
+            'out of stock' => [0, false],
+        ];
     }
 
     public function test_is_salable_drops_the_cached_status_before_reading(): void
