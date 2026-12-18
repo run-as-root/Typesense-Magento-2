@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
 ### Changed
 
 - The module runs without Magento Inventory (MSI). Stock status and quantity increments come from Magento’s stock registry, which MSI answers for each website’s stock when installed. The package requires `magento/module-catalog-inventory` instead of the two inventory API packages.
@@ -12,7 +14,9 @@ All notable changes to this project are documented in this file.
 
 ### Upgrading
 
-- Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:upgrade`. Shops with MSI keep their setup, and no reindex is required.
+- Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:upgrade`. Shops with MSI keep their setup.
+- Because the product index has a new dependency, `setup:upgrade` marks `typesense_product` as invalid, and the cron job `indexer_reindex_all_invalid` rebuilds all products once. Plan the upgrade for a quiet time, or run `bin/magento indexer:reindex typesense_product` right after `setup:upgrade` to choose when the rebuild runs.
+- `bin/magento indexer:reindex cataloginventory_stock` now also rebuilds all products in Typesense. Check deployment and maintenance scripts that run it.
 - Shops without MSI can now replace the inventory packages in their project’s `composer.json`.
 - Shops without MSI should run `cataloginventory_stock` in the same mode as `typesense_product`.
 - With **Update on Save**, a stock reindex now also refreshes the affected products in Typesense. Shops without MSI may see a second refresh of the ordered products when an order is placed.
