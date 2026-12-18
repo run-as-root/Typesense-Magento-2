@@ -132,19 +132,22 @@ final class CatalogUpdatesTest extends TestCase
         try {
             self::assertTrue($this->document($id)['in_stock']);
 
-            $sourceItem->setQuantity(0)->setStatus(0);
+            $sourceItem->setQuantity(0);
+            $sourceItem->setStatus(0);
             $save->execute([$sourceItem]);
             $this->consumeOne('typesenseReindexConsumer');
             self::assertNull($this->document($id));
 
-            $sourceItem->setQuantity($quantity)->setStatus($status);
+            $sourceItem->setQuantity($quantity);
+            $sourceItem->setStatus($status);
             $save->execute([$sourceItem]);
             $restored = true;
             $this->consumeOne('typesenseReindexConsumer');
             self::assertTrue($this->document($id)['in_stock']);
         } finally {
             if (!$restored) {
-                $sourceItem->setQuantity($quantity)->setStatus($status);
+                $sourceItem->setQuantity($quantity);
+                $sourceItem->setStatus($status);
                 $save->execute([$sourceItem]);
             }
             $productIndexer->setScheduled($productScheduled);
