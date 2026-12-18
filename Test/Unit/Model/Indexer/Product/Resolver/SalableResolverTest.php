@@ -34,7 +34,6 @@ final class SalableResolverTest extends TestCase
         int $status,
         bool $expected,
     ): void {
-        // MSI's plugin on the stock registry resolves the website's stock from this scope.
         $stockRegistry = $this->createMock(StockRegistryInterface::class);
         $stockRegistry->expects(self::once())->method('getStockStatus')->with(35, 4)
             ->willReturn($this->createStockStatus($status));

@@ -11,6 +11,7 @@ use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Console\Command\ReindexCommand;
 use RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool;
 use RunAsRoot\TypeSense\Model\Indexer\IndexableStoreResolver;
+use RunAsRoot\TypeSense\Model\Indexer\Product\StockIndexerModeCheck;
 use Magento\Store\Api\Data\StoreInterface;
 use RunAsRoot\TypeSense\Api\EntityIndexerInterface;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -19,6 +20,7 @@ final class ReindexCommandTest extends TestCase
 {
     private State&Stub $appState;
     private IndexableStoreResolver&Stub $storeResolver;
+    private StockIndexerModeCheck&Stub $stockIndexerModeCheck;
 
     protected function setUp(): void
     {
@@ -27,6 +29,7 @@ final class ReindexCommandTest extends TestCase
         $this->storeResolver->method('getStores')->willReturnCallback(
             fn (string $entityType): array => $entityType === 'customer' ? [] : [$this->createStub(StoreInterface::class)],
         );
+        $this->stockIndexerModeCheck = $this->createStub(StockIndexerModeCheck::class);
     }
 
     private function createCommand(
@@ -38,6 +41,7 @@ final class ReindexCommandTest extends TestCase
             $indexerPool ?? $this->createStub(EntityIndexerPool::class),
             $this->appState,
             $this->storeResolver,
+            $this->stockIndexerModeCheck,
         );
     }
 
@@ -143,5 +147,56 @@ final class ReindexCommandTest extends TestCase
 
         self::assertStringContainsString('Skipping customer', $tester->getDisplay());
         self::assertStringNotContainsString('Skipping product', $tester->getDisplay());
+    }
+
+    public function test_product_reindex_warns_when_the_stock_indexer_runs_in_a_different_mode(): void
+    {
+        $this->stockIndexerModeCheck->method('hasDifferentModes')->willReturn(true);
+        $indexerPool = $this->createStub(EntityIndexerPool::class);
+        $indexerPool->method('hasIndexer')->willReturn(true);
+
+        $tester = new CommandTester(
+            $this->createCommand($this->createStub(IndexerOrchestratorInterface::class), $indexerPool),
+        );
+        $exitCode = $tester->execute(['--entity' => 'product']);
+
+        self::assertSame(0, $exitCode);
+        self::assertStringContainsString('different indexer modes', $tester->getDisplay());
+    }
+
+    public function test_reindex_all_warns_when_the_stock_indexer_runs_in_a_different_mode(): void
+    {
+        $this->stockIndexerModeCheck->method('hasDifferentModes')->willReturn(true);
+
+        $tester = new CommandTester($this->createCommand($this->createStub(IndexerOrchestratorInterface::class)));
+        $tester->execute([]);
+
+        self::assertStringContainsString('different indexer modes', $tester->getDisplay());
+    }
+
+    public function test_no_warning_when_both_indexers_run_in_the_same_mode(): void
+    {
+        $this->stockIndexerModeCheck->method('hasDifferentModes')->willReturn(false);
+
+        $tester = new CommandTester($this->createCommand($this->createStub(IndexerOrchestratorInterface::class)));
+        $tester->execute([]);
+
+        self::assertStringNotContainsString('different indexer modes', $tester->getDisplay());
+    }
+
+    public function test_other_entity_types_do_not_check_the_stock_indexer_mode(): void
+    {
+        $stockIndexerModeCheck = $this->createMock(StockIndexerModeCheck::class);
+        $stockIndexerModeCheck->expects(self::never())->method('hasDifferentModes');
+        $this->stockIndexerModeCheck = $stockIndexerModeCheck;
+        $indexerPool = $this->createStub(EntityIndexerPool::class);
+        $indexerPool->method('hasIndexer')->willReturn(true);
+
+        $tester = new CommandTester(
+            $this->createCommand($this->createStub(IndexerOrchestratorInterface::class), $indexerPool),
+        );
+        $tester->execute(['--entity' => 'category']);
+
+        self::assertStringNotContainsString('different indexer modes', $tester->getDisplay());
     }
 }

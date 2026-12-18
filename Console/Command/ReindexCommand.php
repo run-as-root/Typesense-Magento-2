@@ -9,6 +9,7 @@ use Magento\Framework\Console\Cli;
 use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool;
 use RunAsRoot\TypeSense\Model\Indexer\IndexableStoreResolver;
+use RunAsRoot\TypeSense\Model\Indexer\Product\StockIndexerModeCheck;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -23,6 +24,7 @@ class ReindexCommand extends Command
         private readonly EntityIndexerPool $indexerPool,
         private readonly State $appState,
         private readonly IndexableStoreResolver $storeResolver,
+        private readonly StockIndexerModeCheck $stockIndexerModeCheck,
     ) {
         parent::__construct();
     }
@@ -67,6 +69,8 @@ class ReindexCommand extends Command
             return Cli::RETURN_SUCCESS;
         }
 
+        $this->warnAboutStockIndexerMode($output, $entityType);
+
         try {
             if ($entityType === null) {
                 $output->writeln('<info>Reindexing all entity types...</info>');
@@ -95,6 +99,22 @@ class ReindexCommand extends Command
                 $this->writeSkipped($output, $entityType);
             }
         }
+    }
+
+    private function warnAboutStockIndexerMode(OutputInterface $output, ?string $entityType): void
+    {
+        if ($entityType !== null && $entityType !== 'product') {
+            return;
+        }
+
+        if (!$this->isIndexedAnywhere('product') || !$this->stockIndexerModeCheck->hasDifferentModes()) {
+            return;
+        }
+
+        $output->writeln(
+            '<comment>typesense_product and cataloginventory_stock run in different indexer modes.'
+            . ' Without MSI, stock changes can then stay stale in Typesense. Run both in the same mode.</comment>',
+        );
     }
 
     private function isIndexedAnywhere(string $entityType): bool

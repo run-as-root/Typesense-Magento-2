@@ -9,11 +9,6 @@ use Magento\CatalogInventory\Api\StockRegistryInterface;
 use Magento\CatalogInventory\Model\StockRegistryStorage;
 use Magento\Store\Model\StoreManagerInterface;
 
-/**
- * Reads stock through the CatalogInventory registry, so the module runs with and without MSI.
- * With MSI installed, its plugin answers the stock status from the stock of the website passed as scope.
- * Quantity increments come from the legacy stock item in both setups, which MSI also reads.
- */
 class SalableResolver implements SalableResolverInterface
 {
     public function __construct(

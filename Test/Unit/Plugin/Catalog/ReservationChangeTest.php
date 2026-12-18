@@ -11,7 +11,6 @@ use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductChanges;
 use RunAsRoot\TypeSense\Plugin\Catalog\ReservationChange;
 
-/** The plugged MSI class exists only in shops with MSI. */
 #[Group('msi')]
 final class ReservationChangeTest extends TestCase
 {
