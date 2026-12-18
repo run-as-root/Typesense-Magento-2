@@ -12,7 +12,12 @@ All notable changes to this project are documented in this file.
 ### Upgrading
 
 - Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:upgrade`. Shops with MSI keep their setup, and no reindex is required.
-- Shops without MSI can now replace the inventory packages in their project's `composer.json`.
+- Shops without MSI can now replace the inventory packages in their project’s `composer.json`.
+- With **Update on Save**, a stock reindex now also refreshes the affected products in Typesense. Shops without MSI may see a second refresh of the ordered products when an order is placed.
+
+### Tests
+
+- A second [Mage-OS job](CONTRIBUTING.md#reproduce-the-mage-os-job) replaces the inventory packages and runs the same checks without MSI. Tests that need MSI are in the `msi` group.
 
 ## [1.2.1] - 2026-12-17
 

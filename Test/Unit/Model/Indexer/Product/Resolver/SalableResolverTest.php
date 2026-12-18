@@ -22,7 +22,6 @@ final class SalableResolverTest extends TestCase
 
     protected function setUp(): void
     {
-
         $store = $this->createStub(StoreInterface::class);
         $store->method('getWebsiteId')->willReturn(4);
         $this->storeManager = $this->createStub(StoreManagerInterface::class);

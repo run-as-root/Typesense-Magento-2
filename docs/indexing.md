@@ -92,7 +92,7 @@ Magento verifies that the current alias matches its recorded swap and the previo
 
 The product index depends on `catalog_product_price`. Invalidating that index, for example after applying price rules, also invalidates `typesense_product`. The Magento cron job `indexer_reindex_all_invalid` then rebuilds products. The product materialized view also subscribes to media gallery and tier price changes.
 
-The product index also depends on `cataloginventory_stock`. Stock status and quantity increments come from Magento’s stock registry, so the module runs with and without MSI. With MSI, its plugins answer from the stock of each store’s website. Without MSI, the default stock applies to every website. Stock item saves reach the index through the product materialized view.
+The product index also depends on `cataloginventory_stock`. Stock status and quantity increments come from Magento’s stock registry, so the module runs with and without MSI. With MSI, its plugins answer from the stock of each store’s website. Without MSI, the default stock applies to every website. Stock item saves reach the index through the product materialized view. With Update by Schedule, Magento updates the stock index first. With Update on Save, a stock reindex also refreshes the affected products. Without MSI, placing an order reindexes stock and prices, so the ordered products can be refreshed twice.
 
 Product saves, bulk attribute edits and deletions follow the **Typesense product** indexer mode, even when **Product Price** runs on a different schedule. With Update on Save, changes are dispatched after the write. With Update by Schedule, allow the product change log to run.
 

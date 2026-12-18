@@ -46,7 +46,9 @@ Without `TYPESENSE_TEST_MAGENTO_ROOT` the suite skips these tests. Check the ass
 
 From the module checkout on a machine with Bash, Docker and OpenSSL, run `bash Test/ci/mage-os.sh`. The job installs this checkout in Mage-OS 4.1.0 on PHP 8.4 with MariaDB 11.8, OpenSearch 3 and Typesense 29. It compiles DI, seeds three synthetic products and verifies suggestion analytics and public pricing. PHPUnit 12 runs the unit and integration suites and fails on notices, skipped tests or an empty suite.
 
-The [catalog tests](Test/ci/CatalogUpdatesTest.php) run last, only in this disposable store. They check stock flags and queued removal and restoration when a shopper reserves the last units and cancels. They also check for duplicate jobs and exercise saves, bulk status changes and deletions in all four combinations of product and price indexer modes. The tests read the live Typesense documents directly and verify that the alias still points to the same collection.
+Run `TYPESENSE_CI_WITHOUT_MSI=1 bash Test/ci/mage-os.sh` to repeat the job without Magento Inventory, as CI does in a second job. The script replaces every inventory package in the disposable project, as merchants without MSI do, and excludes the tests in the `msi` group.
+
+The [catalog tests](Test/ci/CatalogUpdatesTest.php) run last, only in this disposable store. They check stock flags and queued removal and restoration when a shopper reserves the last units and cancels (MSI only). Stock item saves must update the stock flag with Update on Save and Update by Schedule. They also check for duplicate jobs and exercise saves, bulk status changes and deletions in all four combinations of product and price indexer modes. The tests read the live Typesense documents directly and verify that the alias still points to the same collection.
 
 The services run on a temporary Docker network without published ports. The script removes the containers, volumes and network on exit. No Magento credentials are required. Set `MAGE_OS_COMPOSER_CACHE` to an absolute, writable directory to reuse downloads between runs.
 
