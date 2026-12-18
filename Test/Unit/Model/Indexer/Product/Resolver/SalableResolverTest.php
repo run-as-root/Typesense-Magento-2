@@ -11,6 +11,7 @@ use Magento\CatalogInventory\Api\StockRegistryInterface;
 use Magento\CatalogInventory\Model\StockRegistryStorage;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolver;
@@ -28,6 +29,7 @@ final class SalableResolverTest extends TestCase
     }
 
     /** @dataProvider stockStatusProvider */
+    #[DataProvider('stockStatusProvider')]
     public function test_is_salable_reads_the_stock_status_for_the_website_of_the_store(
         int $status,
         bool $expected,

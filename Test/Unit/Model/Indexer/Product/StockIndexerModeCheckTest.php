@@ -6,12 +6,14 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product;
 
 use Magento\Framework\Indexer\IndexerInterface;
 use Magento\Framework\Indexer\IndexerRegistry;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\StockIndexerModeCheck;
 
 final class StockIndexerModeCheckTest extends TestCase
 {
     /** @dataProvider modesProvider */
+    #[DataProvider('modesProvider')]
     public function test_reports_whether_the_product_and_stock_indexers_run_in_different_modes(
         bool $productScheduled,
         bool $stockScheduled,
