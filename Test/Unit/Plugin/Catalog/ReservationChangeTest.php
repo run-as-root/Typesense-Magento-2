@@ -6,10 +6,13 @@ namespace RunAsRoot\TypeSense\Test\Unit\Plugin\Catalog;
 
 use Magento\Catalog\Model\ResourceModel\Product;
 use Magento\InventoryIndexer\Model\Queue\UpdateIndexSalabilityStatus;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\ProductChanges;
 use RunAsRoot\TypeSense\Plugin\Catalog\ReservationChange;
 
+/** The plugged MSI class exists only in shops with MSI. */
+#[Group('msi')]
 final class ReservationChangeTest extends TestCase
 {
     public function test_only_changed_skus_are_resolved_in_one_batch_including_sold_out_and_numeric_skus(): void

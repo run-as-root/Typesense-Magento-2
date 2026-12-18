@@ -25,6 +25,7 @@ use Magento\InventorySalesApi\Api\Data\SalesChannelInterface;
 use Magento\InventorySalesApi\Api\Data\SalesEventInterface;
 use Magento\InventorySalesApi\Api\PlaceReservationsForSalesEventInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
@@ -65,6 +66,7 @@ final class CatalogUpdatesTest extends TestCase
         }
     }
 
+    #[Group('msi')]
     #[TestWith(['TEST-Blue', false], 'synchronous stock flag')]
     #[TestWith(['TEST-Red', true], 'queued exclusion and restoration')]
     public function testReservationsRefreshTheLiveDocument(string $sku, bool $queuedExclusion): void
@@ -104,6 +106,39 @@ final class CatalogUpdatesTest extends TestCase
             }
             self::assertSame($target, $this->aliasTarget());
         }
+    }
+
+    /** Shops without MSI change stock only through the legacy stock item, so cover it in both setups. */
+    #[TestWith([false], 'on save')]
+    #[TestWith([true], 'scheduled')]
+    public function testStockItemChangesRefreshTheLiveDocument(bool $productScheduled): void
+    {
+        $indexers = $this->objects->get(IndexerRegistry::class);
+        // New installations schedule every indexer. The stock status must exist before an on-save update reads it.
+        $stockIndexer = $indexers->get('cataloginventory_stock');
+        $stockScheduled = $stockIndexer->isScheduled();
+        $stockIndexer->setScheduled($productScheduled);
+        $indexers->get('typesense_product')->setScheduled($productScheduled);
+        $target = $this->aliasTarget();
+        $product = $this->products->save($this->newBag('Stocked ' . ($productScheduled ? 'Later' : 'Now')));
+        $id = (string) $product->getId();
+        try {
+            $this->updateScheduledViews($productScheduled);
+            self::assertTrue($this->document($id)['in_stock']);
+
+            foreach ([0 => false, 5 => true] as $qty => $inStock) {
+                $product = $this->products->get($product->getSku(), true, null, true);
+                $product->setStockData(['qty' => $qty, 'is_in_stock' => (int) $inStock]);
+                $this->products->save($product);
+                $this->updateScheduledViews($productScheduled);
+                self::assertSame($inStock, $this->document($id)['in_stock'], 'qty ' . $qty);
+            }
+        } finally {
+            $this->products->delete($product);
+            $this->updateScheduledViews($productScheduled);
+            $stockIndexer->setScheduled($stockScheduled);
+        }
+        self::assertSame($target, $this->aliasTarget());
     }
 
     public function testProductAndPriceCallbacksPublishOneMessagePerWrite(): void

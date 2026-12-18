@@ -8,11 +8,12 @@ use PHPUnit\Framework\TestCase;
 
 final class ComposerJsonTest extends TestCase
 {
-    public function test_requires_the_inventory_api_packages_the_indexer_calls(): void
+    public function test_requires_catalog_inventory_but_not_msi(): void
     {
         $composer = json_decode((string) file_get_contents(__DIR__ . '/../../../composer.json'), true);
 
-        self::assertArrayHasKey('magento/module-inventory-sales-api', $composer['require']);
-        self::assertArrayHasKey('magento/module-inventory-configuration-api', $composer['require']);
+        self::assertArrayHasKey('magento/module-catalog-inventory', $composer['require']);
+        // Shops without MSI replace the inventory packages, so requiring one would block the install.
+        self::assertSame([], preg_grep('#^magento/module-inventory#', array_keys($composer['require'])));
     }
 }

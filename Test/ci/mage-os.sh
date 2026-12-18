@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run from the module root. The test services never publish ports and are removed on exit.
+# TYPESENSE_CI_WITHOUT_MSI=1 replaces the inventory packages, as merchants without MSI do, and skips the MSI group.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -29,7 +30,7 @@ docker run -d --name "$name-php" --network "$name" --entrypoint sleep \
     -v "$root:/module:ro" "${cache[@]}" -e COMPOSER_HOME=/tmp/composer \
     wardenenv/php-fpm:8.4-magento2 infinity >/dev/null
 
-docker exec "$name-php" bash -euc '
+docker exec -e TYPESENSE_CI_WITHOUT_MSI "$name-php" bash -euc '
     cd /tmp
     composer2 create-project --no-interaction --no-install --no-progress --repository-url=https://repo.mage-os.org/ \
         mage-os/project-community-edition:4.1.0 store
@@ -38,18 +39,25 @@ docker exec "$name-php" bash -euc '
     composer2 config --json policy.advisories.ignore-id "[\"PKSA-f9j7-4qg7-xnh7\",\"PKSA-b567-hr8h-6y87\"]"
     composer2 config repositories.typesense path /module
     composer2 require --no-interaction --no-progress run-as-root/magento2-typesense:@dev
+    if [[ "${TYPESENSE_CI_WITHOUT_MSI:-}" == 1 ]]; then
+        composer2 show --name-only | php /module/Test/ci/replace-msi.php
+        composer2 update --no-interaction --no-progress
+    fi
     php -dmemory_limit=3G bin/magento setup:install --base-url=http://localhost/ --db-host=db \
         --db-name=magento --db-user=root --search-engine=opensearch --opensearch-host=opensearch
     php -dmemory_limit=3G bin/magento setup:di:compile
 '
 docker exec -w /tmp/store -e TYPESENSE_API_KEY "$name-php" php /module/Test/ci/fixture.php seed
-docker exec -w /tmp/store "$name-php" bash -euc '
+docker exec -w /tmp/store -e TYPESENSE_CI_WITHOUT_MSI "$name-php" bash -euc '
     php bin/magento cache:flush
     php bin/magento indexer:reindex
     php bin/magento typesense:reindex
     php /module/Test/ci/fixture.php verify
     phpunit=(vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php --do-not-cache-result
         --fail-on-all-issues --fail-on-skipped --fail-on-empty-test-suite)
+    if [[ "${TYPESENSE_CI_WITHOUT_MSI:-}" == 1 ]]; then
+        phpunit+=(--exclude-group msi)
+    fi
     "${phpunit[@]}" /module/Test/Unit
     TYPESENSE_TEST_MAGENTO_ROOT="$PWD" "${phpunit[@]}" /module/Test/Integration
     # Keep destructive checks last. Bound the wait if the MSI consumer receives no message.

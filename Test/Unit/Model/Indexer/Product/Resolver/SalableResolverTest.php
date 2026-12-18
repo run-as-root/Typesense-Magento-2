@@ -5,124 +5,147 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Indexer\Product\Resolver;
 
 use Magento\Catalog\Model\Product;
-use Magento\Framework\Exception\LocalizedException;
-use Magento\InventoryApi\Api\Data\StockInterface;
-use Magento\InventoryConfigurationApi\Api\Data\StockItemConfigurationInterface;
-use Magento\InventoryConfigurationApi\Api\GetStockItemConfigurationInterface;
-use Magento\InventorySalesApi\Api\Data\SalesChannelInterface;
-use Magento\InventorySalesApi\Api\IsProductSalableInterface;
-use Magento\InventorySalesApi\Api\StockResolverInterface as MsiStockResolverInterface;
+use Magento\CatalogInventory\Api\Data\StockItemInterface;
+use Magento\CatalogInventory\Api\Data\StockStatusInterface;
+use Magento\CatalogInventory\Api\StockRegistryInterface;
+use Magento\CatalogInventory\Model\StockRegistryStorage;
 use Magento\Store\Api\Data\StoreInterface;
-use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RunAsRoot\TypeSense\Model\Indexer\Product\Resolver\SalableResolver;
 
 final class SalableResolverTest extends TestCase
 {
-    private MsiStockResolverInterface&MockObject $msiStockResolver;
-    private StoreManagerInterface&MockObject $storeManager;
+    private StoreManagerInterface&Stub $storeManager;
 
     protected function setUp(): void
     {
-        $this->msiStockResolver = $this->createMock(MsiStockResolverInterface::class);
 
         $store = $this->createStub(StoreInterface::class);
         $store->method('getWebsiteId')->willReturn(4);
-        $website = $this->createStub(WebsiteInterface::class);
-        $website->method('getCode')->willReturn('loewen');
-        $this->storeManager = $this->createMock(StoreManagerInterface::class);
-        $this->storeManager->method('getStore')->with(7)->willReturn($store);
-        $this->storeManager->method('getWebsite')->with(4)->willReturn($website);
-
-        $stock = $this->createStub(StockInterface::class);
-        $stock->method('getStockId')->willReturn(2);
-        $this->msiStockResolver->method('execute')
-            ->with(SalesChannelInterface::TYPE_WEBSITE, 'loewen')
-            ->willReturn($stock);
+        $this->storeManager = $this->createStub(StoreManagerInterface::class);
+        $this->storeManager->method('getStore')->willReturnMap([[7, $store]]);
     }
 
-    private function createSubject(
-        ?IsProductSalableInterface $isProductSalable = null,
-        ?GetStockItemConfigurationInterface $getStockItemConfiguration = null,
-    ): SalableResolver {
-        return new SalableResolver(
-            $isProductSalable ?? $this->createStub(IsProductSalableInterface::class),
-            $this->msiStockResolver,
-            $getStockItemConfiguration ?? $this->createStub(GetStockItemConfigurationInterface::class),
-            $this->storeManager,
-        );
+    #[TestWith([1, true])]
+    #[TestWith([0, false])]
+    public function test_is_salable_reads_the_stock_status_for_the_website_of_the_store(
+        int $status,
+        bool $expected,
+    ): void {
+        // MSI's plugin on the stock registry resolves the website's stock from this scope.
+        $stockRegistry = $this->createMock(StockRegistryInterface::class);
+        $stockRegistry->expects(self::once())->method('getStockStatus')->with(35, 4)
+            ->willReturn($this->createStockStatus($status));
+
+        $sut = $this->createSubject($stockRegistry);
+
+        self::assertSame($expected, $sut->isSalable($this->createProduct(35), 7));
     }
 
-    public function test_is_salable_checks_the_sku_against_the_stock_of_the_store_website(): void
+    public function test_is_salable_drops_the_cached_status_before_reading(): void
     {
-        $isProductSalable = $this->createMock(IsProductSalableInterface::class);
-        $isProductSalable->expects(self::once())->method('execute')->with('GIN-070', 2)->willReturn(true);
+        $calls = [];
+        $stockRegistryStorage = $this->createMock(StockRegistryStorage::class);
+        $stockRegistryStorage->expects(self::once())->method('removeStockStatus')->with(35)
+            ->willReturnCallback(static function () use (&$calls): void {
+                $calls[] = 'remove';
+            });
+        $stockRegistry = $this->createStub(StockRegistryInterface::class);
+        $stockRegistry->method('getStockStatus')
+            ->willReturnCallback(function () use (&$calls): StockStatusInterface {
+                $calls[] = 'read';
 
-        $sut = $this->createSubject($isProductSalable);
+                return $this->createStockStatus(1);
+            });
 
-        self::assertTrue($sut->isSalable($this->createProduct('GIN-070'), 7));
-    }
+        $this->createSubject($stockRegistry, $stockRegistryStorage)->isSalable($this->createProduct(35), 7);
 
-    public function test_stock_is_resolved_once_per_store(): void
-    {
-        $this->msiStockResolver->expects(self::once())->method('execute');
-        $isProductSalable = $this->createStub(IsProductSalableInterface::class);
-        $isProductSalable->method('execute')->willReturn(false);
-
-        $sut = $this->createSubject($isProductSalable);
-        $sut->isSalable($this->createProduct('A'), 7);
-        $sut->isSalable($this->createProduct('B'), 7);
+        self::assertSame(['remove', 'read'], $calls);
     }
 
     public function test_qty_increment_is_the_configured_increment_of_the_stock_item(): void
     {
-        $getStockItemConfiguration = $this->createMock(GetStockItemConfigurationInterface::class);
-        $getStockItemConfiguration->method('execute')->with('GIN-035', 2)
-            ->willReturn($this->createConfiguration(true, 6.0));
+        $stockRegistry = $this->createMock(StockRegistryInterface::class);
+        $stockRegistry->expects(self::once())->method('getStockItem')->with(35)
+            ->willReturn($this->createStockItem(true, 6.0));
 
-        $sut = $this->createSubject(getStockItemConfiguration: $getStockItemConfiguration);
+        self::assertSame(6.0, $this->createSubject($stockRegistry)->getQtyIncrement($this->createProduct(35), 7));
+    }
 
-        self::assertSame(6.0, $sut->getQtyIncrement($this->createProduct('GIN-035'), 7));
+    public function test_qty_increment_drops_the_cached_stock_item_before_reading(): void
+    {
+        $calls = [];
+        $stockRegistryStorage = $this->createMock(StockRegistryStorage::class);
+        $stockRegistryStorage->expects(self::once())->method('removeStockItem')->with(35)
+            ->willReturnCallback(static function () use (&$calls): void {
+                $calls[] = 'remove';
+            });
+        $stockRegistry = $this->createStub(StockRegistryInterface::class);
+        $stockRegistry->method('getStockItem')
+            ->willReturnCallback(function () use (&$calls): StockItemInterface {
+                $calls[] = 'read';
+
+                return $this->createStockItem(true, 6.0);
+            });
+
+        $this->createSubject($stockRegistry, $stockRegistryStorage)->getQtyIncrement($this->createProduct(35), 7);
+
+        self::assertSame(['remove', 'read'], $calls);
     }
 
     public function test_qty_increment_is_one_when_increments_are_disabled(): void
     {
-        $getStockItemConfiguration = $this->createStub(GetStockItemConfigurationInterface::class);
-        $getStockItemConfiguration->method('execute')->willReturn($this->createConfiguration(false, 0.0));
+        $stockRegistry = $this->createStub(StockRegistryInterface::class);
+        $stockRegistry->method('getStockItem')->willReturn($this->createStockItem(false, 6.0));
 
-        $sut = $this->createSubject(getStockItemConfiguration: $getStockItemConfiguration);
-
-        self::assertSame(1.0, $sut->getQtyIncrement($this->createProduct('GIN-035'), 7));
+        self::assertSame(1.0, $this->createSubject($stockRegistry)->getQtyIncrement($this->createProduct(35), 7));
     }
 
-    public function test_qty_increment_is_one_when_the_sku_has_no_stock_configuration(): void
+    public function test_qty_increment_is_one_when_the_product_has_no_increment(): void
     {
-        $getStockItemConfiguration = $this->createStub(GetStockItemConfigurationInterface::class);
-        $getStockItemConfiguration->method('execute')
-            ->willThrowException(new LocalizedException(__('SKU is not assigned to stock')));
+        // The registry returns an empty stock item for a product without one.
+        $stockRegistry = $this->createStub(StockRegistryInterface::class);
+        $stockRegistry->method('getStockItem')->willReturn($this->createStockItem(true, 0.0));
 
-        $sut = $this->createSubject(getStockItemConfiguration: $getStockItemConfiguration);
-
-        self::assertSame(1.0, $sut->getQtyIncrement($this->createProduct('GIN-035'), 7));
+        self::assertSame(1.0, $this->createSubject($stockRegistry)->getQtyIncrement($this->createProduct(35), 7));
     }
 
-    private function createProduct(string $sku): Product&Stub
+    private function createSubject(
+        StockRegistryInterface $stockRegistry,
+        ?StockRegistryStorage $stockRegistryStorage = null,
+    ): SalableResolver {
+        return new SalableResolver(
+            $stockRegistry,
+            $stockRegistryStorage ?? $this->createStub(StockRegistryStorage::class),
+            $this->storeManager,
+        );
+    }
+
+    private function createProduct(int $id): Product&Stub
     {
         $product = $this->createStub(Product::class);
-        $product->method('getSku')->willReturn($sku);
+        $product->method('getId')->willReturn((string) $id);
 
         return $product;
     }
 
-    private function createConfiguration(bool $enabled, float $increment): StockItemConfigurationInterface&Stub
+    private function createStockStatus(int $status): StockStatusInterface&Stub
     {
-        $configuration = $this->createStub(StockItemConfigurationInterface::class);
-        $configuration->method('isEnableQtyIncrements')->willReturn($enabled);
-        $configuration->method('getQtyIncrements')->willReturn($increment);
+        $stockStatus = $this->createStub(StockStatusInterface::class);
+        $stockStatus->method('getStockStatus')->willReturn($status);
 
-        return $configuration;
+        return $stockStatus;
+    }
+
+    private function createStockItem(bool $enabled, float $increment): StockItemInterface&Stub
+    {
+        $stockItem = $this->createStub(StockItemInterface::class);
+        $stockItem->method('getEnableQtyIncrements')->willReturn($enabled);
+        $stockItem->method('getQtyIncrements')->willReturn($increment);
+
+        return $stockItem;
     }
 }

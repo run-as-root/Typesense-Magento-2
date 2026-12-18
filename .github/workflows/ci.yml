@@ -77,6 +77,20 @@ jobs:
       - name: Run Mage-OS 4 with Typesense 29 analytics and strict PHPUnit
         run: bash Test/ci/mage-os.sh
 
+  mage-os-without-msi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run Mage-OS 4 with the inventory packages replaced
+        env:
+          TYPESENSE_CI_WITHOUT_MSI: "1"
+        run: bash Test/ci/mage-os.sh
+
   js-unit:
     runs-on: ubuntu-latest
     steps:
