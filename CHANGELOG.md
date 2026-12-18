@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-18
+
+### Fixed
+
+- Saving MSI source items refreshes the saved products and their parents. Before, stock changes on any source other than the default one, for example through `POST /V1/inventory/source-items`, reached Typesense only with the next full rebuild.
+
+### Upgrading
+
+- Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:di:compile` in production mode. No reindex is required.
+
 ## [1.3.0] - 2026-12-18
 
 ### Changed

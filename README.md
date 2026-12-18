@@ -67,6 +67,10 @@ Before upgrading to 1.0.1 or later, [check the indexing connection for each scop
 
 From any version before 1.3.0, the [product index rebuild](#upgrading-from-12x) after `setup:upgrade` also applies.
 
+### Upgrading from 1.3.0
+
+Run `composer update run-as-root/magento2-typesense` from the Magento root, then `bin/magento setup:di:compile` in production mode. No reindex is required.
+
 ### Upgrading from 1.2.x
 
 Run `composer require 'run-as-root/magento2-typesense:^1.3'` from the Magento root, then `bin/magento setup:upgrade`. The product index now depends on `cataloginventory_stock`, so `setup:upgrade` marks `typesense_product` as invalid and cron rebuilds all products once. Run `bin/magento indexer:reindex typesense_product` yourself to choose when. Run `cataloginventory_stock` in the same mode as `typesense_product`. Coming from 1.2.0, also deploy the updated static assets and flush the full page cache.

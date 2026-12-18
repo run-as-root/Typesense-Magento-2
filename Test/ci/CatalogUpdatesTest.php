@@ -20,6 +20,8 @@ use Magento\Framework\MessageQueue\ConsumerFactory;
 use Magento\Framework\MessageQueue\QueueRepository;
 use Magento\Framework\Mview\ProcessorInterface;
 use Magento\Framework\ObjectManagerInterface;
+use Magento\InventoryApi\Api\GetSourceItemsBySkuInterface;
+use Magento\InventoryApi\Api\SourceItemsSaveInterface;
 use Magento\InventorySalesApi\Api\Data\ItemToSellInterface;
 use Magento\InventorySalesApi\Api\Data\SalesChannelInterface;
 use Magento\InventorySalesApi\Api\Data\SalesEventInterface;
@@ -106,6 +108,51 @@ final class CatalogUpdatesTest extends TestCase
             }
             self::assertSame($target, $this->aliasTarget());
         }
+    }
+
+    /** Saves on a source refresh the product directly, so scheduled views need not run first. */
+    #[Group('msi')]
+    public function testSourceItemChangesRefreshTheLiveDocument(): void
+    {
+        $this->enableOptions('queue_enabled', 'exclude_out_of_stock');
+        $indexers = $this->objects->get(IndexerRegistry::class);
+        $productIndexer = $indexers->get('typesense_product');
+        $productScheduled = $productIndexer->isScheduled();
+        $productIndexer->setScheduled(true);
+        $id = (string) $this->products->get('TEST-Blue')->getId();
+        $target = $this->aliasTarget();
+        // The disposable store has only the default source. The result is keyed by source item ID.
+        $sourceItems = array_values($this->objects->get(GetSourceItemsBySkuInterface::class)->execute('TEST-Blue'));
+        self::assertCount(1, $sourceItems);
+        $sourceItem = $sourceItems[0];
+        $quantity = $sourceItem->getQuantity();
+        $status = $sourceItem->getStatus();
+        $save = $this->objects->get(SourceItemsSaveInterface::class);
+        $restored = false;
+        try {
+            self::assertTrue($this->document($id)['in_stock']);
+
+            $sourceItem->setQuantity(0);
+            $sourceItem->setStatus(0);
+            $save->execute([$sourceItem]);
+            $this->consumeOne('typesenseReindexConsumer');
+            self::assertNull($this->document($id));
+
+            $sourceItem->setQuantity($quantity);
+            $sourceItem->setStatus($status);
+            $save->execute([$sourceItem]);
+            $restored = true;
+            $this->consumeOne('typesenseReindexConsumer');
+            self::assertTrue($this->document($id)['in_stock']);
+        } finally {
+            if (!$restored) {
+                $sourceItem->setQuantity($quantity);
+                $sourceItem->setStatus($status);
+                $save->execute([$sourceItem]);
+            }
+            $productIndexer->setScheduled($productScheduled);
+        }
+        self::assertSame($target, $this->aliasTarget());
     }
 
     /** Shops without MSI change stock only through the legacy stock item, so cover it in both setups. */
