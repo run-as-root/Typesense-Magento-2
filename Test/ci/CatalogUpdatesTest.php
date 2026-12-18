@@ -121,7 +121,10 @@ final class CatalogUpdatesTest extends TestCase
         $productIndexer->setScheduled(true);
         $id = (string) $this->products->get('TEST-Blue')->getId();
         $target = $this->aliasTarget();
-        $sourceItem = $this->objects->get(GetSourceItemsBySkuInterface::class)->execute('TEST-Blue')[0];
+        // The disposable store has only the default source. The result is keyed by source item ID.
+        $sourceItems = array_values($this->objects->get(GetSourceItemsBySkuInterface::class)->execute('TEST-Blue'));
+        self::assertCount(1, $sourceItems);
+        $sourceItem = $sourceItems[0];
         $quantity = $sourceItem->getQuantity();
         $status = $sourceItem->getStatus();
         $save = $this->objects->get(SourceItemsSaveInterface::class);
