@@ -52,7 +52,7 @@ final class ReindexDispatcherTest extends TestCase
             'category' => $this->createStub(EntityIndexerInterface::class),
         ]);
         $published = [];
-        $this->publisher->method('publish')->willReturnCallback(
+        $this->publisher->expects(self::exactly(4))->method('publish')->willReturnCallback(
             static function (?string $entityType, ?int $storeId, array $entityIds) use (&$published): void {
                 $published[] = [$entityType, $storeId, $entityIds];
             },
