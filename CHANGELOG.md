@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-22
+
+### Fixed
+
+- The imports of every indexer that goes through the batch import (product, category and CMS page), in full rebuilds and partial updates, use their own HTTP client: a request has 120 seconds to complete and 5 seconds to connect, and a request that fails this way, with a server error or because the connection fails is sent once more. Before, the limit came from the HTTP client that the Typesense SDK discovers. Symfony HttpClient follows PHP's `default_socket_timeout`: with a low value, an import batch that Typesense needed longer for, for example because it computes embeddings on a busy node, was cut off and sent again, up to three times. When every attempt was cut off, the full rebuild of that store view failed with `Idle timeout reached`. With **Zero-Downtime Reindexing** the store view then kept the collection of its previous rebuild.
+
+### Upgrading
+
+- Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:di:compile` in production mode. No reindex is required.
+- The module now requires `guzzlehttp/guzzle` `^7.5`, which Magento requires too.
+- These imports no longer go through `TypeSenseClientFactory::create()` but through the new `createForImport()`. A plugin on `create()` or a class that overrides it, for example to add a node or a proxy, has to cover `createForImport()` as well.
+- If a batch needs more than 120 seconds, lower **Batch Size**.
+- To see whether an installation was affected, search the logs for `Idle timeout reached`, the message of Symfony HttpClient, and with **Zero-Downtime Reindexing** for `Deleted partially built collection`.
+
 ## [1.4.0] - 2026-12-21
 
 ### Changed
