@@ -19,8 +19,7 @@ final class IndexStatusTest extends TestCase
     public function test_queue_line_names_the_product_queues_of_an_external_broker(): void
     {
         self::assertSame(
-            'External broker · check typesense.reindex.product.full, typesense.reindex.product.partial, '
-                . 'typesense.reindex.follow_up',
+            'External broker · check typesense.reindex.product.full, typesense.reindex.product.partial',
             $this->buildSut(queueEnabled: true, connection: 'amqp')->queue(),
         );
     }

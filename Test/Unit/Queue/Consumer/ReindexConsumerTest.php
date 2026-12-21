@@ -9,7 +9,6 @@ use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\EntityIndexerInterface;
 use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool;
-use RunAsRoot\TypeSense\Model\Indexer\StoreRebuildingException;
 use RunAsRoot\TypeSense\Queue\Consumer\ReindexConsumer;
 use RunAsRoot\TypeSense\Queue\Publisher\ReindexPublisher;
 
@@ -51,64 +50,15 @@ final class ReindexConsumerTest extends TestCase
         $this->createConsumer($orchestrator)->process($message);
     }
 
-    public function test_partial_message_with_a_store_updates_only_that_store(): void
+    public function test_partial_message_with_a_store_keeps_reindexing_by_ids(): void
     {
         $message = json_encode(['entity_type' => 'product', 'store_id' => 2, 'entity_ids' => [7]]);
 
         $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
-        $orchestrator->expects(self::once())->method('reindexStoreEntities')->with('product', 2, [7]);
-        $orchestrator->expects(self::never())->method('reindex');
+        $orchestrator->expects(self::once())->method('reindex')->with('product', [7]);
         $orchestrator->expects(self::never())->method('reindexStore');
-        $orchestrator->expects(self::never())->method('reindexIdleStores');
 
         $this->createConsumer($orchestrator)->process($message);
-    }
-
-    public function test_follow_up_that_timed_out_on_a_running_rebuild_is_queued_again_without_using_an_attempt(): void
-    {
-        $message = json_encode(['entity_type' => 'product', 'store_id' => 2, 'entity_ids' => [7], 'attempt' => 4]);
-
-        $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
-        $orchestrator->method('reindexStoreEntities')->willThrowException(new StoreRebuildingException('still rebuilding'));
-        $publisher = $this->createMock(ReindexPublisher::class);
-        $publisher->expects(self::once())->method('publish')->with('product', 2, [7], 4);
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::never())->method('error');
-
-        $this->createConsumer($orchestrator, $logger, $publisher)->process($message);
-    }
-
-    public function test_partial_message_without_a_store_updates_the_idle_stores(): void
-    {
-        $message = json_encode(['entity_type' => 'product', 'entity_ids' => [7, 8]]);
-
-        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
-        $orchestrator->expects(self::once())->method('reindexIdleStores')->with('product', [7, 8])->willReturn([]);
-        $orchestrator->expects(self::never())->method('reindex');
-        $orchestrator->expects(self::never())->method('reindexStoreEntities');
-        $publisher = $this->createMock(ReindexPublisher::class);
-        $publisher->expects(self::never())->method('publish');
-
-        $this->createConsumer(orchestrator: $orchestrator, publisher: $publisher)->process($message);
-    }
-
-    public function test_partial_update_queues_a_fresh_follow_up_for_each_busy_store(): void
-    {
-        $message = json_encode(['entity_type' => 'product', 'entity_ids' => [7, 8], 'attempt' => 2]);
-
-        $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
-        $orchestrator->method('reindexIdleStores')->willReturn([3, 5]);
-        $published = [];
-        $publisher = $this->createStub(ReindexPublisher::class);
-        $publisher->method('publish')->willReturnCallback(
-            static function (?string $entityType, ?int $storeId, array $entityIds, int $attempt) use (&$published): void {
-                $published[] = [$entityType, $storeId, $entityIds, $attempt];
-            },
-        );
-
-        $this->createConsumer(orchestrator: $orchestrator, publisher: $publisher)->process($message);
-
-        self::assertSame([['product', 3, [7, 8], 0], ['product', 5, [7, 8], 0]], $published);
     }
 
     public function test_failed_store_reindex_is_logged_and_never_retried(): void
@@ -170,12 +120,22 @@ final class ReindexConsumerTest extends TestCase
         $this->createConsumer($orchestrator, $logger)->process($message);
     }
 
+    public function test_consumer_passes_entity_ids_to_orchestrator(): void
+    {
+        $message = json_encode(['entity_type' => 'product', 'entity_ids' => [7, 8]]);
+
+        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $orchestrator->expects(self::once())->method('reindex')->with('product', [7, 8]);
+
+        $this->createConsumer($orchestrator)->process($message);
+    }
+
     public function test_partial_failure_republishes_with_next_attempt_instead_of_throwing(): void
     {
         $message = json_encode(['entity_type' => 'product', 'store_id' => 2, 'entity_ids' => [7, 9]]);
 
         $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
-        $orchestrator->method('reindexStoreEntities')
+        $orchestrator->method('reindex')
             ->willThrowException(new \RuntimeException('Typesense unavailable'));
         $publisher = $this->createMock(ReindexPublisher::class);
         $publisher->expects(self::once())->method('publish')->with('product', 2, [7, 9], 1);
@@ -188,7 +148,7 @@ final class ReindexConsumerTest extends TestCase
         $message = json_encode(['entity_type' => 'product', 'store_id' => 2, 'entity_ids' => [7, 9]]);
 
         $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
-        $orchestrator->method('reindexStoreEntities')->willThrowException(new \TypeError('bad document'));
+        $orchestrator->method('reindex')->willThrowException(new \TypeError('bad document'));
         $publisher = $this->createMock(ReindexPublisher::class);
         $publisher->expects(self::once())->method('publish')->with('product', 2, [7, 9], 1);
 
@@ -200,7 +160,7 @@ final class ReindexConsumerTest extends TestCase
         $message = json_encode(['entity_type' => 'product', 'entity_ids' => [7], 'attempt' => 2]);
 
         $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
-        $orchestrator->method('reindexIdleStores')
+        $orchestrator->method('reindex')
             ->willThrowException(new \RuntimeException('Typesense unavailable'));
         $publisher = $this->createMock(ReindexPublisher::class);
         $publisher->expects(self::once())->method('publish')->with('product', null, [7], 3);
@@ -213,7 +173,7 @@ final class ReindexConsumerTest extends TestCase
         $message = json_encode(['entity_type' => 'product', 'entity_ids' => [7, 9], 'attempt' => 4]);
 
         $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
-        $orchestrator->method('reindexIdleStores')
+        $orchestrator->method('reindex')
             ->willThrowException(new \RuntimeException('Typesense unavailable'));
         $publisher = $this->createMock(ReindexPublisher::class);
         $publisher->expects(self::never())->method('publish');
@@ -245,7 +205,7 @@ final class ReindexConsumerTest extends TestCase
             '{"entity_type":"product","entity_ids":null}', '{"entity_type":"product","entity_ids":[true]}',
         ];
         $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
-        foreach (['reindex', 'reindexStore', 'reindexStoreEntities', 'reindexIdleStores', 'reindexAll'] as $method) {
+        foreach (['reindex', 'reindexStore', 'reindexAll'] as $method) {
             $orchestrator->expects(self::never())->method($method);
         }
         $publisher = $this->createMock(ReindexPublisher::class);

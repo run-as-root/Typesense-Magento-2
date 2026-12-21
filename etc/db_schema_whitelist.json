@@ -112,5 +112,17 @@
             "FK_TS_CAT_FACET_CATEGORY": true,
             "RUN_AS_ROOT_TYPESENSE_CTGR_FACET_CTGR_ID_CAT_CTGR_ENTT_ENTT_ID": true
         }
+    },
+    "run_as_root_typesense_pending_update": {
+        "column": {
+            "entity_type": true,
+            "store_id": true,
+            "entity_id": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_TS_PENDING_UPDATE_STORE": true,
+            "RUN_AS_ROOT_TYPESENSE_PENDING_UPDATE_STORE_ID_STORE_STORE_ID": true
+        }
     }
 }

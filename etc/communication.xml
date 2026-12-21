@@ -4,5 +4,4 @@
     <topic name="typesense.reindex" request="string"/>
     <topic name="typesense.reindex.product.full" request="string"/>
     <topic name="typesense.reindex.product.partial" request="string"/>
-    <topic name="typesense.reindex.follow_up" request="string"/>
 </config>

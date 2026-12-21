@@ -20,7 +20,6 @@ class IndexStatus implements ArgumentInterface
     private const PRODUCT_QUEUES = [
         ReindexPublisher::PRODUCT_FULL_TOPIC,
         ReindexPublisher::PRODUCT_PARTIAL_TOPIC,
-        ReindexPublisher::FOLLOW_UP_TOPIC,
     ];
 
     public function __construct(

@@ -197,7 +197,7 @@
                        sortOrder="90" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Use Message Queue</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>When enabled, the Magento indexers and the scheduled full rebuild only queue their work (bin/magento indexer:reindex typesense_*, the admin, "Update on Save", the "Update by Schedule" changes and the cron job); the consumers typesenseReindexConsumer, typesenseProductFullReindexConsumer, typesenseProductPartialReindexConsumer and typesenseFollowUpReindexConsumer do it, so they must run (cron consumers runner or supervisor). bin/magento typesense:reindex always reindexes directly.</comment>
+                    <comment>When enabled, the Magento indexers and the scheduled full rebuild only queue their work (bin/magento indexer:reindex typesense_*, the admin, "Update on Save", the "Update by Schedule" changes and the cron job); the consumers typesenseReindexConsumer, typesenseProductFullReindexConsumer and typesenseProductPartialReindexConsumer do it, so they must run (cron consumers runner or supervisor). bin/magento typesense:reindex always reindexes directly.</comment>
                 </field>
                 <field id="review_refresh_variants" translate="label comment" type="select"
                        sortOrder="95" showInDefault="1" showInWebsite="0" showInStore="0">

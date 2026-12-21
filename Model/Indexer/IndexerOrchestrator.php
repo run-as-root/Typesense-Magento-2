@@ -7,7 +7,6 @@ namespace RunAsRoot\TypeSense\Model\Indexer;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\State;
 use Magento\Framework\Lock\LockManagerInterface;
-use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\App\Emulation;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\AliasManagerInterface;
@@ -25,8 +24,11 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
 {
     private const LOCK_TIMEOUT = 300;
 
-    /** Seconds: enough for another partial update of the store view to finish. */
-    private const IDLE_STORE_LOCK_TIMEOUT = 5;
+    /** Seconds an update waits for the store view before it looks for a rebuild again. */
+    private const LOCK_WAIT_SLICE = 5;
+
+    /** Seconds: another process that checks the mark can hold it for a moment. */
+    private const REBUILD_MARK_TIMEOUT = 2;
 
     public function __construct(
         private readonly EntityIndexerPool $indexerPool,
@@ -44,6 +46,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         private readonly State $appState,
         private readonly LockManagerInterface $lockManager,
         private readonly Product\ImportHistory $importHistory,
+        private readonly PendingUpdates $pendingUpdates,
     ) {
     }
 
@@ -111,14 +114,22 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     public function reindexStore(string $entityType, int $storeId): void
     {
         $indexer = $this->indexerPool->getIndexer($entityType);
-        $store = $this->findIndexableStore($entityType, $storeId);
+
+        $store = null;
+        foreach ($this->storeResolver->getStores($entityType) as $indexableStore) {
+            if ((int) $indexableStore->getId() === $storeId) {
+                $store = $indexableStore;
+                break;
+            }
+        }
+
         if ($store === null) {
+            $this->logger->info("Skipping {$entityType} for store ID {$storeId}: store is not indexable");
             return;
         }
 
         $storeCode = $store->getCode();
         $changedSchemas = [];
-
         try {
             $schemaChanged = $this->guardedStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
             if ($schemaChanged) {
@@ -131,78 +142,6 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         } finally {
             $this->schemaChangeHandler->handle($changedSchemas);
         }
-    }
-
-    /**
-     * Update the given entities in one store view, waiting for a reindex of that store view to finish.
-     * A store that is not indexable is skipped.
-     *
-     * @param int[] $entityIds
-     */
-    public function reindexStoreEntities(string $entityType, int $storeId, array $entityIds): void
-    {
-        if (!$entityIds) {
-            throw new \InvalidArgumentException('An update of one store requires entity IDs.');
-        }
-
-        $indexer = $this->indexerPool->getIndexer($entityType);
-        $store = $this->findIndexableStore($entityType, $storeId);
-        if ($store === null) {
-            return;
-        }
-
-        $this->guardedStoreReindex($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
-    }
-
-    /**
-     * Update the given entities in every store view that is free, without waiting for the others. A full rebuild
-     * holds a store for minutes, so the caller gets the skipped stores back instead of waiting for each of them.
-     *
-     * @param int[] $entityIds
-     * @return int[] IDs of the store views that were skipped and still need the update
-     */
-    public function reindexIdleStores(string $entityType, array $entityIds): array
-    {
-        if (!$entityIds) {
-            throw new \InvalidArgumentException('An update of the idle stores requires entity IDs.');
-        }
-
-        $indexer = $this->indexerPool->getIndexer($entityType);
-        $busyStoreIds = [];
-
-        foreach ($this->storeResolver->getStores($entityType) as $store) {
-            $storeId = (int) $store->getId();
-            $lockName = $this->lockName($entityType, $storeId);
-            // The mark saves the wait for a rebuild that is known to run; the short timeout covers a rebuild
-            // that is about to start and another update that takes long.
-            if ($this->lockManager->isLocked($this->rebuildMarkName($entityType, $storeId))
-                || !$this->lockManager->lock($lockName, self::IDLE_STORE_LOCK_TIMEOUT)
-            ) {
-                $busyStoreIds[] = $storeId;
-                continue;
-            }
-
-            try {
-                $this->runStoreReindex($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
-            } finally {
-                $this->lockManager->unlock($lockName);
-            }
-        }
-
-        return $busyStoreIds;
-    }
-
-    private function findIndexableStore(string $entityType, int $storeId): ?StoreInterface
-    {
-        foreach ($this->storeResolver->getStores($entityType) as $indexableStore) {
-            if ((int) $indexableStore->getId() === $storeId) {
-                return $indexableStore;
-            }
-        }
-
-        $this->logger->info("Skipping {$entityType} for store ID {$storeId}: store is not indexable");
-
-        return null;
     }
 
     /**
@@ -242,8 +181,8 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     }
 
     /**
-     * Partial writes must read their documents after a pending swap. A timeout is a retryable failure.
-     * A full rebuild also marks the store, so an update of the idle stores can skip it without waiting.
+     * One process at a time writes a store view. A rebuild replaces the live collection, so an update that arrives
+     * during it is not written into the collection that is leaving: it is noted and applied after the swap.
      */
     private function guardedStoreReindex(
         EntityIndexerInterface $indexer,
@@ -252,23 +191,28 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         int $storeId,
         array $entityIds,
     ): bool {
-        $lockName = $this->lockName($entityType, $storeId);
-        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
-        if (!$this->lockManager->lock($lockName, self::LOCK_TIMEOUT)) {
-            $message = "Timed out waiting to update {$entityType} for store {$storeCode}";
-            if ($entityIds !== [] && $this->lockManager->isLocked($rebuildMarkName)) {
-                throw new StoreRebuildingException($message);
-            }
+        if ($entityIds === []) {
+            return $this->guardedStoreRebuild($indexer, $entityType, $storeCode, $storeId);
+        }
 
-            throw new \RuntimeException($message);
+        $this->guardedStoreUpdate($indexer, $entityType, $storeCode, $storeId, $entityIds);
+
+        return false;
+    }
+
+    private function guardedStoreRebuild(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+    ): bool {
+        $lockName = $this->lockName($entityType, $storeId);
+        if (!$this->lockManager->lock($lockName, self::LOCK_TIMEOUT)) {
+            throw new \RuntimeException("Timed out waiting to update {$entityType} for store {$storeCode}");
         }
 
         try {
-            if ($entityIds !== []) {
-                return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
-            }
-
-            return $this->runMarkedStoreRebuild($indexer, $entityType, $storeCode, $storeId, $rebuildMarkName);
+            return $this->runMarkedStoreRebuild($indexer, $entityType, $storeCode, $storeId);
         } finally {
             $this->lockManager->unlock($lockName);
         }
@@ -279,10 +223,14 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         string $entityType,
         string $storeCode,
         int $storeId,
-        string $rebuildMarkName,
     ): bool {
-        // The mark only saves other processes a wait, so a rebuild also runs without it.
-        $marked = $this->lockManager->lock($rebuildMarkName, 0);
+        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
+        $marked = $this->lockManager->lock($rebuildMarkName, self::REBUILD_MARK_TIMEOUT);
+        if (!$marked) {
+            $this->logger->warning(
+                "Could not mark the {$entityType} rebuild of store {$storeCode}: updates wait for it to finish",
+            );
+        }
 
         try {
             return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
@@ -290,6 +238,91 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             if ($marked) {
                 $this->lockManager->unlock($rebuildMarkName);
             }
+            // After the mark is gone, and also after a failed rebuild: every update that left its entities to
+            // this rebuild has noted them by now, and the store view stays locked until they are written.
+            $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId);
+        }
+    }
+
+    /**
+     * A timeout is a retryable failure.
+     *
+     * @param int[] $entityIds
+     */
+    private function guardedStoreUpdate(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        array $entityIds,
+    ): void {
+        $lockName = $this->lockName($entityType, $storeId);
+
+        for ($waited = 0; $waited < self::LOCK_TIMEOUT; $waited += self::LOCK_WAIT_SLICE) {
+            if ($this->leaveToRunningRebuild($entityType, $storeId, $entityIds)) {
+                $this->logger->info("Left {$entityType} updates of store {$storeCode} to its running rebuild");
+
+                return;
+            }
+
+            if (!$this->lockManager->lock($lockName, self::LOCK_WAIT_SLICE)) {
+                continue;
+            }
+
+            try {
+                $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+                // What a rebuild could not apply itself, for example because its process was stopped.
+                $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId);
+            } finally {
+                $this->lockManager->unlock($lockName);
+            }
+
+            return;
+        }
+
+        throw new \RuntimeException("Timed out waiting to update {$entityType} for store {$storeCode}");
+    }
+
+    /**
+     * @param int[] $entityIds
+     */
+    private function leaveToRunningRebuild(string $entityType, int $storeId, array $entityIds): bool
+    {
+        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
+        if (!$this->lockManager->isLocked($rebuildMarkName)) {
+            return false;
+        }
+
+        $this->pendingUpdates->add($entityType, $storeId, $entityIds);
+
+        // The rebuild reads the noted entities after it released the mark. A mark that is gone by now may have
+        // been released before they were noted, so this update has to write them itself.
+        return $this->lockManager->isLocked($rebuildMarkName);
+    }
+
+    /**
+     * The caller holds the store lock and no rebuild is marked, so nothing is noted for the store meanwhile.
+     * Entities that could not be written stay noted for the next update or rebuild of the store view.
+     */
+    private function applyPendingUpdates(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+    ): void {
+        try {
+            $entityIds = $this->pendingUpdates->get($entityType, $storeId);
+            if ($entityIds === []) {
+                return;
+            }
+
+            $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+            $this->pendingUpdates->remove($entityType, $storeId, $entityIds);
+        } catch (\Throwable $e) {
+            $this->logger->error(
+                "Could not apply the pending {$entityType} updates of store {$storeCode}: {$e->getMessage()}",
+                ['exception' => $e],
+            );
         }
     }
 

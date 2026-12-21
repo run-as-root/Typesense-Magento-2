@@ -7,7 +7,6 @@ namespace RunAsRoot\TypeSense\Queue\Consumer;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool;
-use RunAsRoot\TypeSense\Model\Indexer\StoreRebuildingException;
 use RunAsRoot\TypeSense\Queue\Publisher\ReindexPublisher;
 
 class ReindexConsumer
@@ -36,18 +35,13 @@ class ReindexConsumer
         $storeId = $data['store_id'] ?? 0;
 
         try {
-            if ($entityIds !== []) {
-                $this->update($entityType, $storeId, $entityIds);
-            } elseif ($entityType && $storeId > 0) {
+            if ($entityType && $storeId > 0 && $entityIds === []) {
                 $this->orchestrator->reindexStore($entityType, $storeId);
             } elseif ($entityType !== null) {
                 $this->orchestrator->reindex($entityType, $entityIds);
             } else {
                 $this->orchestrator->reindexAll();
             }
-        } catch (StoreRebuildingException) {
-            // Not a failed attempt: the follow-up waits again, behind the other follow-ups.
-            $this->publisher->publish($entityType, $storeId, $entityIds, $data['attempt'] ?? 0);
         } catch (\Throwable $e) {
             $this->logger->error('TypeSense queue reindex failed: ' . $e->getMessage(), [
                 'entity_type' => $entityType,
@@ -60,26 +54,6 @@ class ReindexConsumer
             if ($entityType && $entityIds !== []) {
                 $this->retry($entityType, $data, $entityIds);
             }
-        }
-    }
-
-    /**
-     * A message for all stores updates the free ones at once and leaves each busy store, above all one in a full
-     * rebuild, to a follow-up message of its own. A follow-up names its store and waits for it, in a queue of its
-     * own, so no rebuild holds back the updates of the other stores.
-     *
-     * @param int[] $entityIds
-     */
-    private function update(string $entityType, int $storeId, array $entityIds): void
-    {
-        if ($storeId > 0) {
-            $this->orchestrator->reindexStoreEntities($entityType, $storeId, $entityIds);
-
-            return;
-        }
-
-        foreach ($this->orchestrator->reindexIdleStores($entityType, $entityIds) as $busyStoreId) {
-            $this->publisher->publish($entityType, $busyStoreId, $entityIds);
         }
     }
 

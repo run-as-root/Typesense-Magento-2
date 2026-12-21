@@ -5,6 +5,5 @@
         <binding id="typesenseReindexBinding" topic="typesense.reindex" destinationType="queue" destination="typesense.reindex"/>
         <binding id="typesenseProductFullReindexBinding" topic="typesense.reindex.product.full" destinationType="queue" destination="typesense.reindex.product.full"/>
         <binding id="typesenseProductPartialReindexBinding" topic="typesense.reindex.product.partial" destinationType="queue" destination="typesense.reindex.product.partial"/>
-        <binding id="typesenseFollowUpReindexBinding" topic="typesense.reindex.follow_up" destinationType="queue" destination="typesense.reindex.follow_up"/>
     </exchange>
 </config>

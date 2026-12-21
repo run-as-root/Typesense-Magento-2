@@ -12,7 +12,6 @@ final class QueueXmlTest extends TestCase
         'typesense.reindex' => 'typesenseReindexConsumer',
         'typesense.reindex.product.full' => 'typesenseProductFullReindexConsumer',
         'typesense.reindex.product.partial' => 'typesenseProductPartialReindexConsumer',
-        'typesense.reindex.follow_up' => 'typesenseFollowUpReindexConsumer',
     ];
 
     public function test_every_topic_is_declared(): void

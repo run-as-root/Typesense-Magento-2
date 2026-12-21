@@ -31,7 +31,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
+use RunAsRoot\TypeSense\Model\Indexer\PendingUpdates;
 use Typesense\Client;
 use Typesense\Exceptions\ObjectNotFound;
 
@@ -207,13 +209,14 @@ final class CatalogUpdatesTest extends TestCase
         self::assertSame(25.0, (float) $this->document($id)['final_price']);
     }
 
-    public function testAnUpdateDuringARebuildWaitsInTheFollowUpQueue(): void
+    public function testAnUpdateDuringARebuildIsNotedAndAppliedOnceTheStoreIsFree(): void
     {
         $indexers = $this->objects->get(IndexerRegistry::class);
         $indexers->get('catalog_product_price')->setScheduled(false);
         $indexers->get('typesense_product')->setScheduled(false);
         $this->enableOptions('queue_enabled');
         $locks = $this->objects->get(LockManagerInterface::class);
+        $pendingUpdates = $this->objects->get(PendingUpdates::class);
         $product = $this->products->get('TEST-Sage');
         $id = (string) $product->getId();
         $nameBefore = $this->document($id)['name'];
@@ -224,12 +227,16 @@ final class CatalogUpdatesTest extends TestCase
             $this->products->save($product);
             $this->consumeOne('typesenseProductPartialReindexConsumer');
             self::assertSame($nameBefore, $this->document($id)['name'], 'The store in a rebuild must not be written.');
+            self::assertContains((int) $id, $pendingUpdates->get('product', 1));
         } finally {
             $locks->unlock('typesense_rebuild_product_1');
         }
 
-        $this->consumeOne('typesenseFollowUpReindexConsumer');
+        // A rebuild whose process was stopped leaves its noted updates to the next update of the store view.
+        $otherId = (int) $this->products->get('TEST-Blue')->getId();
+        $this->objects->get(IndexerOrchestratorInterface::class)->reindex('product', [$otherId]);
         self::assertSame('Bag After Rebuild', $this->document($id)['name']);
+        self::assertSame([], $pendingUpdates->get('product', 1));
     }
 
     public static function indexerModes(): iterable

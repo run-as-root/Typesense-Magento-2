@@ -25,7 +25,7 @@ final class ReindexPublisherTest extends TestCase
     {
         $queue = $this->createMock(PublisherInterface::class);
         $queue->expects(self::once())->method('publish')->with(
-            'typesense.reindex.follow_up',
+            'typesense.reindex.product.partial',
             json_encode(['entity_type' => 'product', 'store_id' => 1, 'entity_ids' => [3, 4], 'attempt' => 2]),
         );
 
@@ -59,22 +59,5 @@ final class ReindexPublisherTest extends TestCase
         $publisher->publish();
 
         self::assertSame(['typesense.reindex', 'typesense.reindex', 'typesense.reindex'], $topics);
-    }
-
-    public function test_update_of_one_store_goes_to_the_follow_up_topic_for_every_entity_type(): void
-    {
-        $topics = [];
-        $queue = $this->createStub(PublisherInterface::class);
-        $queue->method('publish')->willReturnCallback(
-            static function (string $topic) use (&$topics): void {
-                $topics[] = $topic;
-            },
-        );
-        $publisher = new ReindexPublisher($queue);
-
-        $publisher->publish('product', 2, [8]);
-        $publisher->publish('category', 2, [8]);
-
-        self::assertSame(['typesense.reindex.follow_up', 'typesense.reindex.follow_up'], $topics);
     }
 }

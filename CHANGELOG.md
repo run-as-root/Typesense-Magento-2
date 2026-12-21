@@ -9,19 +9,18 @@ All notable changes to this project are documented in this file.
 ### Changed
 
 - With **Use Message Queue** enabled, product work has its own queues and consumers: `typesense.reindex.product.full` with `typesenseProductFullReindexConsumer` for full product rebuilds, and `typesense.reindex.product.partial` with `typesenseProductPartialReindexConsumer` for partial product updates. A rebuild and the partial updates no longer wait for each other in one queue. `typesense.reindex` with `typesenseReindexConsumer` keeps every other entity type.
-- A queued partial update no longer waits for each store view that is being fully rebuilt. It updates the free store views at once and publishes a follow-up message for each busy one to the new queue `typesense.reindex.follow_up` with `typesenseFollowUpReindexConsumer`. The follow-up waits for that store view only. Before, the update waited up to 300 seconds per store view in a rebuild and then started again for all of them.
-- A follow-up that waited 300 seconds for a running rebuild goes back to the end of its queue without using one of its five attempts.
-- A queued message with a store and entity IDs now updates that store view only. Before, the store was ignored and all store views were updated. The module itself never published such a message.
-- `IndexerOrchestratorInterface` has two new methods, `reindexIdleStores()` and `reindexStoreEntities()`. The consumers call them for partial updates instead of `reindex()`. `reindex()`, `reindexStore()` and `reindexAll()` are unchanged.
-- The queue line of the Admin dashboard and of `bin/magento typesense:product:check` covers the two product queues and the follow-up queue.
+- A partial update no longer waits for a store view that is being fully rebuilt. It notes its entities for that store view in the new table `run_as_root_typesense_pending_update` and goes on with the other store views. The rebuild writes the noted entities after the swap, before it releases the store view. Before, the update waited up to 300 seconds per store view in a rebuild, failed and started again for all store views. This applies to queued and direct updates of every entity type, and to `bin/magento typesense:product:check --repair`.
+- Noted entities that a rebuild did not write, for example because its process was stopped, are written by the next update or rebuild of that store view. Entities that could not be written stay noted, and the error is logged.
+- A partial update still waits up to 300 seconds for another partial update of the same store view.
+- The queue line of the Admin dashboard and of `bin/magento typesense:product:check` covers the two product queues.
 
 ### Upgrading
 
 - Run `composer require 'run-as-root/magento2-typesense:^1.4'`, then `bin/magento setup:upgrade` and, in production mode, `bin/magento setup:di:compile`. No reindex is required.
-- `setup:upgrade` creates the three new queues. Run it even when `setup:db:status` reports no change. A message published to a queue that doesn't exist is lost: product updates would then be missing until the next full rebuild.
-- With the queue enabled, run `typesenseProductFullReindexConsumer`, `typesenseProductPartialReindexConsumer` and `typesenseFollowUpReindexConsumer` next to `typesenseReindexConsumer`. If `cron_consumers_runner` lists its consumers in `app/etc/env.php`, add them there, and move a `multiple_processes` setting of `typesenseReindexConsumer` to the two product consumers. Without them, product updates stay in the queues.
+- `setup:upgrade` creates the two new queues and the new table. Run it even when `setup:db:status` reports no change. A message published to a queue that doesn't exist is lost: product updates would then be missing until the next full rebuild.
+- With the queue enabled, run `typesenseProductFullReindexConsumer` and `typesenseProductPartialReindexConsumer` next to `typesenseReindexConsumer`. If `cron_consumers_runner` lists its consumers in `app/etc/env.php`, add them there, and move a `multiple_processes` setting of `typesenseReindexConsumer` to the two product consumers. Without them, product updates stay in the queues.
 - Messages published before the upgrade stay in `typesense.reindex`, and `typesenseReindexConsumer` still processes them.
-- A plugin on `IndexerOrchestratorInterface::reindex()` no longer sees queued partial updates. Add `reindexIdleStores()` and `reindexStoreEntities()` to it. An after plugin on `reindexIdleStores()` must return the result. A class that implements the interface needs the two new methods.
+- `IndexerOrchestratorInterface` is unchanged.
 
 ## [1.3.2] - 2026-12-21
 
