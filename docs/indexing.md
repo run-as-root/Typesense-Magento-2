@@ -57,7 +57,7 @@ With **Zero-Downtime Reindexing** enabled, the storefront continues to read the 
 
 The first switch from an unversioned collection has to remove the collection occupying the alias name. Plan that migration separately. With versioning off, Magento reuses the existing schema, writes batches in place and removes stale documents only after all imports succeed. A failed in-place build can leave earlier batches visible.
 
-Full and partial reindexes share a lock per store view and entity. A partial update doesn't wait for a full rebuild of a store view: it [notes its entities](#queue-and-cron) for that store view, and the rebuild writes them after the swap. A partial update waits for another partial update, and a full rebuild waits for both. After five minutes a lock timeout fails the job so the caller can retry.
+Full and partial reindexes share a lock per store view and entity. A partial update doesn't wait while a store view is being rebuilt: it [notes its entities](#queue-and-cron) for that store view, and the rebuild writes them after the swap. A partial update waits for another partial update, and a full rebuild waits for both. After five minutes a lock timeout fails the job so the caller can retry.
 
 ### Search checks before a swap
 
@@ -114,7 +114,9 @@ With **Use Message Queue** enabled, the Admin, the Magento indexers and the sche
 
 A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A message without an entity type, which only a custom publisher sends, rebuilds every entity type from `typesense.reindex`, products included.
 
-A partial update is one message for all store views, and it never waits for a full rebuild. For a store view that is being rebuilt, it notes its entities in the table `run_as_root_typesense_pending_update` and goes on with the next store view. The rebuild writes the noted entities when it has finished, before another update can write the store view. It does so after a failed build too, into the collection that stayed live. If the rebuild’s process is stopped first, the next update or rebuild of that store view writes them. Entities that could not be written stay noted, and the error is logged. This also holds for direct updates and for every entity type.
+A partial update is one message for all store views. It doesn't wait while a store view is being rebuilt: it notes its entities for that store view in the table `run_as_root_typesense_pending_update` and goes on with the next store view. This also holds for direct updates and for every entity type.
+
+After the swap the rebuild writes the noted entities in batches of 500, before another update can write the store view. It does so after a failed build too, into the collection that stayed live. Updates are still noted while it writes. Then it stops noting and writes what arrived meanwhile; during this last step an update of that store view waits as it does for another update. If the rebuild’s process is stopped first, the next update or rebuild of that store view writes the noted entities. A batch that cannot be written is logged as an error with its entity IDs and dropped, and the rest waits for the next update or rebuild of the store view.
 
 - `bin/magento indexer:reindex typesense_product` follows the Magento queue setting.
 - `bin/magento typesense:reindex --entity=product` runs directly, even with the queue enabled.

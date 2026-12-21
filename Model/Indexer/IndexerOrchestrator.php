@@ -30,6 +30,8 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     /** Seconds: another process that checks the mark can hold it for a moment. */
     private const REBUILD_MARK_TIMEOUT = 2;
 
+    private const PENDING_UPDATE_BATCH_SIZE = 500;
+
     public function __construct(
         private readonly EntityIndexerPool $indexerPool,
         private readonly ZeroDowntimeService $zeroDowntimeService,
@@ -227,20 +229,30 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
         $marked = $this->lockManager->lock($rebuildMarkName, self::REBUILD_MARK_TIMEOUT);
         if (!$marked) {
-            $this->logger->warning(
-                "Could not mark the {$entityType} rebuild of store {$storeCode}: updates wait for it to finish",
-            );
+            $this->logger->warning("Could not mark the {$entityType} rebuild of store {$storeCode}");
         }
 
         try {
             return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
         } finally {
+            // Also after a failed rebuild: the noted entities then go into the collection that stayed live.
             if ($marked) {
-                $this->lockManager->unlock($rebuildMarkName);
+                // The bulk goes in while updates are still noted, so they don't wait for it.
+                $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId);
+                $this->releaseRebuildMark($rebuildMarkName);
             }
-            // After the mark is gone, and also after a failed rebuild: every update that left its entities to
-            // this rebuild has noted them by now, and the store view stays locked until they are written.
+            // Every update that left its entities to this rebuild has noted them before the mark was gone.
             $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId);
+        }
+    }
+
+    private function releaseRebuildMark(string $rebuildMarkName): void
+    {
+        try {
+            $this->lockManager->unlock($rebuildMarkName);
+        } catch (\Throwable $e) {
+            // The rebuild itself is done: its result must reach the caller.
+            $this->logger->error("Could not release {$rebuildMarkName}: {$e->getMessage()}", ['exception' => $e]);
         }
     }
 
@@ -295,14 +307,15 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
 
         $this->pendingUpdates->add($entityType, $storeId, $entityIds);
 
-        // The rebuild reads the noted entities after it released the mark. A mark that is gone by now may have
-        // been released before they were noted, so this update has to write them itself.
+        // The rebuild reads the noted entities once more after it released the mark. A mark that is gone by now
+        // may have been released before they were noted, so this update has to write them itself.
         return $this->lockManager->isLocked($rebuildMarkName);
     }
 
     /**
-     * The caller holds the store lock and no rebuild is marked, so nothing is noted for the store meanwhile.
-     * Entities that could not be written stay noted for the next update or rebuild of the store view.
+     * The caller holds the store lock. A batch gets one attempt: entities that cannot be written are logged and
+     * dropped, so they never hold up the others. The rest of the noted entities then stays for the next update or
+     * rebuild of the store view.
      */
     private function applyPendingUpdates(
         EntityIndexerInterface $indexer,
@@ -310,20 +323,37 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         string $storeCode,
         int $storeId,
     ): void {
+        $entityIds = [];
+
         try {
-            $entityIds = $this->pendingUpdates->get($entityType, $storeId);
-            if ($entityIds === []) {
+            $lastId = $this->pendingUpdates->lastId($entityType, $storeId);
+            if ($lastId === 0) {
                 return;
             }
 
-            $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
-            $this->pendingUpdates->remove($entityType, $storeId, $entityIds);
+            $entityIds = $this->nextPendingUpdates($entityType, $storeId, $lastId);
+            while ($entityIds !== []) {
+                try {
+                    $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+                } finally {
+                    $this->pendingUpdates->remove($entityType, $storeId, $entityIds, $lastId);
+                }
+                $entityIds = $this->nextPendingUpdates($entityType, $storeId, $lastId);
+            }
         } catch (\Throwable $e) {
             $this->logger->error(
-                "Could not apply the pending {$entityType} updates of store {$storeCode}: {$e->getMessage()}",
-                ['exception' => $e],
+                "Could not apply pending {$entityType} updates of store {$storeCode}: {$e->getMessage()}",
+                ['exception' => $e, 'entity_ids' => $entityIds],
             );
         }
+    }
+
+    /**
+     * @return int[]
+     */
+    private function nextPendingUpdates(string $entityType, int $storeId, int $lastId): array
+    {
+        return $this->pendingUpdates->getBatch($entityType, $storeId, $lastId, self::PENDING_UPDATE_BATCH_SIZE);
     }
 
     private function lockName(string $entityType, int $storeId): string

@@ -227,7 +227,8 @@ final class CatalogUpdatesTest extends TestCase
             $this->products->save($product);
             $this->consumeOne('typesenseProductPartialReindexConsumer');
             self::assertSame($nameBefore, $this->document($id)['name'], 'The store in a rebuild must not be written.');
-            self::assertContains((int) $id, $pendingUpdates->get('product', 1));
+            $lastId = $pendingUpdates->lastId('product', 1);
+            self::assertContains((int) $id, $pendingUpdates->getBatch('product', 1, $lastId, 100));
         } finally {
             $locks->unlock('typesense_rebuild_product_1');
         }
@@ -236,7 +237,21 @@ final class CatalogUpdatesTest extends TestCase
         $otherId = (int) $this->products->get('TEST-Blue')->getId();
         $this->objects->get(IndexerOrchestratorInterface::class)->reindex('product', [$otherId]);
         self::assertSame('Bag After Rebuild', $this->document($id)['name']);
-        self::assertSame([], $pendingUpdates->get('product', 1));
+        self::assertSame(0, $pendingUpdates->lastId('product', 1));
+    }
+
+    public function testARebuildWritesTheNotedUpdatesAndClearsThem(): void
+    {
+        $pendingUpdates = $this->objects->get(PendingUpdates::class);
+        $id = (int) $this->products->get('TEST-Sage')->getId();
+        $target = $this->aliasTarget();
+        $pendingUpdates->add('product', 1, [$id, $id]);
+
+        $this->objects->get(IndexerOrchestratorInterface::class)->reindexStore('product', 1);
+
+        self::assertNotSame($target, $this->aliasTarget());
+        self::assertNotNull($this->document((string) $id));
+        self::assertSame(0, $pendingUpdates->lastId('product', 1));
     }
 
     public static function indexerModes(): iterable

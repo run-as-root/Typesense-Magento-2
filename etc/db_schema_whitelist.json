@@ -115,9 +115,14 @@
     },
     "run_as_root_typesense_pending_update": {
         "column": {
+            "pending_id": true,
             "entity_type": true,
             "store_id": true,
             "entity_id": true
+        },
+        "index": {
+            "IDX_TS_PENDING_UPDATE_STORE_ENTITY_TYPE": true,
+            "RUN_AS_ROOT_TYPESENSE_PENDING_UPDATE_STORE_ID_ENTITY_TYPE": true
         },
         "constraint": {
             "PRIMARY": true,

@@ -141,16 +141,19 @@
     <!-- Updates that arrived while a store view was rebuilt: the rebuild applies them when it finishes -->
     <table name="run_as_root_typesense_pending_update" resource="default" engine="innodb"
            comment="TypeSense Updates Waiting For A Rebuild">
-        <column xsi:type="varchar" name="entity_type" nullable="false" length="32" comment="Entity Type"/>
+        <column xsi:type="int" name="pending_id" unsigned="true" nullable="false" identity="true" comment="Pending ID"/>
+        <column xsi:type="varchar" name="entity_type" nullable="false" length="255" comment="Entity Type"/>
         <column xsi:type="smallint" name="store_id" unsigned="true" nullable="false" comment="Store ID"/>
         <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" comment="Entity ID"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
-            <column name="entity_type"/>
-            <column name="store_id"/>
-            <column name="entity_id"/>
+            <column name="pending_id"/>
         </constraint>
         <constraint xsi:type="foreign" referenceId="FK_TS_PENDING_UPDATE_STORE"
                     table="run_as_root_typesense_pending_update" column="store_id"
                     referenceTable="store" referenceColumn="store_id" onDelete="CASCADE"/>
+        <index referenceId="IDX_TS_PENDING_UPDATE_STORE_ENTITY_TYPE" indexType="btree">
+            <column name="store_id"/>
+            <column name="entity_type"/>
+        </index>
     </table>
 </schema>

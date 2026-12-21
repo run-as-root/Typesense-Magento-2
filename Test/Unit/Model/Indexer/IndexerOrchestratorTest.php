@@ -751,7 +751,7 @@ final class IndexerOrchestratorTest extends TestCase
             ->willReturn(false);
         $this->lockManager->expects(self::never())->method('unlock');
         $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->expects(self::never())->method('get');
+        $this->pendingUpdates->expects(self::never())->method('lastId');
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
 
         $this->zeroDowntimeService = $this->createMock(ZeroDowntimeService::class);
@@ -807,7 +807,7 @@ final class IndexerOrchestratorTest extends TestCase
         self::assertSame(['typesense_reindex_product_3'], $unlocked->getArrayCopy());
     }
 
-    public function test_store_lock_is_released_when_releasing_the_rebuild_mark_fails(): void
+    public function test_rebuild_keeps_its_result_when_releasing_the_rebuild_mark_fails(): void
     {
         $unlocked = new \ArrayObject();
         $this->lockManager->method('unlock')->willReturnCallback(
@@ -820,18 +820,20 @@ final class IndexerOrchestratorTest extends TestCase
                 return true;
             },
         );
+        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->logger->expects(self::once())->method('error')
+            ->with('Could not release typesense_rebuild_product_3: lock backend down', self::anything());
+        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
+        $this->pendingUpdates->expects(self::exactly(2))->method('lastId')->willReturn(0);
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
+        $this->zeroDowntimeService->method('finishReindex')->willReturn(true);
         $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+        $this->schemaChangeHandler = $this->createMock(SchemaChangeHandler::class);
+        $this->schemaChangeHandler->expects(self::once())->method('handle')->with(['rar_product_de']);
 
-        try {
-            $this->buildSut()->reindexStore('product', 3);
-            $thrown = null;
-        } catch (\RuntimeException $exception) {
-            $thrown = $exception;
-        }
+        $this->buildSut()->reindexStore('product', 3);
 
-        self::assertSame('lock backend down', $thrown?->getMessage());
         self::assertSame(['typesense_rebuild_product_3', 'typesense_reindex_product_3'], $unlocked->getArrayCopy());
     }
 
@@ -864,7 +866,9 @@ final class IndexerOrchestratorTest extends TestCase
         $unlocked = $this->recordUnlockedNames();
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->logger->expects(self::once())->method('warning')
-            ->with('Could not mark the product rebuild of store de: updates wait for it to finish');
+            ->with('Could not mark the product rebuild of store de');
+        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
+        $this->pendingUpdates->expects(self::once())->method('lastId')->with('product', 3)->willReturn(0);
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->zeroDowntimeService = $this->createMock(ZeroDowntimeService::class);
         $this->zeroDowntimeService->expects(self::once())->method('startReindex')->willReturn('rar_product_de_v2');
@@ -884,7 +888,8 @@ final class IndexerOrchestratorTest extends TestCase
         $this->lockManager->expects(self::once())->method('unlock')->with('typesense_reindex_product_3');
         $this->pendingUpdates = $this->createMock(PendingUpdates::class);
         $this->pendingUpdates->expects(self::never())->method('add');
-        $this->pendingUpdates->method('get')->willReturn([]);
+        $this->pendingUpdates->expects(self::once())->method('lastId')->with('product', 3)->willReturn(0);
+        $this->pendingUpdates->expects(self::never())->method('getBatch');
         $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
 
@@ -893,17 +898,16 @@ final class IndexerOrchestratorTest extends TestCase
 
     public function test_update_of_a_store_that_is_rebuilt_is_noted_instead_of_written(): void
     {
-        $this->lockManager = $this->createMock(LockManagerInterface::class);
-        $this->lockManager->method('isLocked')->with('typesense_rebuild_product_3')->willReturn(true);
-        $this->lockManager->expects(self::never())->method('lock');
-        $this->lockManager->expects(self::never())->method('unlock');
-        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->expects(self::once())->method('add')->with('product', 3, [5, 6]);
-        $this->pendingUpdates->expects(self::never())->method('get');
+        $events = $this->recordMarkChecksAndNotes(true, true, true);
         $this->batchImportService = $this->createMock(BatchImportService::class);
         $this->batchImportService->expects(self::never())->method('import');
 
         $this->buildSut()->reindex('product', [5, 6]);
+
+        self::assertSame(
+            ['mark checked', 'noted product/3: 5,6', 'mark checked'],
+            $events->getArrayCopy(),
+        );
     }
 
     public function test_update_notes_only_the_store_that_is_rebuilt_and_writes_the_others(): void
@@ -917,7 +921,6 @@ final class IndexerOrchestratorTest extends TestCase
         $unlocked = $this->recordUnlockedNames();
         $this->pendingUpdates = $this->createMock(PendingUpdates::class);
         $this->pendingUpdates->expects(self::once())->method('add')->with('product', 3, [5]);
-        $this->pendingUpdates->method('get')->willReturn([]);
         $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->batchImportService = $this->createMock(BatchImportService::class);
         $this->batchImportService->expects(self::once())->method('import')
@@ -929,67 +932,46 @@ final class IndexerOrchestratorTest extends TestCase
         self::assertSame(['typesense_reindex_product_4'], $unlocked->getArrayCopy());
     }
 
-    public function test_update_writes_the_store_itself_when_the_rebuild_ended_while_it_noted_its_entities(): void
+    public function test_update_looks_at_the_mark_again_after_noting_and_writes_the_store_itself_when_it_is_gone(): void
     {
-        $markChecks = new \ArrayObject([true, false]);
-        $this->lockManager = $this->createStub(LockManagerInterface::class);
-        $this->lockManager->method('isLocked')->willReturnCallback(
-            static function () use ($markChecks): bool {
-                $checks = $markChecks->getArrayCopy();
-                $marked = array_shift($checks);
-                $markChecks->exchangeArray($checks);
-
-                return (bool) $marked;
-            },
-        );
-        $this->lockManager->method('lock')->willReturn(true);
-        $unlocked = $this->recordUnlockedNames();
-        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->expects(self::once())->method('add')->with('product', 3, [5]);
-        $this->pendingUpdates->method('get')->willReturn([]);
+        $events = $this->recordMarkChecksAndNotes(true, true, false);
+        $this->recordBuiltEntityIds($events);
         $this->aliasManager->method('aliasExists')->willReturn(true);
-        $this->batchImportService = $this->createMock(BatchImportService::class);
-        $this->batchImportService->expects(self::once())->method('import')
-            ->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
 
         $this->buildSut()->reindex('product', [5]);
 
-        self::assertSame([], $markChecks->getArrayCopy());
-        self::assertSame(['typesense_reindex_product_3'], $unlocked->getArrayCopy());
+        self::assertSame(
+            [
+                'mark checked',
+                'noted product/3: 5',
+                'mark checked',
+                'lock typesense_reindex_product_3',
+                'built 5',
+                'unlock typesense_reindex_product_3',
+            ],
+            $events->getArrayCopy(),
+        );
     }
 
     public function test_update_that_waits_for_the_store_notes_its_entities_once_a_rebuild_shows_up(): void
     {
-        $markChecks = new \ArrayObject([false, true, true]);
-        $locked = new \ArrayObject();
-        $this->lockManager = $this->createStub(LockManagerInterface::class);
-        $this->lockManager->method('isLocked')->willReturnCallback(
-            static function () use ($markChecks): bool {
-                $checks = $markChecks->getArrayCopy();
-                $marked = array_shift($checks);
-                $markChecks->exchangeArray($checks);
-
-                return (bool) $marked;
-            },
-        );
-        $this->lockManager->method('lock')->willReturnCallback(
-            static function (string $name, int $timeout) use ($locked): bool {
-                $locked->append([$name, $timeout]);
-
-                return false;
-            },
-        );
-        $unlocked = $this->recordUnlockedNames();
-        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->expects(self::once())->method('add')->with('product', 3, [5]);
+        $events = $this->recordMarkChecksAndNotes(false, false, true, true);
         $this->batchImportService = $this->createMock(BatchImportService::class);
         $this->batchImportService->expects(self::never())->method('import');
 
         $this->buildSut()->reindex('product', [5]);
 
-        self::assertSame([['typesense_reindex_product_3', 5]], $locked->getArrayCopy());
-        self::assertSame([], $markChecks->getArrayCopy());
-        self::assertSame([], $unlocked->getArrayCopy());
+        self::assertSame(
+            [
+                'mark checked',
+                'waited 5 s for typesense_reindex_product_3',
+                'mark checked',
+                'noted product/3: 5',
+                'mark checked',
+            ],
+            $events->getArrayCopy(),
+        );
     }
 
     public function test_update_that_never_gets_the_store_times_out_after_five_minutes(): void
@@ -1007,7 +989,7 @@ final class IndexerOrchestratorTest extends TestCase
         $unlocked = $this->recordUnlockedNames();
         $this->pendingUpdates = $this->createMock(PendingUpdates::class);
         $this->pendingUpdates->expects(self::never())->method('add');
-        $this->pendingUpdates->expects(self::never())->method('get');
+        $this->pendingUpdates->expects(self::never())->method('lastId');
 
         try {
             $this->buildSut()->reindex('product', [5]);
@@ -1022,23 +1004,11 @@ final class IndexerOrchestratorTest extends TestCase
         self::assertSame([], $unlocked->getArrayCopy());
     }
 
-    public function test_update_applies_the_pending_updates_of_its_store_before_it_releases_the_lock(): void
+    public function test_update_applies_the_pending_updates_of_its_store_in_batches_before_it_releases_the_lock(): void
     {
         $events = $this->recordLockEvents();
         $this->recordBuiltEntityIds($events);
-        $this->pendingUpdates = $this->createStub(PendingUpdates::class);
-        $this->pendingUpdates->method('get')->willReturnCallback(
-            static function (string $entityType, int $storeId) use ($events): array {
-                $events->append("pending of {$entityType}/{$storeId}");
-
-                return [7, 8];
-            },
-        );
-        $this->pendingUpdates->method('remove')->willReturnCallback(
-            static function (string $entityType, int $storeId, array $entityIds) use ($events): void {
-                $events->append("removed {$entityType}/{$storeId}: " . implode(',', $entityIds));
-            },
-        );
+        $this->usePendingUpdates($events, [[7, 8], [9]]);
         $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
 
@@ -1048,39 +1018,80 @@ final class IndexerOrchestratorTest extends TestCase
             [
                 'lock typesense_reindex_product_3',
                 'built 5',
-                'pending of product/3',
+                'read 500 pending of product/3 up to 41',
                 'built 7,8',
-                'removed product/3: 7,8',
+                'removed product/3: 7,8 up to 41',
+                'read 500 pending of product/3 up to 41',
+                'built 9',
+                'removed product/3: 9 up to 41',
+                'read 500 pending of product/3 up to 41',
                 'unlock typesense_reindex_product_3',
             ],
             $events->getArrayCopy(),
         );
     }
 
-    public function test_pending_updates_that_fail_stay_noted_and_do_not_fail_the_update(): void
+    public function test_pending_batch_that_fails_is_dropped_and_the_rest_stays_without_failing_the_update(): void
     {
-        $unlocked = $this->recordUnlockedNames();
-        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->method('get')->willReturn([7]);
-        $this->pendingUpdates->expects(self::never())->method('remove');
+        $events = $this->recordLockEvents();
+        $this->recordBuiltEntityIds($events);
+        $this->usePendingUpdates($events, [[7, 8], [9]]);
         $this->logger = $this->createMock(LoggerInterface::class);
-        $this->logger->expects(self::once())->method('error')
-            ->with('Could not apply the pending product updates of store de: import failed', self::anything());
+        $this->logger->expects(self::once())->method('error')->with(
+            'Could not apply pending product updates of store de: import failed',
+            self::callback(static fn (array $context): bool => $context['entity_ids'] === [7, 8]),
+        );
         $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->failImportFrom(2);
 
         $this->buildSut()->reindex('product', [5]);
 
-        self::assertSame(['typesense_reindex_product_3'], $unlocked->getArrayCopy());
+        self::assertSame(
+            [
+                'lock typesense_reindex_product_3',
+                'built 5',
+                'read 500 pending of product/3 up to 41',
+                'built 7,8',
+                'removed product/3: 7,8 up to 41',
+                'unlock typesense_reindex_product_3',
+            ],
+            $events->getArrayCopy(),
+        );
+    }
+
+    public function test_error_while_applying_pending_updates_does_not_fail_the_update(): void
+    {
+        $events = $this->recordLockEvents();
+        $this->usePendingUpdates($events, [[7]]);
+        $this->indexer = $this->createStub(EntityIndexerInterface::class);
+        $this->indexer->method('getDocumentId')->willReturnCallback(static fn (int $id): string => (string) $id);
+        $this->indexer->method('buildDocuments')->willReturnCallback(
+            static function (array $entityIds): array {
+                if ($entityIds === [7]) {
+                    throw new \TypeError('broken document');
+                }
+
+                return [['id' => '5']];
+            },
+        );
+        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->logger->expects(self::once())->method('error')
+            ->with('Could not apply pending product updates of store de: broken document', self::anything());
+        $this->aliasManager->method('aliasExists')->willReturn(true);
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+
+        $this->buildSut()->reindex('product', [5]);
+
+        self::assertSame('unlock typesense_reindex_product_3', $events->getArrayCopy()[count($events) - 1]);
     }
 
     public function test_unreadable_pending_updates_do_not_fail_the_update(): void
     {
         $unlocked = $this->recordUnlockedNames();
-        $this->pendingUpdates->method('get')->willThrowException(new \RuntimeException('table is missing'));
+        $this->pendingUpdates->method('lastId')->willThrowException(new \RuntimeException('table is missing'));
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->logger->expects(self::once())->method('error')
-            ->with('Could not apply the pending product updates of store de: table is missing', self::anything());
+            ->with('Could not apply pending product updates of store de: table is missing', self::anything());
         $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
 
@@ -1093,7 +1104,7 @@ final class IndexerOrchestratorTest extends TestCase
     {
         $unlocked = $this->recordUnlockedNames();
         $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->expects(self::never())->method('get');
+        $this->pendingUpdates->expects(self::never())->method('lastId');
         $this->pendingUpdates->expects(self::never())->method('remove');
         $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->failImportFrom(1);
@@ -1109,23 +1120,11 @@ final class IndexerOrchestratorTest extends TestCase
         self::assertSame(['typesense_reindex_product_3'], $unlocked->getArrayCopy());
     }
 
-    public function test_rebuild_applies_the_pending_updates_between_releasing_the_mark_and_the_store(): void
+    public function test_rebuild_applies_the_pending_updates_before_and_after_it_releases_the_mark(): void
     {
         $events = $this->recordLockEvents();
         $this->recordBuiltEntityIds($events);
-        $this->pendingUpdates = $this->createStub(PendingUpdates::class);
-        $this->pendingUpdates->method('get')->willReturnCallback(
-            static function (string $entityType, int $storeId) use ($events): array {
-                $events->append("pending of {$entityType}/{$storeId}");
-
-                return [7, 8];
-            },
-        );
-        $this->pendingUpdates->method('remove')->willReturnCallback(
-            static function (string $entityType, int $storeId, array $entityIds) use ($events): void {
-                $events->append("removed {$entityType}/{$storeId}: " . implode(',', $entityIds));
-            },
-        );
+        $this->usePendingUpdates($events, [[7, 8]], [[9]]);
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
         $this->zeroDowntimeService->method('finishReindex')->willReturnCallback(
@@ -1146,10 +1145,15 @@ final class IndexerOrchestratorTest extends TestCase
                 'lock typesense_rebuild_product_3',
                 'built ',
                 'swapped',
-                'unlock typesense_rebuild_product_3',
-                'pending of product/3',
+                'read 500 pending of product/3 up to 41',
                 'built 7,8',
-                'removed product/3: 7,8',
+                'removed product/3: 7,8 up to 41',
+                'read 500 pending of product/3 up to 41',
+                'unlock typesense_rebuild_product_3',
+                'read 500 pending of product/3 up to 42',
+                'built 9',
+                'removed product/3: 9 up to 42',
+                'read 500 pending of product/3 up to 42',
                 'unlock typesense_reindex_product_3',
             ],
             $events->getArrayCopy(),
@@ -1159,7 +1163,8 @@ final class IndexerOrchestratorTest extends TestCase
     public function test_rebuild_without_pending_updates_writes_nothing_after_the_swap(): void
     {
         $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->expects(self::once())->method('get')->with('product', 3)->willReturn([]);
+        $this->pendingUpdates->expects(self::exactly(2))->method('lastId')->with('product', 3)->willReturn(0);
+        $this->pendingUpdates->expects(self::never())->method('getBatch');
         $this->pendingUpdates->expects(self::never())->method('remove');
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
@@ -1174,9 +1179,8 @@ final class IndexerOrchestratorTest extends TestCase
     public function test_failed_rebuild_still_applies_the_pending_updates_to_the_live_collection_and_rethrows(): void
     {
         $imported = new \ArrayObject();
-        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->method('get')->willReturn([7]);
-        $this->pendingUpdates->expects(self::once())->method('remove')->with('product', 3, [7]);
+        $events = $this->recordLockEvents();
+        $this->usePendingUpdates($events, [[7]]);
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
         $this->aliasManager->method('aliasExists')->willReturn(true);
@@ -1200,17 +1204,17 @@ final class IndexerOrchestratorTest extends TestCase
 
         self::assertSame('import failed', $thrown?->getMessage());
         self::assertSame(['rar_product_de_v2', 'rar_product_de'], $imported->getArrayCopy());
+        self::assertContains('removed product/3: 7 up to 41', $events->getArrayCopy());
+        self::assertSame('unlock typesense_reindex_product_3', $events->getArrayCopy()[count($events) - 1]);
     }
 
-    public function test_pending_updates_that_fail_after_a_rebuild_stay_noted_and_keep_its_result(): void
+    public function test_pending_updates_that_fail_after_a_rebuild_are_dropped_and_keep_its_result(): void
     {
-        $unlocked = $this->recordUnlockedNames();
-        $this->pendingUpdates = $this->createMock(PendingUpdates::class);
-        $this->pendingUpdates->method('get')->willReturn([7]);
-        $this->pendingUpdates->expects(self::never())->method('remove');
+        $events = $this->recordLockEvents();
+        $this->usePendingUpdates($events, [[7]]);
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->logger->expects(self::once())->method('error')
-            ->with('Could not apply the pending product updates of store de: import failed', self::anything());
+            ->with('Could not apply pending product updates of store de: import failed', self::anything());
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
         $this->zeroDowntimeService->method('finishReindex')->willReturn(true);
@@ -1221,7 +1225,42 @@ final class IndexerOrchestratorTest extends TestCase
 
         $this->buildSut()->reindexStore('product', 3);
 
-        self::assertSame(['typesense_rebuild_product_3', 'typesense_reindex_product_3'], $unlocked->getArrayCopy());
+        self::assertContains('removed product/3: 7 up to 41', $events->getArrayCopy());
+        self::assertSame(
+            ['unlock typesense_rebuild_product_3', 'unlock typesense_reindex_product_3'],
+            array_values(array_filter(
+                $events->getArrayCopy(),
+                static fn (string $event): bool => str_starts_with($event, 'unlock'),
+            )),
+        );
+    }
+
+    public function test_rebuild_that_could_not_take_the_mark_applies_the_pending_updates_once(): void
+    {
+        $events = new \ArrayObject();
+        $this->lockManager = $this->createStub(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturnCallback(
+            static fn (string $name): bool => $name !== 'typesense_rebuild_product_3',
+        );
+        $this->recordBuiltEntityIds($events);
+        $this->usePendingUpdates($events, [[7]]);
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
+        $this->aliasManager->method('aliasExists')->willReturn(true);
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+
+        $this->buildSut()->reindexStore('product', 3);
+
+        self::assertSame(
+            [
+                'built ',
+                'read 500 pending of product/3 up to 41',
+                'built 7',
+                'removed product/3: 7 up to 41',
+                'read 500 pending of product/3 up to 41',
+            ],
+            $events->getArrayCopy(),
+        );
     }
 
     public function test_repair_of_a_store_that_is_rebuilt_is_left_to_the_rebuild(): void
@@ -1368,6 +1407,90 @@ final class IndexerOrchestratorTest extends TestCase
         );
 
         return $events;
+    }
+
+    /**
+     * Each mark check is one look at the mark. The lock manager records them together with the noted entities.
+     */
+    private function recordMarkChecksAndNotes(bool $storeIsFree, bool ...$markChecks): \ArrayObject
+    {
+        $events = new \ArrayObject();
+        $remainingChecks = new \ArrayObject($markChecks);
+        $this->lockManager = $this->createStub(LockManagerInterface::class);
+        $this->lockManager->method('isLocked')->willReturnCallback(
+            static function (string $name) use ($events, $remainingChecks): bool {
+                self::assertSame('typesense_rebuild_product_3', $name);
+                $events->append('mark checked');
+                $checks = $remainingChecks->getArrayCopy();
+                $marked = array_shift($checks);
+                $remainingChecks->exchangeArray($checks);
+                self::assertNotNull($marked, 'The mark was checked more often than expected.');
+
+                return $marked;
+            },
+        );
+        $this->lockManager->method('lock')->willReturnCallback(
+            static function (string $name, int $timeout) use ($events, $storeIsFree): bool {
+                $events->append($storeIsFree ? "lock {$name}" : "waited {$timeout} s for {$name}");
+
+                return $storeIsFree;
+            },
+        );
+        $this->lockManager->method('unlock')->willReturnCallback(
+            static function (string $name) use ($events): bool {
+                $events->append("unlock {$name}");
+
+                return true;
+            },
+        );
+        $this->pendingUpdates = $this->createStub(PendingUpdates::class);
+        $this->pendingUpdates->method('add')->willReturnCallback(
+            static function (string $entityType, int $storeId, array $entityIds) use ($events): void {
+                $events->append("noted {$entityType}/{$storeId}: " . implode(',', $entityIds));
+            },
+        );
+
+        return $events;
+    }
+
+    /**
+     * Each argument holds the batches that one run over the pending updates finds. The first run reads up to
+     * ID 41, the next one up to 42, and a run without batches finds nothing noted.
+     *
+     * @param list<list<int>> ...$batchesPerRun
+     */
+    private function usePendingUpdates(\ArrayObject $events, array ...$batchesPerRun): void
+    {
+        $runs = new \ArrayObject($batchesPerRun);
+        $batches = new \ArrayObject();
+        $lastId = new \ArrayObject([40]);
+        $this->pendingUpdates = $this->createStub(PendingUpdates::class);
+        $this->pendingUpdates->method('lastId')->willReturnCallback(
+            static function () use ($runs, $batches, $lastId): int {
+                $remainingRuns = $runs->getArrayCopy();
+                $batches->exchangeArray(array_shift($remainingRuns) ?? []);
+                $runs->exchangeArray($remainingRuns);
+                if (count($batches) === 0) {
+                    return 0;
+                }
+                $lastId[0]++;
+
+                return $lastId[0];
+            },
+        );
+        $this->pendingUpdates->method('getBatch')->willReturnCallback(
+            static function (string $entityType, int $storeId, int $upTo, int $size) use ($events, $batches): array {
+                $events->append("read {$size} pending of {$entityType}/{$storeId} up to {$upTo}");
+
+                return $batches->getArrayCopy()[0] ?? [];
+            },
+        );
+        $this->pendingUpdates->method('remove')->willReturnCallback(
+            static function (string $entityType, int $storeId, array $entityIds, int $upTo) use ($events, $batches): void {
+                $events->append("removed {$entityType}/{$storeId}: " . implode(',', $entityIds) . " up to {$upTo}");
+                $batches->exchangeArray(array_slice($batches->getArrayCopy(), 1));
+            },
+        );
     }
 
     private function recordBuiltEntityIds(\ArrayObject $events): void
