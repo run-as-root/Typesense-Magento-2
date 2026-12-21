@@ -51,7 +51,7 @@ Categories belong to the store’s root tree. CMS pages belong to that view or a
 
 With **Zero-Downtime Reindexing** enabled, the storefront continues to read the live alias while Magento builds its replacement.
 
-1. Magento creates a versioned collection and imports the entity’s documents in batches. A rejected row fails the import. Typesense answers an import only after it has indexed the whole batch, embeddings included, so an import request gets 120 seconds, whatever PHP’s `default_socket_timeout` is. A request that gets no answer in that time is sent up to three more times; after that the rebuild of the store view fails and is not repeated.
+1. Magento creates a versioned collection and imports the entity’s documents in batches. A rejected row fails the import. Typesense answers an import only after it has indexed the whole batch, embeddings included, so an import request has 120 seconds to complete, whatever PHP’s `default_socket_timeout` is. A request that isn’t complete by then is sent once more; after that the rebuild of the store view fails and is not repeated. If batches need longer, lower **Batch Size**.
 2. Magento reapplies synonyms and merchandising overrides. If this fails while replacing a live collection, the old collection stays live. On a first build with no live collection, Magento logs these errors and makes the imported catalog available.
 3. Magento switches the alias, records its previous target for rollback and cleans up older versions. A schema change clears the cached field list and full pages, including when a dynamic category sort field disappears. Cleanup errors do not prevent cache invalidation.
 

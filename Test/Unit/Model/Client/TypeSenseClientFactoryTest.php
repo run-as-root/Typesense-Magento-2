@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Client;
 
-use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\Client as GuzzleClient;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use ReflectionProperty;
 use RunAsRoot\TypeSense\Model\Client\TypeSenseClientFactory;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use Typesense\Client;
 use Typesense\Lib\Configuration;
 
 /**
- * create() passes the connection settings to new Client() and leaves the HTTP client to the Typesense SDK's
- * auto-discovery, which conflicts with the Phalcon HTTP factory on CI: integration tests with a real Typesense
- * server cover it. createForImport() brings its own HTTP client and is tested here.
+ * create() leaves the HTTP client to the Typesense SDK's auto-discovery, which runs when the client is built and
+ * conflicts with the Phalcon HTTP factory on CI: integration tests with a real Typesense server cover it.
+ * createForImport() brings its own HTTP client, so no discovery runs here.
  */
 final class TypeSenseClientFactoryTest extends TestCase
 {
@@ -28,7 +29,7 @@ final class TypeSenseClientFactoryTest extends TestCase
     {
         $httpClient = $this->httpClientOf($this->createSubject()->createForImport(3));
 
-        self::assertInstanceOf(HttpClient::class, $httpClient);
+        self::assertInstanceOf(GuzzleClient::class, $httpClient);
         self::assertSame(120, $httpClient->getConfig('timeout'));
     }
 
@@ -36,8 +37,23 @@ final class TypeSenseClientFactoryTest extends TestCase
     {
         $httpClient = $this->httpClientOf($this->createSubject()->createForImport(3));
 
-        self::assertInstanceOf(HttpClient::class, $httpClient);
+        self::assertInstanceOf(GuzzleClient::class, $httpClient);
         self::assertSame(5, $httpClient->getConfig('connect_timeout'));
+    }
+
+    public function test_import_client_skips_the_wait_for_a_100_continue_answer(): void
+    {
+        $httpClient = $this->httpClientOf($this->createSubject()->createForImport(3));
+
+        self::assertInstanceOf(GuzzleClient::class, $httpClient);
+        self::assertFalse($httpClient->getConfig('expect'));
+    }
+
+    public function test_import_client_sends_an_unanswered_request_once_more(): void
+    {
+        $configuration = $this->configurationOf($this->createSubject()->createForImport(3));
+
+        self::assertSame(1.0, $configuration->getNumRetries());
     }
 
     public function test_import_client_connects_to_the_node_of_the_store_view(): void
@@ -69,6 +85,6 @@ final class TypeSenseClientFactoryTest extends TestCase
 
     private function configurationOf(Client $client): Configuration
     {
-        return (new \ReflectionProperty(Client::class, 'config'))->getValue($client);
+        return (new ReflectionProperty(Client::class, 'config'))->getValue($client);
     }
 }
