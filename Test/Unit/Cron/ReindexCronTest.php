@@ -9,9 +9,9 @@ use Magento\Store\Api\StoreRepositoryInterface;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
-use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Cron\ReindexCron;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Indexer\ReindexDispatcher;
 
 final class ReindexCronTest extends TestCase
 {
@@ -26,26 +26,26 @@ final class ReindexCronTest extends TestCase
     }
 
     private function createCron(
-        IndexerOrchestratorInterface $orchestrator,
+        ReindexDispatcher $dispatcher,
         ?LoggerInterface $logger = null,
     ): ReindexCron {
         return new ReindexCron(
             $this->config,
-            $orchestrator,
+            $dispatcher,
             $logger ?? $this->createStub(LoggerInterface::class),
             $this->storeRepository,
         );
     }
 
-    public function test_execute_calls_reindex_all_when_enabled(): void
+    public function test_execute_dispatches_a_full_rebuild_when_enabled(): void
     {
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isCronEnabled')->willReturn(true);
 
-        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
-        $orchestrator->expects(self::once())->method('reindexAll');
+        $dispatcher = $this->createMock(ReindexDispatcher::class);
+        $dispatcher->expects(self::once())->method('dispatchAll');
 
-        $this->createCron($orchestrator)->execute();
+        $this->createCron($dispatcher)->execute();
     }
 
     public function test_execute_does_nothing_when_module_disabled(): void
@@ -53,11 +53,10 @@ final class ReindexCronTest extends TestCase
         $this->config->method('isEnabled')->willReturn(false);
         $this->config->method('isCronEnabled')->willReturn(true);
 
-        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
-        $orchestrator->expects(self::never())->method('reindexAll');
-        $orchestrator->expects(self::never())->method('reindex');
+        $dispatcher = $this->createMock(ReindexDispatcher::class);
+        $dispatcher->expects(self::never())->method('dispatchAll');
 
-        $this->createCron($orchestrator)->execute();
+        $this->createCron($dispatcher)->execute();
     }
 
     public function test_execute_does_nothing_when_cron_disabled(): void
@@ -65,11 +64,10 @@ final class ReindexCronTest extends TestCase
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isCronEnabled')->willReturn(false);
 
-        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
-        $orchestrator->expects(self::never())->method('reindexAll');
-        $orchestrator->expects(self::never())->method('reindex');
+        $dispatcher = $this->createMock(ReindexDispatcher::class);
+        $dispatcher->expects(self::never())->method('dispatchAll');
 
-        $this->createCron($orchestrator)->execute();
+        $this->createCron($dispatcher)->execute();
     }
 
     public function test_execute_logs_error_on_exception(): void
@@ -77,8 +75,8 @@ final class ReindexCronTest extends TestCase
         $this->config->method('isEnabled')->willReturn(true);
         $this->config->method('isCronEnabled')->willReturn(true);
 
-        $orchestrator = $this->createStub(IndexerOrchestratorInterface::class);
-        $orchestrator->method('reindexAll')
+        $dispatcher = $this->createStub(ReindexDispatcher::class);
+        $dispatcher->method('dispatchAll')
             ->willThrowException(new \RuntimeException('Connection refused'));
 
         $logger = $this->createMock(LoggerInterface::class);
@@ -86,21 +84,21 @@ final class ReindexCronTest extends TestCase
             ->method('error')
             ->with(self::stringContains('Connection refused'));
 
-        $this->createCron($orchestrator, $logger)->execute();
+        $this->createCron($dispatcher, $logger)->execute();
     }
 
     public function test_execute_runs_when_only_a_store_has_typesense_and_cron_enabled(): void
     {
         $logger = $this->createStub(LoggerInterface::class);
-        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $dispatcher = $this->createMock(ReindexDispatcher::class);
         $repository = $this->createStub(StoreRepositoryInterface::class);
         $repository->method('getList')->willReturn([$this->store(0, 'admin'), $this->store(2, 'de')]);
-        $cron = new ReindexCron($this->config, $orchestrator, $logger, $repository);
+        $cron = new ReindexCron($this->config, $dispatcher, $logger, $repository);
 
         $this->config->method('isEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 2);
         $this->config->method('isCronEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 2);
 
-        $orchestrator->expects(self::once())->method('reindexAll');
+        $dispatcher->expects(self::once())->method('dispatchAll');
 
         $cron->execute();
     }
@@ -108,15 +106,15 @@ final class ReindexCronTest extends TestCase
     public function test_execute_does_nothing_when_no_store_has_both_enabled(): void
     {
         $logger = $this->createStub(LoggerInterface::class);
-        $orchestrator = $this->createMock(IndexerOrchestratorInterface::class);
+        $dispatcher = $this->createMock(ReindexDispatcher::class);
         $repository = $this->createStub(StoreRepositoryInterface::class);
         $repository->method('getList')->willReturn([$this->store(1, 'en'), $this->store(2, 'de')]);
-        $cron = new ReindexCron($this->config, $orchestrator, $logger, $repository);
+        $cron = new ReindexCron($this->config, $dispatcher, $logger, $repository);
 
         $this->config->method('isEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 1);
         $this->config->method('isCronEnabled')->willReturnCallback(static fn (?int $id = null): bool => $id === 2);
 
-        $orchestrator->expects(self::never())->method('reindexAll');
+        $dispatcher->expects(self::never())->method('dispatchAll');
 
         $cron->execute();
     }

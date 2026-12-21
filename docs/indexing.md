@@ -104,11 +104,11 @@ Each product batch loads category assignments, tier prices and review summaries 
 
 ### Queue and cron
 
-With **Use Message Queue** enabled, the Admin and Magento indexers publish to `typesense.reindex`. A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A partial update stays in one message.
+With **Use Message Queue** enabled, the Admin, the Magento indexers and the scheduled full rebuild publish to `typesense.reindex`. A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A partial update stays in one message.
 
 - `bin/magento indexer:reindex typesense_product` follows the Magento queue setting.
 - `bin/magento typesense:reindex --entity=product` runs directly, even with the queue enabled.
-- `typesense_reindex` runs a full rebuild directly when **Enable Cron Reindexing** is on. The default schedule is daily at 02:00.
+- `typesense_reindex` starts a full rebuild when **Enable Cron Reindexing** is on, and follows the Magento queue setting: with the queue enabled it publishes the rebuild, otherwise it runs it directly. The default schedule is daily at 02:00. The job has its own cron group, `typesense`, so a direct rebuild doesn't hold back the jobs of the `default` group. If you start cron groups one by one (`bin/magento cron:run --group=…`), add this group.
 
 Run `typesenseReindexConsumer` with Magento’s cron consumers runner or a process supervisor. To start one worker manually, use `bin/magento queue:consumers:start typesenseReindexConsumer`. For parallel workers, configure `multiple_processes` under `cron_consumers_runner` in `app/etc/env.php`. The queue uses Magento’s default connection, including AMQP, STOMP or the database according to the store configuration.
 

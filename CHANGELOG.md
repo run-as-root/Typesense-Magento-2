@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-21
+
+### Changed
+
+- With **Use Message Queue** enabled, the scheduled full rebuild (`typesense_reindex`) publishes one message per entity type and store view for `typesenseReindexConsumer`, like the Magento indexers do. Before, the cron process ran the whole rebuild itself. With the queue off, it still runs directly.
+- `typesense_reindex` runs in its own cron group, `typesense`. A direct rebuild no longer holds back the other jobs of the `default` group.
+
+### Upgrading
+
+- Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:upgrade` and, in production mode, `bin/magento setup:di:compile`. No reindex is required.
+- With the queue enabled, make sure `typesenseReindexConsumer` runs. Partial updates wait behind a queued rebuild, so run several consumer processes if the rebuild takes long.
+- If you start cron groups one by one (`bin/magento cron:run --group=…`), add the `typesense` group.
+
 ## [1.3.1] - 2026-12-18
 
 ### Fixed

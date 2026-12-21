@@ -6,14 +6,14 @@ namespace RunAsRoot\TypeSense\Cron;
 
 use Magento\Store\Api\StoreRepositoryInterface;
 use Psr\Log\LoggerInterface;
-use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Indexer\ReindexDispatcher;
 
 class ReindexCron
 {
     public function __construct(
         private readonly TypeSenseConfigInterface $config,
-        private readonly IndexerOrchestratorInterface $orchestrator,
+        private readonly ReindexDispatcher $dispatcher,
         private readonly LoggerInterface $logger,
         private readonly StoreRepositoryInterface $storeRepository,
     ) {
@@ -26,7 +26,7 @@ class ReindexCron
         }
 
         try {
-            $this->orchestrator->reindexAll();
+            $this->dispatcher->dispatchAll();
         } catch (\Exception $e) {
             $this->logger->error('TypeSense cron reindex failed: ' . $e->getMessage());
         }
@@ -38,7 +38,7 @@ class ReindexCron
             return true;
         }
 
-        // Settings may exist only at store-view scope; the orchestrator skips the disabled stores.
+        // Settings may exist only at store-view scope; disabled stores are skipped during the rebuild.
         $stores = $this->storeRepository->getList();
         foreach ($stores as $store) {
             if ($store->getCode() === 'admin') {
