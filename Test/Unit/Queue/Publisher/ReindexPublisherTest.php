@@ -14,7 +14,7 @@ final class ReindexPublisherTest extends TestCase
     {
         $queue = $this->createMock(PublisherInterface::class);
         $queue->expects(self::once())->method('publish')->with(
-            'typesense.reindex',
+            'typesense.reindex.product.partial',
             json_encode(['entity_type' => 'product', 'store_id' => null, 'entity_ids' => [3], 'attempt' => 0]),
         );
 
@@ -25,10 +25,39 @@ final class ReindexPublisherTest extends TestCase
     {
         $queue = $this->createMock(PublisherInterface::class);
         $queue->expects(self::once())->method('publish')->with(
-            'typesense.reindex',
+            'typesense.reindex.product.partial',
             json_encode(['entity_type' => 'product', 'store_id' => 1, 'entity_ids' => [3, 4], 'attempt' => 2]),
         );
 
         (new ReindexPublisher($queue))->publish('product', 1, ['3', 4], 2);
+    }
+
+    public function test_full_product_rebuild_has_its_own_topic(): void
+    {
+        $queue = $this->createMock(PublisherInterface::class);
+        $queue->expects(self::once())->method('publish')->with(
+            'typesense.reindex.product.full',
+            json_encode(['entity_type' => 'product', 'store_id' => 1, 'entity_ids' => [], 'attempt' => 0]),
+        );
+
+        (new ReindexPublisher($queue))->publish('product', 1);
+    }
+
+    public function test_other_entity_types_share_the_general_topic(): void
+    {
+        $topics = [];
+        $queue = $this->createStub(PublisherInterface::class);
+        $queue->method('publish')->willReturnCallback(
+            static function (string $topic) use (&$topics): void {
+                $topics[] = $topic;
+            },
+        );
+        $publisher = new ReindexPublisher($queue);
+
+        $publisher->publish('category', 1);
+        $publisher->publish('category', null, [8]);
+        $publisher->publish();
+
+        self::assertSame(['typesense.reindex', 'typesense.reindex', 'typesense.reindex'], $topics);
     }
 }

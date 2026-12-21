@@ -6,9 +6,18 @@ namespace RunAsRoot\TypeSense\Queue\Publisher;
 
 use Magento\Framework\MessageQueue\PublisherInterface;
 
+/**
+ * Product work has its own queues, so a full product rebuild and the partial product updates never wait for each
+ * other in line. Every other entity type shares the general queue.
+ */
 class ReindexPublisher
 {
+    public const PRODUCT_FULL_TOPIC = 'typesense.reindex.product.full';
+    public const PRODUCT_PARTIAL_TOPIC = 'typesense.reindex.product.partial';
+
     private const TOPIC = 'typesense.reindex';
+
+    private const PRODUCT_ENTITY_TYPE = 'product';
 
     public function __construct(
         private readonly PublisherInterface $publisher,
@@ -31,6 +40,18 @@ class ReindexPublisher
             'attempt' => $attempt,
         ]);
 
-        $this->publisher->publish(self::TOPIC, $message);
+        $this->publisher->publish($this->resolveTopic($entityType, $entityIds), $message);
+    }
+
+    /**
+     * @param int[] $entityIds
+     */
+    private function resolveTopic(?string $entityType, array $entityIds): string
+    {
+        if ($entityType !== self::PRODUCT_ENTITY_TYPE) {
+            return self::TOPIC;
+        }
+
+        return $entityIds === [] ? self::PRODUCT_FULL_TOPIC : self::PRODUCT_PARTIAL_TOPIC;
     }
 }

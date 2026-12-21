@@ -22,6 +22,8 @@ use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 
 class IndexerOrchestrator implements IndexerOrchestratorInterface
 {
+    private const LOCK_TIMEOUT = 300;
+
     public function __construct(
         private readonly EntityIndexerPool $indexerPool,
         private readonly ZeroDowntimeService $zeroDowntimeService,
@@ -100,9 +102,11 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     }
 
     /**
-     * Fully reindex one store view. A store that is not indexable is skipped.
+     * Reindex one store view: fully, or only the given entities. A store that is not indexable is skipped.
+     *
+     * @param int[] $entityIds Empty = full reindex
      */
-    public function reindexStore(string $entityType, int $storeId): void
+    public function reindexStore(string $entityType, int $storeId, array $entityIds = []): void
     {
         $indexer = $this->indexerPool->getIndexer($entityType);
 
@@ -122,7 +126,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         $storeCode = $store->getCode();
         $changedSchemas = [];
         try {
-            $schemaChanged = $this->guardedStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
+            $schemaChanged = $this->guardedStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
             if ($schemaChanged) {
                 $changedSchemas[] = $this->nameResolver->resolve($entityType, $storeCode, $storeId);
             }
@@ -131,8 +135,39 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             $this->logger->error($e->getMessage(), ['exception' => $e]);
             throw $e;
         } finally {
-            $this->schemaChangeHandler->handle($changedSchemas);
+            if ($entityIds === []) {
+                $this->schemaChangeHandler->handle($changedSchemas);
+            }
         }
+    }
+
+    /**
+     * Update the given entities in every store view that is not being fully rebuilt right now. A rebuild holds a
+     * store for minutes, so the caller gets the skipped stores back instead of waiting for each of them.
+     *
+     * @param int[] $entityIds
+     * @return int[] IDs of the store views that were skipped and still need the update
+     */
+    public function reindexIdleStores(string $entityType, array $entityIds): array
+    {
+        if (!$entityIds) {
+            throw new \InvalidArgumentException('An update of the idle stores requires entity IDs.');
+        }
+
+        $indexer = $this->indexerPool->getIndexer($entityType);
+        $busyStoreIds = [];
+
+        foreach ($this->storeResolver->getStores($entityType) as $store) {
+            $storeId = (int) $store->getId();
+            if ($this->lockManager->isLocked($this->rebuildMarkName($entityType, $storeId))) {
+                $busyStoreIds[] = $storeId;
+                continue;
+            }
+
+            $this->guardedStoreReindex($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
+        }
+
+        return $busyStoreIds;
     }
 
     /**
@@ -173,6 +208,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
 
     /**
      * Partial writes must read their documents after a pending swap. A timeout is a retryable failure.
+     * A full rebuild also marks the store, so an update of the idle stores can skip it without waiting.
      */
     private function guardedStoreReindex(
         EntityIndexerInterface $indexer,
@@ -182,15 +218,26 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         array $entityIds,
     ): bool {
         $lockName = "typesense_reindex_{$entityType}_{$storeId}";
-        if (!$this->lockManager->lock($lockName, 300)) {
+        if (!$this->lockManager->lock($lockName, self::LOCK_TIMEOUT)) {
             throw new \RuntimeException("Timed out waiting to update {$entityType} for store {$storeCode}");
         }
+
+        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
+        $marked = $entityIds === [] && $this->lockManager->lock($rebuildMarkName, 0);
 
         try {
             return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
         } finally {
+            if ($marked) {
+                $this->lockManager->unlock($rebuildMarkName);
+            }
             $this->lockManager->unlock($lockName);
         }
+    }
+
+    private function rebuildMarkName(string $entityType, int $storeId): string
+    {
+        return "typesense_rebuild_{$entityType}_{$storeId}";
     }
 
     private function runStoreReindex(

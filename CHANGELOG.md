@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-21
+
+### Changed
+
+- With **Use Message Queue** enabled, product work has its own queues and consumers: `typesense.reindex.product.full` with `typesenseProductFullReindexConsumer` for full product rebuilds, and `typesense.reindex.product.partial` with `typesenseProductPartialReindexConsumer` for partial product updates. A rebuild and the partial updates no longer wait for each other in one queue. `typesense.reindex` with `typesenseReindexConsumer` keeps every other entity type.
+- A queued partial update no longer waits for each store view that is being fully rebuilt. It updates the other store views at once and publishes a follow-up message for each store view in a rebuild, which waits for that store view only. Before, the update waited up to 300 seconds per store view in a rebuild and then started again for all of them.
+- `IndexerOrchestratorInterface::reindexStore()` takes optional entity IDs and then updates only these entities in the store view. `IndexerOrchestratorInterface::reindexIdleStores()` is new. The consumers call these two for partial updates instead of `reindex()`.
+- The queue line of the Admin dashboard and of `bin/magento typesense:product:check` covers the two product queues.
+
+### Upgrading
+
+- Run `composer require 'run-as-root/magento2-typesense:^1.4'`, then `bin/magento setup:upgrade` and, in production mode, `bin/magento setup:di:compile`. `setup:upgrade` creates the new queues. No reindex is required.
+- With the queue enabled, run `typesenseProductFullReindexConsumer` and `typesenseProductPartialReindexConsumer` next to `typesenseReindexConsumer`. If `cron_consumers_runner` lists its consumers in `app/etc/env.php`, add them there, and move a `multiple_processes` setting of `typesenseReindexConsumer` to the new consumers. Without them, product updates stay in the queue.
+- Messages published before the upgrade stay in `typesense.reindex`, and `typesenseReindexConsumer` still processes them.
+- A plugin on `IndexerOrchestratorInterface::reindex()` no longer sees queued partial updates. Add `reindexIdleStores()` and `reindexStore()` to it. An after plugin on `reindexIdleStores()` must return the result. A class that implements the interface needs the new method and the new parameter.
+
 ## [1.3.2] - 2026-12-21
 
 ### Changed

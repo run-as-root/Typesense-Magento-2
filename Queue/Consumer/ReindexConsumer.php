@@ -35,7 +35,9 @@ class ReindexConsumer
         $storeId = $data['store_id'] ?? 0;
 
         try {
-            if ($entityType && $storeId > 0 && $entityIds === []) {
+            if ($entityIds !== []) {
+                $this->update($entityType, $storeId, $entityIds, $data['attempt'] ?? 0);
+            } elseif ($entityType && $storeId > 0) {
                 $this->orchestrator->reindexStore($entityType, $storeId);
             } elseif ($entityType !== null) {
                 $this->orchestrator->reindex($entityType, $entityIds);
@@ -54,6 +56,25 @@ class ReindexConsumer
             if ($entityType && $entityIds !== []) {
                 $this->retry($entityType, $data, $entityIds);
             }
+        }
+    }
+
+    /**
+     * A message for one store waits for that store. A message for all stores updates the idle ones at once and
+     * leaves each store that is being fully rebuilt to a message of its own, so one rebuild never holds back the rest.
+     *
+     * @param int[] $entityIds
+     */
+    private function update(string $entityType, int $storeId, array $entityIds, int $attempt): void
+    {
+        if ($storeId > 0) {
+            $this->orchestrator->reindexStore($entityType, $storeId, $entityIds);
+
+            return;
+        }
+
+        foreach ($this->orchestrator->reindexIdleStores($entityType, $entityIds) as $busyStoreId) {
+            $this->publisher->publish($entityType, $busyStoreId, $entityIds, $attempt);
         }
     }
 

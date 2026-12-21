@@ -99,7 +99,7 @@ final class CatalogUpdatesTest extends TestCase
             $this->consumeOne('inventory.reservations.updateSalabilityStatus');
             if ($queuedExclusion) {
                 self::assertSame($qty < 0, $this->document($id) !== null, 'The worker has not run yet.');
-                $this->consumeOne('typesenseReindexConsumer');
+                $this->consumeOne('typesenseProductPartialReindexConsumer');
             }
             if ($queuedExclusion && $qty < 0) {
                 self::assertNull($this->document($id));
@@ -135,14 +135,14 @@ final class CatalogUpdatesTest extends TestCase
             $sourceItem->setQuantity(0);
             $sourceItem->setStatus(0);
             $save->execute([$sourceItem]);
-            $this->consumeOne('typesenseReindexConsumer');
+            $this->consumeOne('typesenseProductPartialReindexConsumer');
             self::assertNull($this->document($id));
 
             $sourceItem->setQuantity($quantity);
             $sourceItem->setStatus($status);
             $save->execute([$sourceItem]);
             $restored = true;
-            $this->consumeOne('typesenseReindexConsumer');
+            $this->consumeOne('typesenseProductPartialReindexConsumer');
             self::assertTrue($this->document($id)['in_stock']);
         } finally {
             if (!$restored) {
@@ -198,11 +198,11 @@ final class CatalogUpdatesTest extends TestCase
         $id = (string) $product->getId();
         $product->setName('Queued Bag');
         $this->products->save($product);
-        $this->consumeOne('typesenseReindexConsumer');
+        $this->consumeOne('typesenseProductPartialReindexConsumer');
         self::assertSame('Queued Bag', $this->document($id)['name']);
 
         $this->objects->get(Action::class)->updateAttributes([(int) $id], ['price' => 25], 0);
-        $this->consumeOne('typesenseReindexConsumer');
+        $this->consumeOne('typesenseProductPartialReindexConsumer');
         self::assertSame(25.0, (float) $this->document($id)['final_price']);
     }
 

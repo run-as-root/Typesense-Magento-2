@@ -5,4 +5,12 @@
               queue="typesense.reindex"
               handler="RunAsRoot\TypeSense\Queue\Consumer\ReindexConsumer::process"
               maxMessages="100"/>
+    <consumer name="typesenseProductFullReindexConsumer"
+              queue="typesense.reindex.product.full"
+              handler="RunAsRoot\TypeSense\Queue\Consumer\ReindexConsumer::process"
+              maxMessages="100"/>
+    <consumer name="typesenseProductPartialReindexConsumer"
+              queue="typesense.reindex.product.partial"
+              handler="RunAsRoot\TypeSense\Queue\Consumer\ReindexConsumer::process"
+              maxMessages="100"/>
 </config>
