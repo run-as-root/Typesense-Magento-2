@@ -7,6 +7,7 @@ namespace RunAsRoot\TypeSense\Queue\Consumer;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool;
+use RunAsRoot\TypeSense\Model\Indexer\StoreRebuildingException;
 use RunAsRoot\TypeSense\Queue\Publisher\ReindexPublisher;
 
 class ReindexConsumer
@@ -36,7 +37,7 @@ class ReindexConsumer
 
         try {
             if ($entityIds !== []) {
-                $this->update($entityType, $storeId, $entityIds, $data['attempt'] ?? 0);
+                $this->update($entityType, $storeId, $entityIds);
             } elseif ($entityType && $storeId > 0) {
                 $this->orchestrator->reindexStore($entityType, $storeId);
             } elseif ($entityType !== null) {
@@ -44,6 +45,9 @@ class ReindexConsumer
             } else {
                 $this->orchestrator->reindexAll();
             }
+        } catch (StoreRebuildingException) {
+            // Not a failed attempt: the follow-up waits again, behind the other follow-ups.
+            $this->publisher->publish($entityType, $storeId, $entityIds, $data['attempt'] ?? 0);
         } catch (\Throwable $e) {
             $this->logger->error('TypeSense queue reindex failed: ' . $e->getMessage(), [
                 'entity_type' => $entityType,
@@ -60,21 +64,22 @@ class ReindexConsumer
     }
 
     /**
-     * A message for one store waits for that store. A message for all stores updates the idle ones at once and
-     * leaves each store that is being fully rebuilt to a message of its own, so one rebuild never holds back the rest.
+     * A message for all stores updates the free ones at once and leaves each busy store, above all one in a full
+     * rebuild, to a follow-up message of its own. A follow-up names its store and waits for it, in a queue of its
+     * own, so no rebuild holds back the updates of the other stores.
      *
      * @param int[] $entityIds
      */
-    private function update(string $entityType, int $storeId, array $entityIds, int $attempt): void
+    private function update(string $entityType, int $storeId, array $entityIds): void
     {
         if ($storeId > 0) {
-            $this->orchestrator->reindexStore($entityType, $storeId, $entityIds);
+            $this->orchestrator->reindexStoreEntities($entityType, $storeId, $entityIds);
 
             return;
         }
 
         foreach ($this->orchestrator->reindexIdleStores($entityType, $entityIds) as $busyStoreId) {
-            $this->publisher->publish($entityType, $busyStoreId, $entityIds, $attempt);
+            $this->publisher->publish($entityType, $busyStoreId, $entityIds);
         }
     }
 

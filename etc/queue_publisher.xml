@@ -4,4 +4,5 @@
     <publisher topic="typesense.reindex"/>
     <publisher topic="typesense.reindex.product.full"/>
     <publisher topic="typesense.reindex.product.partial"/>
+    <publisher topic="typesense.reindex.follow_up"/>
 </config>

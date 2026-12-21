@@ -12,6 +12,7 @@ final class QueueXmlTest extends TestCase
         'typesense.reindex' => 'typesenseReindexConsumer',
         'typesense.reindex.product.full' => 'typesenseProductFullReindexConsumer',
         'typesense.reindex.product.partial' => 'typesenseProductPartialReindexConsumer',
+        'typesense.reindex.follow_up' => 'typesenseFollowUpReindexConsumer',
     ];
 
     public function test_every_topic_is_declared(): void
@@ -51,6 +52,7 @@ final class QueueXmlTest extends TestCase
     public function test_every_topic_is_bound_to_its_queue_on_the_default_exchange_and_connection(): void
     {
         $xml = $this->load('queue_topology.xml');
+        self::assertCount(count(self::CONSUMERS), $xml->xpath('//binding'));
 
         foreach (array_keys(self::CONSUMERS) as $topic) {
             $exchanges = $xml->xpath("//exchange[binding[@topic=\"{$topic}\"][@destination=\"{$topic}\"]]");

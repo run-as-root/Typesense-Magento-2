@@ -13,4 +13,8 @@
               queue="typesense.reindex.product.partial"
               handler="RunAsRoot\TypeSense\Queue\Consumer\ReindexConsumer::process"
               maxMessages="100"/>
+    <consumer name="typesenseFollowUpReindexConsumer"
+              queue="typesense.reindex.follow_up"
+              handler="RunAsRoot\TypeSense\Queue\Consumer\ReindexConsumer::process"
+              maxMessages="100"/>
 </config>

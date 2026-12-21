@@ -22,7 +22,7 @@ Run commands from the Magento root. The module indexes an entity for a store vie
 
 ## Checking and repairing products
 
-The Admin dashboard and `bin/magento typesense:product:check` show each store’s endpoint, alias, live collection, document count and most recent successful full import in UTC. A dash means no import was recorded for the current target, for example after rollback. For database queues, the pending count and oldest update cover the two product queues and all stores. Check `typesense.reindex.product.full` and `typesense.reindex.product.partial` on the broker for external queues.
+The Admin dashboard and `bin/magento typesense:product:check` show each store’s endpoint, alias, live collection, document count and most recent successful full import in UTC. A dash means no import was recorded for the current target, for example after rollback. For database queues, the pending count and oldest update cover the two product queues, the follow-up queue and all stores. Check `typesense.reindex.product.full`, `typesense.reindex.product.partial` and `typesense.reindex.follow_up` on the broker for external queues.
 
 ```bash
 bin/magento typesense:product:check --store=de --sku=BAG-1 --sku=BAG-2
@@ -104,21 +104,24 @@ Each product batch loads category assignments, tier prices and review summaries 
 
 ### Queue and cron
 
-With **Use Message Queue** enabled, the Admin, the Magento indexers and the scheduled full rebuild publish their work. Product work has its own queues, so a full product rebuild and the partial product updates never wait for each other in line:
+With **Use Message Queue** enabled, the Admin, the Magento indexers and the scheduled full rebuild publish their work. Product work has its own queues, so a full product rebuild and the partial product updates don't wait for each other in line:
 
 | Queue | Consumer | Work |
 |---|---|---|
 | `typesense.reindex.product.full` | `typesenseProductFullReindexConsumer` | Full product rebuilds |
 | `typesense.reindex.product.partial` | `typesenseProductPartialReindexConsumer` | Partial product updates |
 | `typesense.reindex` | `typesenseReindexConsumer` | Every other entity type, full and partial |
+| `typesense.reindex.follow_up` | `typesenseFollowUpReindexConsumer` | Updates of one store view that had to wait, for every entity type |
 
-A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A partial update is one message for all store views. Its consumer updates every store view that is not being fully rebuilt at that moment and publishes a follow-up message for each one that is. The follow-up waits for that store view only, so a rebuild holds back the updates of one store view and not of all of them.
+A full rebuild publishes one message per indexable store view, so multiple workers can process different views in parallel. A message without an entity type, which only a custom publisher sends, rebuilds every entity type from `typesense.reindex`, products included.
+
+A partial update is one message for all store views. Its consumer updates every store view that is free. A store view is busy while it is fully rebuilt, or when another update holds it for more than 5 seconds. For each busy store view the consumer publishes a follow-up message to `typesense.reindex.follow_up`. The follow-up waits for that store view only, so a rebuild delays the updates of its own store view and not of the others. A store view still gets an update only after its rebuild has finished.
 
 - `bin/magento indexer:reindex typesense_product` follows the Magento queue setting.
 - `bin/magento typesense:reindex --entity=product` runs directly, even with the queue enabled.
 - `typesense_reindex` starts a full rebuild when **Enable Cron Reindexing** is on, and follows the Magento queue setting: with the queue enabled it publishes the rebuild, otherwise it runs it directly. The default schedule is daily at 02:00. The job has its own cron group, `typesense`, so a direct rebuild doesn't hold back the jobs of the `default` group. If you start cron groups one by one (`bin/magento cron:run --group=…`), add this group.
 
-Run all three consumers with Magento’s cron consumers runner or a process supervisor. If `cron_consumers_runner` lists its consumers in `app/etc/env.php`, add all three. To start one worker manually, use `bin/magento queue:consumers:start typesenseProductPartialReindexConsumer`. For parallel workers, configure `multiple_processes` under `cron_consumers_runner`:
+Run all four consumers with Magento’s cron consumers runner or a process supervisor. If `cron_consumers_runner` lists its consumers in `app/etc/env.php`, add all four. To start one worker manually, use `bin/magento queue:consumers:start typesenseProductPartialReindexConsumer`. For parallel workers, configure `multiple_processes` under `cron_consumers_runner`:
 
 ```php
 'cron_consumers_runner' => [
@@ -129,9 +132,9 @@ Run all three consumers with Magento’s cron consumers runner or a process supe
 ],
 ```
 
-Several `typesenseProductFullReindexConsumer` processes rebuild several store views at the same time. The queues use Magento’s default connection, including AMQP, STOMP or the database according to the store configuration.
+Several `typesenseProductFullReindexConsumer` processes rebuild several store views at the same time. The queues use Magento’s default connection, including AMQP, STOMP or the database according to the store configuration. `bin/magento setup:upgrade` creates the queues. Run it after every upgrade of the module, also when `setup:db:status` reports no change: a message published to a queue that doesn't exist is lost.
 
-The consumers share one handler. It discards malformed messages and logs the error without the payload. Custom publishers should use `ReindexPublisher`. Only an explicit null `entity_type` with no store or IDs requests all entities. A partial failure gets up to five attempts in total. Full rebuilds are never automatically retried.
+The consumers share one handler. It discards malformed messages and logs the error without the payload. Custom publishers should use `ReindexPublisher`. Only an explicit null `entity_type` with no store or IDs requests all entities. A message with a store and entity IDs updates that store view only. A partial failure gets up to five attempts in total; a follow-up has its own five. Waiting for a running rebuild is not a failed attempt: after 300 seconds the follow-up goes back to the end of its queue. Full rebuilds are never automatically retried.
 
 ## Synonyms
 

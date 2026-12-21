@@ -17,7 +17,11 @@ use Typesense\Exceptions\ObjectNotFound;
 
 class IndexStatus implements ArgumentInterface
 {
-    private const PRODUCT_QUEUES = [ReindexPublisher::PRODUCT_FULL_TOPIC, ReindexPublisher::PRODUCT_PARTIAL_TOPIC];
+    private const PRODUCT_QUEUES = [
+        ReindexPublisher::PRODUCT_FULL_TOPIC,
+        ReindexPublisher::PRODUCT_PARTIAL_TOPIC,
+        ReindexPublisher::FOLLOW_UP_TOPIC,
+    ];
 
     public function __construct(
         private readonly StoreRepositoryInterface $stores,
@@ -79,7 +83,7 @@ class IndexStatus implements ArgumentInterface
 
         $connection = $this->transport->getConnection();
         if ($connection !== 'db') {
-            return 'External broker · check ' . implode(' and ', self::PRODUCT_QUEUES);
+            return 'External broker · check ' . implode(', ', self::PRODUCT_QUEUES);
         }
 
         try {

@@ -28,6 +28,7 @@ use RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool;
 use RunAsRoot\TypeSense\Model\Indexer\IndexableStoreResolver;
 use RunAsRoot\TypeSense\Model\Indexer\IndexerOrchestrator;
 use RunAsRoot\TypeSense\Model\Indexer\SchemaChangeHandler;
+use RunAsRoot\TypeSense\Model\Indexer\StoreRebuildingException;
 
 final class IndexerOrchestratorTest extends TestCase
 {
@@ -767,11 +768,65 @@ final class IndexerOrchestratorTest extends TestCase
 
         try {
             $this->buildSut()->reindexStore('product', 3);
-            self::fail('The failed import must be rethrown.');
+            $thrown = null;
         } catch (\RuntimeException $exception) {
-            self::assertSame('import failed', $exception->getMessage());
+            $thrown = $exception;
         }
 
+        self::assertSame('import failed', $thrown?->getMessage());
+        self::assertSame(['typesense_rebuild_product_3', 'typesense_reindex_product_3'], $unlocked->getArrayCopy());
+    }
+
+    public function test_store_lock_is_released_when_taking_the_rebuild_mark_fails(): void
+    {
+        $this->lockManager = $this->createStub(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturnCallback(
+            static function (string $name): bool {
+                if ($name === 'typesense_rebuild_product_3') {
+                    throw new \RuntimeException('lock backend down');
+                }
+
+                return true;
+            },
+        );
+        $unlocked = $this->recordUnlockedNames();
+
+        try {
+            $this->buildSut()->reindexStore('product', 3);
+            $thrown = null;
+        } catch (\RuntimeException $exception) {
+            $thrown = $exception;
+        }
+
+        self::assertSame('lock backend down', $thrown?->getMessage());
+        self::assertSame(['typesense_reindex_product_3'], $unlocked->getArrayCopy());
+    }
+
+    public function test_store_lock_is_released_when_releasing_the_rebuild_mark_fails(): void
+    {
+        $unlocked = new \ArrayObject();
+        $this->lockManager->method('unlock')->willReturnCallback(
+            static function (string $name) use ($unlocked): bool {
+                $unlocked->append($name);
+                if ($name === 'typesense_rebuild_product_3') {
+                    throw new \RuntimeException('lock backend down');
+                }
+
+                return true;
+            },
+        );
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->zeroDowntimeService->method('startReindex')->willReturn('rar_product_de_v2');
+        $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
+
+        try {
+            $this->buildSut()->reindexStore('product', 3);
+            $thrown = null;
+        } catch (\RuntimeException $exception) {
+            $thrown = $exception;
+        }
+
+        self::assertSame('lock backend down', $thrown?->getMessage());
         self::assertSame(['typesense_rebuild_product_3', 'typesense_reindex_product_3'], $unlocked->getArrayCopy());
     }
 
@@ -818,6 +873,7 @@ final class IndexerOrchestratorTest extends TestCase
         $this->lockManager = $this->createMock(LockManagerInterface::class);
         $this->lockManager->expects(self::once())->method('lock')->with('typesense_reindex_product_3', 300)->willReturn(true);
         $this->lockManager->expects(self::once())->method('unlock')->with('typesense_reindex_product_3');
+        $this->lockManager->expects(self::never())->method('isLocked');
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
         $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->batchImportService->method('import')->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
@@ -825,7 +881,7 @@ final class IndexerOrchestratorTest extends TestCase
         $this->buildSut()->reindex('product', [5]);
     }
 
-    public function test_reindex_store_updates_the_given_entities_in_that_store_only(): void
+    public function test_store_entities_update_writes_the_given_entities_in_that_store_only(): void
     {
         $this->useTwoStores();
         $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
@@ -839,20 +895,58 @@ final class IndexerOrchestratorTest extends TestCase
         $this->schemaChangeHandler = $this->createMock(SchemaChangeHandler::class);
         $this->schemaChangeHandler->expects(self::never())->method('handle');
 
-        $this->buildSut()->reindexStore('product', 4, [5]);
+        $this->buildSut()->reindexStoreEntities('product', 4, [5]);
     }
 
-    public function test_partial_update_of_one_store_waits_for_the_store_rebuild_lock(): void
+    public function test_store_entities_update_that_timed_out_on_a_running_rebuild_says_so(): void
     {
         $this->lockManager = $this->createMock(LockManagerInterface::class);
         $this->lockManager->expects(self::once())->method('lock')->with('typesense_reindex_product_3', 300)->willReturn(false);
+        $this->lockManager->method('isLocked')->with('typesense_rebuild_product_3')->willReturn(true);
         $this->lockManager->expects(self::never())->method('unlock');
         $this->batchImportService = $this->createMock(BatchImportService::class);
         $this->batchImportService->expects(self::never())->method('import');
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(StoreRebuildingException::class);
         $this->expectExceptionMessage('Timed out waiting to update product');
 
-        $this->buildSut()->reindexStore('product', 3, [5]);
+        $this->buildSut()->reindexStoreEntities('product', 3, [5]);
+    }
+
+    public function test_store_entities_update_that_timed_out_without_a_rebuild_is_a_plain_failure(): void
+    {
+        $this->lockManager = $this->createStub(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturn(false);
+        $this->lockManager->method('isLocked')->willReturn(false);
+
+        try {
+            $this->buildSut()->reindexStoreEntities('product', 3, [5]);
+            $thrown = null;
+        } catch (\RuntimeException $exception) {
+            $thrown = $exception;
+        }
+
+        self::assertNotNull($thrown);
+        self::assertNotInstanceOf(StoreRebuildingException::class, $thrown);
+        self::assertStringContainsString('Timed out waiting to update product', $thrown->getMessage());
+    }
+
+    public function test_store_entities_update_skips_a_store_that_is_not_indexable(): void
+    {
+        $this->batchImportService = $this->createMock(BatchImportService::class);
+        $this->batchImportService->expects(self::never())->method('import');
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->expects(self::never())->method('lock');
+
+        $this->buildSut()->reindexStoreEntities('product', 99, [5]);
+    }
+
+    public function test_store_entities_update_never_starts_a_full_rebuild(): void
+    {
+        $this->zeroDowntimeService = $this->createMock(ZeroDowntimeService::class);
+        $this->zeroDowntimeService->expects(self::never())->method('startReindex');
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->buildSut()->reindexStoreEntities('product', 3, []);
     }
 
     public function test_idle_stores_update_skips_a_store_that_is_being_rebuilt(): void
@@ -881,21 +975,46 @@ final class IndexerOrchestratorTest extends TestCase
         $busyStoreIds = $this->buildSut()->reindexIdleStores('product', [5]);
 
         self::assertSame([3], $busyStoreIds);
-        self::assertSame([['typesense_reindex_product_4', 300]], $locked);
+        self::assertSame([['typesense_reindex_product_4', 5]], $locked);
         self::assertSame(['typesense_reindex_product_4'], $unlocked->getArrayCopy());
     }
 
-    public function test_idle_stores_update_waits_for_another_partial_update_of_the_store(): void
+    public function test_idle_stores_update_gives_up_a_store_it_cannot_lock_within_seconds(): void
     {
-        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->useTwoStores();
+        $this->lockManager = $this->createStub(LockManagerInterface::class);
         $this->lockManager->method('isLocked')->willReturn(false);
-        $this->lockManager->expects(self::once())->method('lock')->with('typesense_reindex_product_3', 300)->willReturn(false);
+        $this->lockManager->method('lock')->willReturnCallback(
+            static fn (string $name): bool => $name !== 'typesense_reindex_product_4',
+        );
+        $unlocked = $this->recordUnlockedNames();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->aliasManager->method('aliasExists')->willReturn(true);
         $this->batchImportService = $this->createMock(BatchImportService::class);
-        $this->batchImportService->expects(self::never())->method('import');
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Timed out waiting to update product');
+        $this->batchImportService->expects(self::once())->method('import')
+            ->with('rar_product_de', self::anything(), 3)
+            ->willReturn(['success' => 1, 'failed' => 0, 'total' => 1]);
 
-        $this->buildSut()->reindexIdleStores('product', [5]);
+        self::assertSame([4], $this->buildSut()->reindexIdleStores('product', [5]));
+        self::assertSame(['typesense_reindex_product_3'], $unlocked->getArrayCopy());
+    }
+
+    public function test_idle_stores_update_releases_the_lock_after_a_failed_import(): void
+    {
+        $unlocked = $this->recordUnlockedNames();
+        $this->config->method('isZeroDowntimeEnabled')->willReturn(true);
+        $this->aliasManager->method('aliasExists')->willReturn(true);
+        $this->batchImportService->method('import')->willThrowException(new \RuntimeException('import failed'));
+
+        try {
+            $this->buildSut()->reindexIdleStores('product', [5]);
+            $thrown = null;
+        } catch (\RuntimeException $exception) {
+            $thrown = $exception;
+        }
+
+        self::assertSame('import failed', $thrown?->getMessage());
+        self::assertSame(['typesense_reindex_product_3'], $unlocked->getArrayCopy());
     }
 
     public function test_idle_stores_update_reports_no_store_when_all_were_free(): void
@@ -953,12 +1072,22 @@ final class IndexerOrchestratorTest extends TestCase
     public function test_full_provisioning_of_a_self_maintained_entity_takes_the_lock(): void
     {
         $indexer = $this->useSelfMaintainedIndexer();
+        $locked = [];
+        $this->lockManager = $this->createStub(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturnCallback(
+            static function (string $name, int $timeout) use (&$locked): bool {
+                $locked[] = [$name, $timeout];
+
+                return true;
+            },
+        );
         $unlocked = $this->recordUnlockedNames();
 
         $indexer->expects(self::once())->method('provision')->with(3, 'de');
 
         $this->buildSut()->reindexStore('product', 3);
 
+        self::assertSame([['typesense_reindex_product_3', 300], ['typesense_rebuild_product_3', 0]], $locked);
         self::assertSame(['typesense_rebuild_product_3', 'typesense_reindex_product_3'], $unlocked->getArrayCopy());
     }
 

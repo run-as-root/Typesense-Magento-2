@@ -7,6 +7,7 @@ namespace RunAsRoot\TypeSense\Model\Indexer;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\State;
 use Magento\Framework\Lock\LockManagerInterface;
+use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\App\Emulation;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\AliasManagerInterface;
@@ -23,6 +24,9 @@ use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 class IndexerOrchestrator implements IndexerOrchestratorInterface
 {
     private const LOCK_TIMEOUT = 300;
+
+    /** Seconds: enough for another partial update of the store view to finish. */
+    private const IDLE_STORE_LOCK_TIMEOUT = 5;
 
     public function __construct(
         private readonly EntityIndexerPool $indexerPool,
@@ -102,31 +106,21 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     }
 
     /**
-     * Reindex one store view: fully, or only the given entities. A store that is not indexable is skipped.
-     *
-     * @param int[] $entityIds Empty = full reindex
+     * Fully reindex one store view. A store that is not indexable is skipped.
      */
-    public function reindexStore(string $entityType, int $storeId, array $entityIds = []): void
+    public function reindexStore(string $entityType, int $storeId): void
     {
         $indexer = $this->indexerPool->getIndexer($entityType);
-
-        $store = null;
-        foreach ($this->storeResolver->getStores($entityType) as $indexableStore) {
-            if ((int) $indexableStore->getId() === $storeId) {
-                $store = $indexableStore;
-                break;
-            }
-        }
-
+        $store = $this->findIndexableStore($entityType, $storeId);
         if ($store === null) {
-            $this->logger->info("Skipping {$entityType} for store ID {$storeId}: store is not indexable");
             return;
         }
 
         $storeCode = $store->getCode();
         $changedSchemas = [];
+
         try {
-            $schemaChanged = $this->guardedStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+            $schemaChanged = $this->guardedStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
             if ($schemaChanged) {
                 $changedSchemas[] = $this->nameResolver->resolve($entityType, $storeCode, $storeId);
             }
@@ -135,15 +129,34 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             $this->logger->error($e->getMessage(), ['exception' => $e]);
             throw $e;
         } finally {
-            if ($entityIds === []) {
-                $this->schemaChangeHandler->handle($changedSchemas);
-            }
+            $this->schemaChangeHandler->handle($changedSchemas);
         }
     }
 
     /**
-     * Update the given entities in every store view that is not being fully rebuilt right now. A rebuild holds a
-     * store for minutes, so the caller gets the skipped stores back instead of waiting for each of them.
+     * Update the given entities in one store view, waiting for a reindex of that store view to finish.
+     * A store that is not indexable is skipped.
+     *
+     * @param int[] $entityIds
+     */
+    public function reindexStoreEntities(string $entityType, int $storeId, array $entityIds): void
+    {
+        if (!$entityIds) {
+            throw new \InvalidArgumentException('An update of one store requires entity IDs.');
+        }
+
+        $indexer = $this->indexerPool->getIndexer($entityType);
+        $store = $this->findIndexableStore($entityType, $storeId);
+        if ($store === null) {
+            return;
+        }
+
+        $this->guardedStoreReindex($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
+    }
+
+    /**
+     * Update the given entities in every store view that is free, without waiting for the others. A full rebuild
+     * holds a store for minutes, so the caller gets the skipped stores back instead of waiting for each of them.
      *
      * @param int[] $entityIds
      * @return int[] IDs of the store views that were skipped and still need the update
@@ -159,15 +172,37 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
 
         foreach ($this->storeResolver->getStores($entityType) as $store) {
             $storeId = (int) $store->getId();
-            if ($this->lockManager->isLocked($this->rebuildMarkName($entityType, $storeId))) {
+            $lockName = $this->lockName($entityType, $storeId);
+            // The mark saves the wait for a rebuild that is known to run; the short timeout covers a rebuild
+            // that is about to start and another update that takes long.
+            if ($this->lockManager->isLocked($this->rebuildMarkName($entityType, $storeId))
+                || !$this->lockManager->lock($lockName, self::IDLE_STORE_LOCK_TIMEOUT)
+            ) {
                 $busyStoreIds[] = $storeId;
                 continue;
             }
 
-            $this->guardedStoreReindex($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
+            try {
+                $this->runStoreReindex($indexer, $entityType, $store->getCode(), $storeId, $entityIds);
+            } finally {
+                $this->lockManager->unlock($lockName);
+            }
         }
 
         return $busyStoreIds;
+    }
+
+    private function findIndexableStore(string $entityType, int $storeId): ?StoreInterface
+    {
+        foreach ($this->storeResolver->getStores($entityType) as $indexableStore) {
+            if ((int) $indexableStore->getId() === $storeId) {
+                return $indexableStore;
+            }
+        }
+
+        $this->logger->info("Skipping {$entityType} for store ID {$storeId}: store is not indexable");
+
+        return null;
     }
 
     /**
@@ -217,22 +252,50 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         int $storeId,
         array $entityIds,
     ): bool {
-        $lockName = "typesense_reindex_{$entityType}_{$storeId}";
+        $lockName = $this->lockName($entityType, $storeId);
+        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
         if (!$this->lockManager->lock($lockName, self::LOCK_TIMEOUT)) {
-            throw new \RuntimeException("Timed out waiting to update {$entityType} for store {$storeCode}");
+            $message = "Timed out waiting to update {$entityType} for store {$storeCode}";
+            if ($entityIds !== [] && $this->lockManager->isLocked($rebuildMarkName)) {
+                throw new StoreRebuildingException($message);
+            }
+
+            throw new \RuntimeException($message);
         }
 
-        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
-        $marked = $entityIds === [] && $this->lockManager->lock($rebuildMarkName, 0);
+        try {
+            if ($entityIds !== []) {
+                return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+            }
+
+            return $this->runMarkedStoreRebuild($indexer, $entityType, $storeCode, $storeId, $rebuildMarkName);
+        } finally {
+            $this->lockManager->unlock($lockName);
+        }
+    }
+
+    private function runMarkedStoreRebuild(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        string $rebuildMarkName,
+    ): bool {
+        // The mark only saves other processes a wait, so a rebuild also runs without it.
+        $marked = $this->lockManager->lock($rebuildMarkName, 0);
 
         try {
-            return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+            return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
         } finally {
             if ($marked) {
                 $this->lockManager->unlock($rebuildMarkName);
             }
-            $this->lockManager->unlock($lockName);
         }
+    }
+
+    private function lockName(string $entityType, int $storeId): string
+    {
+        return "typesense_reindex_{$entityType}_{$storeId}";
     }
 
     private function rebuildMarkName(string $entityType, int $storeId): string

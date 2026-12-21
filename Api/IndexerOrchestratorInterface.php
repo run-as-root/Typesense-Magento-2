@@ -14,14 +14,21 @@ interface IndexerOrchestratorInterface
     public function reindex(string $entityType, array $entityIds = []): void;
 
     /**
-     * Reindex one store view: fully, or only the given entities. A store that is not indexable is skipped.
-     *
-     * @param int[] $entityIds Empty = full reindex
+     * Fully reindex one store view. A store that is not indexable is skipped.
      */
-    public function reindexStore(string $entityType, int $storeId, array $entityIds = []): void;
+    public function reindexStore(string $entityType, int $storeId): void;
 
     /**
-     * Update the given entities in every store view that is not being fully rebuilt right now.
+     * Update the given entities in one store view, waiting for a reindex of that store view to finish.
+     * A store that is not indexable is skipped.
+     *
+     * @param int[] $entityIds
+     * @throws \RunAsRoot\TypeSense\Model\Indexer\StoreRebuildingException when a full rebuild still held the store
+     */
+    public function reindexStoreEntities(string $entityType, int $storeId, array $entityIds): void;
+
+    /**
+     * Update the given entities in every store view that is free, without waiting for the others.
      *
      * @param int[] $entityIds
      * @return int[] IDs of the store views that were skipped and still need the update

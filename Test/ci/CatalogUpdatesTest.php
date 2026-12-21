@@ -15,6 +15,7 @@ use Magento\Framework\App\Config;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\App\State;
 use Magento\Framework\Indexer\IndexerRegistry;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfig;
 use Magento\Framework\MessageQueue\ConsumerFactory;
 use Magento\Framework\MessageQueue\QueueRepository;
@@ -204,6 +205,31 @@ final class CatalogUpdatesTest extends TestCase
         $this->objects->get(Action::class)->updateAttributes([(int) $id], ['price' => 25], 0);
         $this->consumeOne('typesenseProductPartialReindexConsumer');
         self::assertSame(25.0, (float) $this->document($id)['final_price']);
+    }
+
+    public function testAnUpdateDuringARebuildWaitsInTheFollowUpQueue(): void
+    {
+        $indexers = $this->objects->get(IndexerRegistry::class);
+        $indexers->get('catalog_product_price')->setScheduled(false);
+        $indexers->get('typesense_product')->setScheduled(false);
+        $this->enableOptions('queue_enabled');
+        $locks = $this->objects->get(LockManagerInterface::class);
+        $product = $this->products->get('TEST-Sage');
+        $id = (string) $product->getId();
+        $nameBefore = $this->document($id)['name'];
+
+        self::assertTrue($locks->lock('typesense_rebuild_product_1', 0));
+        try {
+            $product->setName('Bag After Rebuild');
+            $this->products->save($product);
+            $this->consumeOne('typesenseProductPartialReindexConsumer');
+            self::assertSame($nameBefore, $this->document($id)['name'], 'The store in a rebuild must not be written.');
+        } finally {
+            $locks->unlock('typesense_rebuild_product_1');
+        }
+
+        $this->consumeOne('typesenseFollowUpReindexConsumer');
+        self::assertSame('Bag After Rebuild', $this->document($id)['name']);
     }
 
     public static function indexerModes(): iterable
