@@ -2,4 +2,6 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Communication/etc/communication.xsd">
     <topic name="typesense.reindex" request="string"/>
+    <topic name="typesense.reindex.product.full" request="string"/>
+    <topic name="typesense.reindex.product.partial" request="string"/>
 </config>

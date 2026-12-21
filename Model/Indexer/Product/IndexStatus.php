@@ -12,10 +12,16 @@ use Magento\Store\Api\StoreRepositoryInterface;
 use RunAsRoot\TypeSense\Api\CollectionManagerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Queue\Publisher\ReindexPublisher;
 use Typesense\Exceptions\ObjectNotFound;
 
 class IndexStatus implements ArgumentInterface
 {
+    private const PRODUCT_QUEUES = [
+        ReindexPublisher::PRODUCT_FULL_TOPIC,
+        ReindexPublisher::PRODUCT_PARTIAL_TOPIC,
+    ];
+
     public function __construct(
         private readonly StoreRepositoryInterface $stores,
         private readonly TypeSenseConfigInterface $config,
@@ -76,7 +82,7 @@ class IndexStatus implements ArgumentInterface
 
         $connection = $this->transport->getConnection();
         if ($connection !== 'db') {
-            return 'External broker · check typesense.reindex';
+            return 'External broker · check ' . implode(', ', self::PRODUCT_QUEUES);
         }
 
         try {
@@ -85,7 +91,7 @@ class IndexStatus implements ArgumentInterface
                 ['s' => $this->resource->getTableName('queue_message_status')],
                 ['pending' => 'COUNT(*)', 'oldest' => 'MIN(s.updated_at)'],
             )->joinInner(['q' => $this->resource->getTableName('queue')], 's.queue_id = q.id', [])
-                ->where('q.name = ?', 'typesense.reindex')
+                ->where('q.name IN (?)', self::PRODUCT_QUEUES)
                 ->where('s.status IN (?)', [
                     QueueManagement::MESSAGE_STATUS_NEW,
                     QueueManagement::MESSAGE_STATUS_IN_PROGRESS,

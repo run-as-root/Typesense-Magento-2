@@ -22,6 +22,19 @@ use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 
 class IndexerOrchestrator implements IndexerOrchestratorInterface
 {
+    private const LOCK_TIMEOUT = 300;
+
+    /** Seconds an update waits for the store view before it looks for a rebuild again. */
+    private const LOCK_WAIT_SLICE = 5;
+
+    /** Seconds: another process that checks the mark can hold it for a moment. */
+    private const REBUILD_MARK_TIMEOUT = 2;
+
+    private const PENDING_UPDATE_BATCH_SIZE = 500;
+
+    /** A partial update holds the store view without a mark, so it takes over only a little of what is noted. */
+    private const PENDING_UPDATE_BATCHES_PER_UPDATE = 1;
+
     public function __construct(
         private readonly EntityIndexerPool $indexerPool,
         private readonly ZeroDowntimeService $zeroDowntimeService,
@@ -38,6 +51,7 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         private readonly State $appState,
         private readonly LockManagerInterface $lockManager,
         private readonly Product\ImportHistory $importHistory,
+        private readonly PendingUpdates $pendingUpdates,
     ) {
     }
 
@@ -172,7 +186,8 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     }
 
     /**
-     * Partial writes must read their documents after a pending swap. A timeout is a retryable failure.
+     * One process at a time writes a store view. A rebuild replaces the live collection, so an update that arrives
+     * during it is not written into the collection that is leaving: it is noted and applied after the swap.
      */
     private function guardedStoreReindex(
         EntityIndexerInterface $indexer,
@@ -181,16 +196,202 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
         int $storeId,
         array $entityIds,
     ): bool {
-        $lockName = "typesense_reindex_{$entityType}_{$storeId}";
-        if (!$this->lockManager->lock($lockName, 300)) {
+        if ($entityIds === []) {
+            return $this->guardedStoreRebuild($indexer, $entityType, $storeCode, $storeId);
+        }
+
+        $this->guardedStoreUpdate($indexer, $entityType, $storeCode, $storeId, $entityIds);
+
+        return false;
+    }
+
+    private function guardedStoreRebuild(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+    ): bool {
+        $lockName = $this->lockName($entityType, $storeId);
+        if (!$this->lockManager->lock($lockName, self::LOCK_TIMEOUT)) {
             throw new \RuntimeException("Timed out waiting to update {$entityType} for store {$storeCode}");
         }
 
         try {
-            return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+            return $this->runMarkedStoreRebuild($indexer, $entityType, $storeCode, $storeId);
         } finally {
             $this->lockManager->unlock($lockName);
         }
+    }
+
+    private function runMarkedStoreRebuild(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+    ): bool {
+        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
+        $marked = $this->lockManager->lock($rebuildMarkName, self::REBUILD_MARK_TIMEOUT);
+        if (!$marked) {
+            $this->logger->warning("Could not mark the {$entityType} rebuild of store {$storeCode}");
+        }
+
+        try {
+            return $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, []);
+        } finally {
+            // Also after a failed rebuild: the noted entities then go into the collection that stayed live.
+            if ($marked) {
+                // The bulk goes in while updates are still noted, so they don't wait for it.
+                $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId, PHP_INT_MAX);
+                $this->releaseRebuildMark($rebuildMarkName);
+            }
+            // Every update that left its entities to this rebuild has noted them before the mark was gone.
+            $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId, PHP_INT_MAX);
+        }
+    }
+
+    private function releaseRebuildMark(string $rebuildMarkName): void
+    {
+        try {
+            $this->lockManager->unlock($rebuildMarkName);
+        } catch (\Throwable $e) {
+            // The rebuild itself is done: its result must reach the caller.
+            $this->logger->error("Could not release {$rebuildMarkName}: {$e->getMessage()}", ['exception' => $e]);
+        }
+    }
+
+    /**
+     * A timeout is a retryable failure.
+     *
+     * @param int[] $entityIds
+     */
+    private function guardedStoreUpdate(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        array $entityIds,
+    ): void {
+        $lockName = $this->lockName($entityType, $storeId);
+
+        for ($waited = 0; $waited < self::LOCK_TIMEOUT; $waited += self::LOCK_WAIT_SLICE) {
+            if ($this->leaveToRunningRebuild($entityType, $storeId, $entityIds)) {
+                $this->logger->info("Left {$entityType} updates of store {$storeCode} to its running rebuild");
+
+                return;
+            }
+
+            if (!$this->lockManager->lock($lockName, self::LOCK_WAIT_SLICE)) {
+                continue;
+            }
+
+            try {
+                $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+                // What a rebuild could not apply itself, for example because its process was stopped.
+                $this->applyPendingUpdates(
+                    $indexer,
+                    $entityType,
+                    $storeCode,
+                    $storeId,
+                    self::PENDING_UPDATE_BATCHES_PER_UPDATE,
+                );
+            } finally {
+                $this->lockManager->unlock($lockName);
+            }
+
+            return;
+        }
+
+        throw new \RuntimeException("Timed out waiting to update {$entityType} for store {$storeCode}");
+    }
+
+    /**
+     * @param int[] $entityIds
+     */
+    private function leaveToRunningRebuild(string $entityType, int $storeId, array $entityIds): bool
+    {
+        $rebuildMarkName = $this->rebuildMarkName($entityType, $storeId);
+        if (!$this->lockManager->isLocked($rebuildMarkName)) {
+            return false;
+        }
+
+        $this->pendingUpdates->add($entityType, $storeId, $entityIds);
+
+        // The rebuild reads the noted entities once more after it released the mark. A mark that is gone by now
+        // may have been released before they were noted, so this update has to write them itself.
+        return $this->lockManager->isLocked($rebuildMarkName);
+    }
+
+    /**
+     * The caller holds the store lock. Entities that are noted while this runs are left for the next run.
+     */
+    private function applyPendingUpdates(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        int $maxBatches,
+    ): void {
+        try {
+            $lastId = $this->pendingUpdates->lastId($entityType, $storeId);
+            if ($lastId === 0) {
+                return;
+            }
+
+            for ($batch = 0; $batch < $maxBatches; $batch++) {
+                $entityIds = $this->pendingUpdates->getBatch(
+                    $entityType,
+                    $storeId,
+                    $lastId,
+                    self::PENDING_UPDATE_BATCH_SIZE,
+                );
+                if ($entityIds === []) {
+                    return;
+                }
+
+                $this->applyPendingBatch($indexer, $entityType, $storeCode, $storeId, $entityIds, $lastId);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error(
+                "Could not apply pending {$entityType} updates of store {$storeCode}: {$e->getMessage()}",
+                ['exception' => $e],
+            );
+        }
+    }
+
+    /**
+     * A batch gets one attempt: entities that cannot be written are logged and dropped, so they never hold up
+     * the others.
+     *
+     * @param int[] $entityIds
+     */
+    private function applyPendingBatch(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        array $entityIds,
+        int $lastId,
+    ): void {
+        try {
+            $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+        } catch (\Throwable $e) {
+            $this->logger->error(
+                "Dropped pending {$entityType} updates of store {$storeCode}: {$e->getMessage()}",
+                ['exception' => $e, 'entity_ids' => $entityIds],
+            );
+        }
+
+        $this->pendingUpdates->remove($entityType, $storeId, $entityIds, $lastId);
+    }
+
+    private function lockName(string $entityType, int $storeId): string
+    {
+        return "typesense_reindex_{$entityType}_{$storeId}";
+    }
+
+    private function rebuildMarkName(string $entityType, int $storeId): string
+    {
+        return "typesense_rebuild_{$entityType}_{$storeId}";
     }
 
     private function runStoreReindex(

@@ -15,6 +15,7 @@ use Magento\Framework\App\Config;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\App\State;
 use Magento\Framework\Indexer\IndexerRegistry;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfig;
 use Magento\Framework\MessageQueue\ConsumerFactory;
 use Magento\Framework\MessageQueue\QueueRepository;
@@ -30,7 +31,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use RunAsRoot\TypeSense\Api\IndexerOrchestratorInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
+use RunAsRoot\TypeSense\Model\Indexer\PendingUpdates;
 use Typesense\Client;
 use Typesense\Exceptions\ObjectNotFound;
 
@@ -99,7 +102,7 @@ final class CatalogUpdatesTest extends TestCase
             $this->consumeOne('inventory.reservations.updateSalabilityStatus');
             if ($queuedExclusion) {
                 self::assertSame($qty < 0, $this->document($id) !== null, 'The worker has not run yet.');
-                $this->consumeOne('typesenseReindexConsumer');
+                $this->consumeOne('typesenseProductPartialReindexConsumer');
             }
             if ($queuedExclusion && $qty < 0) {
                 self::assertNull($this->document($id));
@@ -135,14 +138,14 @@ final class CatalogUpdatesTest extends TestCase
             $sourceItem->setQuantity(0);
             $sourceItem->setStatus(0);
             $save->execute([$sourceItem]);
-            $this->consumeOne('typesenseReindexConsumer');
+            $this->consumeOne('typesenseProductPartialReindexConsumer');
             self::assertNull($this->document($id));
 
             $sourceItem->setQuantity($quantity);
             $sourceItem->setStatus($status);
             $save->execute([$sourceItem]);
             $restored = true;
-            $this->consumeOne('typesenseReindexConsumer');
+            $this->consumeOne('typesenseProductPartialReindexConsumer');
             self::assertTrue($this->document($id)['in_stock']);
         } finally {
             if (!$restored) {
@@ -198,12 +201,57 @@ final class CatalogUpdatesTest extends TestCase
         $id = (string) $product->getId();
         $product->setName('Queued Bag');
         $this->products->save($product);
-        $this->consumeOne('typesenseReindexConsumer');
+        $this->consumeOne('typesenseProductPartialReindexConsumer');
         self::assertSame('Queued Bag', $this->document($id)['name']);
 
         $this->objects->get(Action::class)->updateAttributes([(int) $id], ['price' => 25], 0);
-        $this->consumeOne('typesenseReindexConsumer');
+        $this->consumeOne('typesenseProductPartialReindexConsumer');
         self::assertSame(25.0, (float) $this->document($id)['final_price']);
+    }
+
+    public function testAnUpdateDuringARebuildIsNotedAndAppliedOnceTheStoreIsFree(): void
+    {
+        $indexers = $this->objects->get(IndexerRegistry::class);
+        $indexers->get('catalog_product_price')->setScheduled(false);
+        $indexers->get('typesense_product')->setScheduled(false);
+        $this->enableOptions('queue_enabled');
+        $locks = $this->objects->get(LockManagerInterface::class);
+        $pendingUpdates = $this->objects->get(PendingUpdates::class);
+        $product = $this->products->get('TEST-Sage');
+        $id = (string) $product->getId();
+        $nameBefore = $this->document($id)['name'];
+
+        self::assertTrue($locks->lock('typesense_rebuild_product_1', 0));
+        try {
+            $product->setName('Bag After Rebuild');
+            $this->products->save($product);
+            $this->consumeOne('typesenseProductPartialReindexConsumer');
+            self::assertSame($nameBefore, $this->document($id)['name'], 'The store in a rebuild must not be written.');
+            $lastId = $pendingUpdates->lastId('product', 1);
+            self::assertContains((int) $id, $pendingUpdates->getBatch('product', 1, $lastId, 100));
+        } finally {
+            $locks->unlock('typesense_rebuild_product_1');
+        }
+
+        // A rebuild whose process was stopped leaves its noted updates to the next update of the store view.
+        $otherId = (int) $this->products->get('TEST-Blue')->getId();
+        $this->objects->get(IndexerOrchestratorInterface::class)->reindex('product', [$otherId]);
+        self::assertSame('Bag After Rebuild', $this->document($id)['name']);
+        self::assertSame(0, $pendingUpdates->lastId('product', 1));
+    }
+
+    public function testARebuildTakesBothLocksAndClearsTheNotedUpdates(): void
+    {
+        $pendingUpdates = $this->objects->get(PendingUpdates::class);
+        $id = (int) $this->products->get('TEST-Sage')->getId();
+        $target = $this->aliasTarget();
+        $pendingUpdates->add('product', 1, [$id, $id]);
+
+        $this->objects->get(IndexerOrchestratorInterface::class)->reindexStore('product', 1);
+
+        self::assertNotSame($target, $this->aliasTarget());
+        self::assertNotNull($this->document((string) $id));
+        self::assertSame(0, $pendingUpdates->lastId('product', 1));
     }
 
     public static function indexerModes(): iterable

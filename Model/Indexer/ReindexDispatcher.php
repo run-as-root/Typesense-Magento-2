@@ -9,8 +9,8 @@ use RunAsRoot\TypeSense\Queue\Publisher\ReindexPublisher;
 
 /**
  * Entry point of the Magento indexers (indexer:reindex, admin, "Update on Save" and "Update by Schedule") and of the
- * scheduled full rebuild: with "Use Message Queue" on, the work is published for typesenseReindexConsumer instead of
- * being done in the caller's process. The consumer and typesense:reindex call the orchestrator directly.
+ * scheduled full rebuild: with "Use Message Queue" on, the work is published for the reindex consumers instead of
+ * being done in the caller's process. The consumers and typesense:reindex call the orchestrator directly.
  */
 class ReindexDispatcher
 {

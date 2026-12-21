@@ -3,5 +3,7 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework-message-queue:etc/topology.xsd">
     <exchange name="magento" type="topic">
         <binding id="typesenseReindexBinding" topic="typesense.reindex" destinationType="queue" destination="typesense.reindex"/>
+        <binding id="typesenseProductFullReindexBinding" topic="typesense.reindex.product.full" destinationType="queue" destination="typesense.reindex.product.full"/>
+        <binding id="typesenseProductPartialReindexBinding" topic="typesense.reindex.product.partial" destinationType="queue" destination="typesense.reindex.product.partial"/>
     </exchange>
 </config>

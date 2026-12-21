@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-21
+
+### Changed
+
+- With **Use Message Queue** enabled, product work has its own queues and consumers: `typesense.reindex.product.full` with `typesenseProductFullReindexConsumer` for full product rebuilds, and `typesense.reindex.product.partial` with `typesenseProductPartialReindexConsumer` for partial product updates. A rebuild and the partial updates no longer wait for each other in one queue. `typesense.reindex` with `typesenseReindexConsumer` keeps every other entity type.
+- A partial update no longer waits for the build and swap of a full rebuild. It notes its entities for that store view in the new table `run_as_root_typesense_pending_update` and goes on with the other store views. After the swap the rebuild writes the noted entities, before it releases the store view. Before, the update waited up to 300 seconds per store view in a rebuild, failed and started again for all store views. This applies to queued and direct updates of every entity type, and to `bin/magento typesense:product:check --repair`. `IndexerOrchestratorInterface::reindex()` with entity IDs can therefore return before such a store view has the update.
+- The rebuild writes the noted entities in batches of 500. A batch gets one attempt: if it cannot be written, it is logged as an error with its entity IDs and dropped, and the rebuild goes on with the next batch.
+- Noted entities that a rebuild did not write, for example because its process was stopped, are written later: each update of that store view and entity type writes one batch of them, and the next rebuild writes the rest.
+- A partial update still waits up to 300 seconds for another partial update of the same store view, for the entities that a rebuild writes after it stopped noting, and for a rebuild that could not set its mark.
+- The queue line of the Admin dashboard and of `bin/magento typesense:product:check` covers the two product queues.
+
+### Upgrading
+
+- Run `composer require 'run-as-root/magento2-typesense:^1.4'`, then `bin/magento setup:upgrade` and, in production mode, `bin/magento setup:di:compile`. No reindex is required.
+- `setup:upgrade` creates the two new queues and the new table. Run it before the new code serves requests, cron or consumers, as a usual deployment does. A message published to a queue that doesn't exist is lost: product updates would then be missing until the next full rebuild.
+- With the queue enabled, run `typesenseProductFullReindexConsumer` and `typesenseProductPartialReindexConsumer` next to `typesenseReindexConsumer`. If `cron_consumers_runner` lists its consumers in `app/etc/env.php`, add them there, and move a `multiple_processes` setting of `typesenseReindexConsumer` to the two product consumers. Without them, product updates stay in the queues.
+- Messages published before the upgrade stay in `typesense.reindex`, and `typesenseReindexConsumer` still processes them.
+- The methods of `IndexerOrchestratorInterface` are unchanged. `IndexerOrchestrator` has a new constructor argument, `PendingUpdates`: a class that extends it and has its own constructor must pass it.
+
 ## [1.3.2] - 2026-12-21
 
 ### Changed
