@@ -4,19 +4,71 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Client;
 
+use GuzzleHttp\Client as HttpClient;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Client\TypeSenseClientFactory;
+use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use Typesense\Client;
+use Typesense\Lib\Configuration;
 
 /**
- * TypeSenseClientFactory is a trivial wrapper that passes config to new Client().
- * Integration testing with a real Typesense server validates this; unit testing
- * the constructor delegation adds no value and breaks on CI due to Phalcon
- * HTTP factory conflicts with the Typesense SDK's auto-discovery.
+ * create() passes the connection settings to new Client() and leaves the HTTP client to the Typesense SDK's
+ * auto-discovery, which conflicts with the Phalcon HTTP factory on CI: integration tests with a real Typesense
+ * server cover it. createForImport() brings its own HTTP client and is tested here.
  */
 final class TypeSenseClientFactoryTest extends TestCase
 {
     public function test_class_exists(): void
     {
         self::assertTrue(class_exists(TypeSenseClientFactory::class));
+    }
+
+    public function test_import_client_waits_two_minutes_for_typesense_to_answer(): void
+    {
+        $httpClient = $this->httpClientOf($this->createSubject()->createForImport(3));
+
+        self::assertInstanceOf(HttpClient::class, $httpClient);
+        self::assertSame(120, $httpClient->getConfig('timeout'));
+    }
+
+    public function test_import_client_gives_up_connecting_after_five_seconds(): void
+    {
+        $httpClient = $this->httpClientOf($this->createSubject()->createForImport(3));
+
+        self::assertInstanceOf(HttpClient::class, $httpClient);
+        self::assertSame(5, $httpClient->getConfig('connect_timeout'));
+    }
+
+    public function test_import_client_connects_to_the_node_of_the_store_view(): void
+    {
+        $configuration = $this->configurationOf($this->createSubject()->createForImport(3));
+        $node = $configuration->getNodes()[0];
+
+        self::assertSame('https://typesense.example.com:443', $node->url());
+        self::assertSame('admin-key-of-store-3', $configuration->getApiKey());
+    }
+
+    private function createSubject(): TypeSenseClientFactory
+    {
+        $config = $this->createStub(TypeSenseConfigInterface::class);
+        $config->method('getApiKey')->willReturnCallback(
+            static fn (?int $storeId): string => "admin-key-of-store-{$storeId}",
+        );
+        $config->method('getHost')->willReturn('typesense.example.com');
+        $config->method('getPort')->willReturn(443);
+        $config->method('getProtocol')->willReturn('https');
+
+        return new TypeSenseClientFactory($config, $this->createStub(LoggerInterface::class));
+    }
+
+    private function httpClientOf(Client $client): object
+    {
+        return $this->configurationOf($client)->getClient();
+    }
+
+    private function configurationOf(Client $client): Configuration
+    {
+        return (new \ReflectionProperty(Client::class, 'config'))->getValue($client);
     }
 }

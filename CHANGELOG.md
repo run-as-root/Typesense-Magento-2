@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-22
+
+### Fixed
+
+- Document imports of full rebuilds and partial updates use their own HTTP client, with 120 seconds for the request and 5 seconds to connect. Before, the limit came from the HTTP client that the Typesense SDK discovers. Symfony HttpClient follows PHP's `default_socket_timeout`: with a low value, an import batch that Typesense needed longer for, for example because it computes embeddings on a busy node, was cut off and sent again. When all four attempts were cut off, the full rebuild of that store view failed with `Idle timeout reached`, and the store view kept the collection of the previous rebuild.
+
+### Upgrading
+
+- Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:di:compile` in production mode. No reindex is required.
+- The module now requires `guzzlehttp/guzzle` `^7.5`, which Magento requires too.
+- To see whether an installation was affected, search the logs for `Idle timeout reached` and `Deleted partially built collection`.
+
 ## [1.4.0] - 2026-12-21
 
 ### Changed
