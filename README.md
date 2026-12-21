@@ -67,9 +67,9 @@ Before upgrading to 1.0.1 or later, [check the indexing connection for each scop
 
 From any version before 1.3.0, the [product index rebuild](#upgrading-from-12x) after `setup:upgrade` also applies.
 
-### Upgrading from 1.3.0
+### Upgrading from 1.3.x
 
-Run `composer update run-as-root/magento2-typesense` from the Magento root, then `bin/magento setup:di:compile` in production mode. No reindex is required.
+Run `composer update run-as-root/magento2-typesense` from the Magento root, then `bin/magento setup:upgrade` and, in production mode, `bin/magento setup:di:compile`. No reindex is required. With **Use Message Queue** enabled, the scheduled full rebuild is now published for `typesenseReindexConsumer`, so make sure the consumer runs. The job has its own cron group, `typesense`: add it if you start cron groups one by one.
 
 ### Upgrading from 1.2.x
 

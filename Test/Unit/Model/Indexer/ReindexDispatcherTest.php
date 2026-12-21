@@ -8,7 +8,9 @@ use Magento\Store\Api\Data\StoreInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use RunAsRoot\TypeSense\Api\EntityIndexerInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool;
 use RunAsRoot\TypeSense\Model\Indexer\IndexableStoreResolver;
 use RunAsRoot\TypeSense\Model\Indexer\IndexerOrchestrator;
 use RunAsRoot\TypeSense\Model\Indexer\ReindexDispatcher;
@@ -28,13 +30,53 @@ final class ReindexDispatcherTest extends TestCase
     private function createSubject(
         ?IndexerOrchestrator $orchestrator = null,
         ?IndexableStoreResolver $storeResolver = null,
+        ?EntityIndexerPool $indexerPool = null,
     ): ReindexDispatcher {
         return new ReindexDispatcher(
             $orchestrator ?? $this->createStub(IndexerOrchestrator::class),
             $this->publisher,
             $this->config,
             $storeResolver ?? $this->createStub(IndexableStoreResolver::class),
+            $indexerPool ?? $this->createStub(EntityIndexerPool::class),
         );
+    }
+
+    public function test_rebuild_of_all_entities_publishes_one_message_per_entity_and_store(): void
+    {
+        $this->config->method('isQueueEnabled')->willReturn(true);
+        $storeResolver = $this->createStub(IndexableStoreResolver::class);
+        $storeResolver->method('getStores')->willReturn([$this->createStore(1), $this->createStore(2)]);
+        $indexerPool = $this->createStub(EntityIndexerPool::class);
+        $indexerPool->method('getAll')->willReturn([
+            'product' => $this->createStub(EntityIndexerInterface::class),
+            'category' => $this->createStub(EntityIndexerInterface::class),
+        ]);
+        $published = [];
+        $this->publisher->expects(self::exactly(4))->method('publish')->willReturnCallback(
+            static function (?string $entityType, ?int $storeId, array $entityIds) use (&$published): void {
+                $published[] = [$entityType, $storeId, $entityIds];
+            },
+        );
+        $orchestrator = $this->createMock(IndexerOrchestrator::class);
+        $orchestrator->expects(self::never())->method('reindexAll');
+        $orchestrator->expects(self::never())->method('reindex');
+
+        $this->createSubject($orchestrator, $storeResolver, $indexerPool)->dispatchAll();
+
+        self::assertSame(
+            [['product', 1, []], ['product', 2, []], ['category', 1, []], ['category', 2, []]],
+            $published,
+        );
+    }
+
+    public function test_rebuild_of_all_entities_runs_directly_with_the_queue_off(): void
+    {
+        $this->config->method('isQueueEnabled')->willReturn(false);
+        $this->publisher->expects(self::never())->method('publish');
+        $orchestrator = $this->createMock(IndexerOrchestrator::class);
+        $orchestrator->expects(self::once())->method('reindexAll');
+
+        $this->createSubject($orchestrator)->dispatchAll();
     }
 
     public function test_full_reindex_publishes_one_message_per_indexable_store(): void
