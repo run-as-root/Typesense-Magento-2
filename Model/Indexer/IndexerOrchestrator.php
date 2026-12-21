@@ -32,6 +32,9 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
 
     private const PENDING_UPDATE_BATCH_SIZE = 500;
 
+    /** A partial update holds the store view without a mark, so it takes over only a little of what is noted. */
+    private const PENDING_UPDATE_BATCHES_PER_UPDATE = 1;
+
     public function __construct(
         private readonly EntityIndexerPool $indexerPool,
         private readonly ZeroDowntimeService $zeroDowntimeService,
@@ -238,11 +241,11 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             // Also after a failed rebuild: the noted entities then go into the collection that stayed live.
             if ($marked) {
                 // The bulk goes in while updates are still noted, so they don't wait for it.
-                $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId);
+                $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId, PHP_INT_MAX);
                 $this->releaseRebuildMark($rebuildMarkName);
             }
             // Every update that left its entities to this rebuild has noted them before the mark was gone.
-            $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId);
+            $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId, PHP_INT_MAX);
         }
     }
 
@@ -284,7 +287,13 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
             try {
                 $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
                 // What a rebuild could not apply itself, for example because its process was stopped.
-                $this->applyPendingUpdates($indexer, $entityType, $storeCode, $storeId);
+                $this->applyPendingUpdates(
+                    $indexer,
+                    $entityType,
+                    $storeCode,
+                    $storeId,
+                    self::PENDING_UPDATE_BATCHES_PER_UPDATE,
+                );
             } finally {
                 $this->lockManager->unlock($lockName);
             }
@@ -313,47 +322,66 @@ class IndexerOrchestrator implements IndexerOrchestratorInterface
     }
 
     /**
-     * The caller holds the store lock. A batch gets one attempt: entities that cannot be written are logged and
-     * dropped, so they never hold up the others. The rest of the noted entities then stays for the next update or
-     * rebuild of the store view.
+     * The caller holds the store lock. Entities that are noted while this runs are left for the next run.
      */
     private function applyPendingUpdates(
         EntityIndexerInterface $indexer,
         string $entityType,
         string $storeCode,
         int $storeId,
+        int $maxBatches,
     ): void {
-        $entityIds = [];
-
         try {
             $lastId = $this->pendingUpdates->lastId($entityType, $storeId);
             if ($lastId === 0) {
                 return;
             }
 
-            $entityIds = $this->nextPendingUpdates($entityType, $storeId, $lastId);
-            while ($entityIds !== []) {
-                try {
-                    $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
-                } finally {
-                    $this->pendingUpdates->remove($entityType, $storeId, $entityIds, $lastId);
+            for ($batch = 0; $batch < $maxBatches; $batch++) {
+                $entityIds = $this->pendingUpdates->getBatch(
+                    $entityType,
+                    $storeId,
+                    $lastId,
+                    self::PENDING_UPDATE_BATCH_SIZE,
+                );
+                if ($entityIds === []) {
+                    return;
                 }
-                $entityIds = $this->nextPendingUpdates($entityType, $storeId, $lastId);
+
+                $this->applyPendingBatch($indexer, $entityType, $storeCode, $storeId, $entityIds, $lastId);
             }
         } catch (\Throwable $e) {
             $this->logger->error(
                 "Could not apply pending {$entityType} updates of store {$storeCode}: {$e->getMessage()}",
-                ['exception' => $e, 'entity_ids' => $entityIds],
+                ['exception' => $e],
             );
         }
     }
 
     /**
-     * @return int[]
+     * A batch gets one attempt: entities that cannot be written are logged and dropped, so they never hold up
+     * the others.
+     *
+     * @param int[] $entityIds
      */
-    private function nextPendingUpdates(string $entityType, int $storeId, int $lastId): array
-    {
-        return $this->pendingUpdates->getBatch($entityType, $storeId, $lastId, self::PENDING_UPDATE_BATCH_SIZE);
+    private function applyPendingBatch(
+        EntityIndexerInterface $indexer,
+        string $entityType,
+        string $storeCode,
+        int $storeId,
+        array $entityIds,
+        int $lastId,
+    ): void {
+        try {
+            $this->runStoreReindex($indexer, $entityType, $storeCode, $storeId, $entityIds);
+        } catch (\Throwable $e) {
+            $this->logger->error(
+                "Dropped pending {$entityType} updates of store {$storeCode}: {$e->getMessage()}",
+                ['exception' => $e, 'entity_ids' => $entityIds],
+            );
+        }
+
+        $this->pendingUpdates->remove($entityType, $storeId, $entityIds, $lastId);
     }
 
     private function lockName(string $entityType, int $storeId): string

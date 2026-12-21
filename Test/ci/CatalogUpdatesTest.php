@@ -240,7 +240,7 @@ final class CatalogUpdatesTest extends TestCase
         self::assertSame(0, $pendingUpdates->lastId('product', 1));
     }
 
-    public function testARebuildWritesTheNotedUpdatesAndClearsThem(): void
+    public function testARebuildTakesBothLocksAndClearsTheNotedUpdates(): void
     {
         $pendingUpdates = $this->objects->get(PendingUpdates::class);
         $id = (int) $this->products->get('TEST-Sage')->getId();
