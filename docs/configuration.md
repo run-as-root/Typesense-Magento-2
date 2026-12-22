@@ -84,7 +84,7 @@ Replace the prefix and store code with yours. The storefront searches the stable
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Batch Size | 200 | Maximum documents in an import batch. Product indexing also loads products and their children in batches. |
-| Indexing Request Timeout | 120 | Seconds a single indexing request to Typesense may take: the import of a batch, deleting documents, creating or deleting a collection, switching an alias. A request that takes longer is sent once more. A proxy in front of Typesense needs a read timeout above this value. See [full rebuilds](indexing.md#full-rebuilds). |
+| Indexing Request Timeout | 120 | Seconds a single request of a rebuild or a partial update may take, from the first byte sent to the last byte received: the import of a batch, deleting documents, creating or deleting a collection, writing a synonym or a merchandising rule, switching an alias. A request that takes longer is sent once more. A proxy in front of Typesense needs a read timeout above this value, and MySQL’s `wait_timeout` should be above twice this value. See [full rebuilds](indexing.md#full-rebuilds). |
 | Enable Product Indexing | Yes | Index products for this store view. |
 | Enable Category Indexing | Yes | Index active categories under the store’s root. |
 | Enable CMS Page Indexing | Yes | Index pages assigned to this store view or all stores. |

@@ -33,7 +33,8 @@ class TypeSenseClientFactory implements TypeSenseClientFactoryInterface
      * exceeds. So indexing brings its own HTTP client with the configured timeout.
      *
      * Typesense goes on with a request that ran into the timeout, so it is sent only once more: with the default
-     * timeout two attempts stay below the five minutes that other work waits for the lock of the store view.
+     * timeout the two attempts of a request stay below the five minutes that other work waits for the lock of the
+     * store view.
      */
     public function createForIndexing(?int $storeId = null): Client
     {
@@ -50,7 +51,9 @@ class TypeSenseClientFactory implements TypeSenseClientFactoryInterface
     }
 
     /**
-     * @deprecated 1.4.2 imports are one kind of indexing request
+     * Returns the indexing client under the name it had in 1.4.1.
+     *
+     * @deprecated 1.5.0 imports are one kind of indexing request
      * @see TypeSenseClientFactory::createForIndexing()
      */
     public function createForImport(?int $storeId = null): Client

@@ -98,8 +98,8 @@
                 <field id="request_timeout" translate="label comment" type="text"
                        sortOrder="15" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Indexing Request Timeout</label>
-                    <comment>Seconds a single indexing request to Typesense may take: the import of a batch, deleting documents, creating or deleting a collection, switching an alias. Default: 120. A request that takes longer is sent once more. A proxy in front of Typesense needs a read timeout above this value.</comment>
-                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                    <comment>Seconds a single request of a rebuild or a partial update may take: the import of a batch, deleting documents, creating or deleting a collection, writing a synonym or a merchandising rule, switching an alias. Default: 120. A request that takes longer is sent once more. A proxy in front of Typesense needs a read timeout above this value.</comment>
+                    <validate>validate-digits validate-greater-than-zero</validate>
                 </field>
                 <field id="product_enabled" translate="label" type="select"
                        sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">

@@ -4,24 +4,32 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
-## [1.4.2] - 2026-12-22
+## [1.5.0] - 2026-12-22
 
 ### Added
 
-- **Indexing Request Timeout** (Stores > Configuration > Typesense > Indexing, default scope, 120 seconds by default): the time a single indexing request to Typesense may take. In 1.4.1 the value was fixed at 120 seconds.
+- **Indexing Request Timeout** (Stores > Configuration > Typesense > Indexing, default scope, 120 seconds by default): the time a single request of a rebuild or a partial update may take. In 1.4.1 the value was fixed at 120 seconds and covered imports only.
 
 ### Fixed
 
-- Every request of a rebuild and of a partial update that goes through the collection manager, the alias manager or the document deleter now uses the indexing HTTP client of 1.4.1, not only the imports: creating, reading, listing and deleting collections, reading and switching aliases, deleting documents by ID and exporting the IDs of a collection. Before, these requests still had the limit of the HTTP client that the Typesense SDK discovers, which may follow PHP's `default_socket_timeout`. While Typesense indexed the batches of other store views, they could take as long as an import, ran into that limit, and the rebuild of the store view or the partial update failed with `Idle timeout reached`.
-- Synonyms, merchandising rules, ranking checks, the seeding and pruning of search suggestions and the Admin pages keep the regular client.
+- Every Typesense request of a rebuild and of a partial update now uses the indexing HTTP client of 1.4.1, not only the imports: creating, reading, listing and deleting collections, reading and switching aliases, deleting documents by ID, exporting the IDs of a collection, and, before the alias switch, writing synonyms and merchandising rules and running the ranking checks. Before, these requests had the limit of the HTTP client that the Typesense SDK discovers, which may follow PHP's `default_socket_timeout`. While Typesense indexed the batches of other store views, they could take as long as an import, ran into that limit, and the rebuild of the store view or the partial update failed with `Idle timeout reached`.
+
+### Changed
+
+- The classes that send these requests also serve the Admin and the CLI, so the index status of the dashboard, the collection commands, saving a synonym or a merchandising rule and the writes of the synonym imports use the indexing client too. When Typesense is slow to answer, they wait up to the timeout before they fail.
+- These requests get two attempts when Typesense doesn't answer in time, answers with a server error or cannot be reached. With the SDK's defaults they had four.
+- The timeout covers the whole request, the response included. The export of a collection's IDs, which a rebuild without **Zero-Downtime Reindexing** runs, has to complete within it.
+- A request that ran into the timeout is logged as `cURL error 28: Operation timed out`, no longer as `Idle timeout reached`.
+- Seeding and pruning search suggestions, analytics rules, the conversation model and the other Admin pages keep the regular client.
 
 ### Upgrading
 
 - Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:di:compile` in production mode and `bin/magento cache:clean config`. No reindex is required.
 - `TypeSenseClientFactory::createForIndexing()` replaces `createForImport()`, which stays as a deprecated alias. A plugin on `create()` or `createForImport()`, or a class that overrides them, for example to add a node or a proxy, has to cover `createForIndexing()`.
+- `SynonymPusher`, `OverrideManager` and `RankingCheckApplier` get the new `IndexingClientFactory` through `di.xml`. A `di.xml` that sets their client factory argument decides which client they use.
 - `TypeSenseConfigInterface` has the new method `getIndexingRequestTimeout()`. A class that implements the interface has to add it.
 - A proxy in front of Typesense needs a read timeout above **Indexing Request Timeout**, or it answers with `504` before the module gives up.
-- A request is sent once more after it ran into the timeout. With the default of 120 seconds both attempts stay below the 300 seconds that other work waits for the lock of a store view; a much higher value can make that work time out first.
+- A request is sent once more after it ran into the timeout. With the default of 120 seconds the two attempts of a request stay below the 300 seconds that other work waits for the lock of a store view; with a much higher value that work can time out first. With the database as lock provider the lock lives on a connection that idles during the request, so keep MySQL's `wait_timeout` above twice the timeout.
 
 ## [1.4.1] - 2026-12-22
 
