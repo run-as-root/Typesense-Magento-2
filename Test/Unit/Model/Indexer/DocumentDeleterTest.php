@@ -27,7 +27,8 @@ final class DocumentDeleterTest extends TestCase
 
         $client = $this->createStub(Client::class);
         $client->collections = $this->collections;
-        $this->clientFactory->method('create')->with(3)->willReturn($client);
+        $this->clientFactory->method('createForIndexing')->with(3)->willReturn($client);
+        $this->clientFactory->expects(self::never())->method('create');
     }
 
     private function createSubject(?LoggerInterface $logger = null): DocumentDeleter
