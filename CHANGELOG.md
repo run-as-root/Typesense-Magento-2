@@ -12,7 +12,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
-- Every Typesense request of a product, category or CMS page rebuild and of a partial update now uses the indexing HTTP client of 1.4.1, not only the imports: creating, reading, listing and deleting collections, reading and switching aliases, deleting documents by ID, exporting the IDs of a collection, and, before the alias switch, writing synonyms and merchandising rules and running the ranking checks. Before, these requests had the limit of the HTTP client that the Typesense SDK discovers, which may follow PHP's `default_socket_timeout`. While Typesense indexed the batches of other store views, they could take as long as an import, ran into that limit, and the rebuild of the store view or the partial update failed with `Idle timeout reached`.
+- Every Typesense request of a product, category or CMS page rebuild and of a partial update now uses the indexing HTTP client of 1.4.1, not only the imports: creating, reading, listing and deleting collections, reading and switching aliases, deleting documents by ID, exporting the IDs of a collection, and, before the alias switch, writing synonyms and merchandising rules and the queries of the ranking checks. Before, these requests had the limit of the HTTP client that the Typesense SDK discovers, which may follow PHP's `default_socket_timeout`. While Typesense indexed the batches of other store views, they could take as long as an import, ran into that limit, and the rebuild of the store view or the partial update failed with `Idle timeout reached`.
 
 ### Changed
 
@@ -20,7 +20,7 @@ All notable changes to this project are documented in this file.
 - These requests get two attempts when Typesense doesn't answer in time, answers with a server error or cannot be reached. With the SDK's defaults they had four.
 - The timeout covers the whole request, the response included. The export of a collection's IDs, which a rebuild without **Zero-Downtime Reindexing** runs, has to complete within it.
 - A request that ran into the timeout is logged as `cURL error 28: Operation timed out`, no longer as `Idle timeout reached`.
-- Seeding and pruning search suggestions, analytics rules, the conversation model and the other Admin pages keep the regular client.
+- The regular client stays for the document writes that seed and prune search suggestions, for analytics rules, the conversation model and the other Admin pages, and for the cached schema read behind the search parameters, which the ranking checks use too. Creating the suggestion collections and their aliases goes through the collection and alias managers, so it uses the indexing client.
 
 ### Upgrading
 
