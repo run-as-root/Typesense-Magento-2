@@ -135,6 +135,23 @@
         </arguments>
     </type>
 
+    <!-- These classes run before the alias swap, while Typesense indexes other store views: they get the indexing client -->
+    <type name="RunAsRoot\TypeSense\Model\Synonym\SynonymPusher">
+        <arguments>
+            <argument name="clientFactory" xsi:type="object">RunAsRoot\TypeSense\Model\Client\IndexingClientFactory</argument>
+        </arguments>
+    </type>
+    <type name="RunAsRoot\TypeSense\Model\Curation\OverrideManager">
+        <arguments>
+            <argument name="clientFactory" xsi:type="object">RunAsRoot\TypeSense\Model\Client\IndexingClientFactory</argument>
+        </arguments>
+    </type>
+    <type name="RunAsRoot\TypeSense\Model\Collection\Applier\RankingCheckApplier">
+        <arguments>
+            <argument name="clients" xsi:type="object">RunAsRoot\TypeSense\Model\Client\IndexingClientFactory</argument>
+        </arguments>
+    </type>
+
     <!-- Entity indexer pool: register all entity indexers -->
     <type name="RunAsRoot\TypeSense\Model\Indexer\EntityIndexerPool">
         <arguments>
