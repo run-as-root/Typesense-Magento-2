@@ -35,9 +35,10 @@ final class AliasManagerTest extends TestCase
     public function test_lists_the_aliases(): void
     {
         $aliases = $this->createStub(Aliases::class);
-        $aliases->method('retrieve')->willReturn(['aliases' => [['name' => 'rar_product_de']]]);
+        $listed = ['aliases' => [['name' => 'rar_product_de']]];
+        $aliases->method('retrieve')->willReturn($listed);
 
-        self::assertSame(['aliases' => [['name' => 'rar_product_de']]], $this->createSubject($aliases)->listAliases(3));
+        self::assertSame($listed, $this->createSubject($aliases)->listAliases(3));
     }
 
     public function test_reads_an_alias(): void
