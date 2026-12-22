@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\Test\Unit\Model\Collection;
 
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Model\Client\TypeSenseClientFactory;
@@ -20,69 +19,72 @@ use Typesense\Exceptions\ObjectNotFound;
  */
 final class CollectionManagerTest extends TestCase
 {
-    private Collections&MockObject $collections;
-    private CollectionManager $subject;
-
-    protected function setUp(): void
-    {
-        $this->collections = $this->createMock(Collections::class);
-        $client = $this->createStub(Client::class);
-        $client->collections = $this->collections;
-
-        $clientFactory = $this->createMock(TypeSenseClientFactory::class);
-        $clientFactory->method('createForIndexing')->with(3)->willReturn($client);
-        $clientFactory->expects(self::never())->method('create');
-
-        $this->subject = new CollectionManager($clientFactory, $this->createStub(LoggerInterface::class));
-    }
-
     public function test_creates_the_collection_under_the_given_name(): void
     {
-        $this->collections->expects(self::once())
+        $collections = $this->createMock(Collections::class);
+        $collections->expects(self::once())
             ->method('create')
             ->with(['name' => 'rar_product_de_v2', 'fields' => []])
             ->willReturn(['name' => 'rar_product_de_v2']);
 
-        $created = $this->subject->createCollection('rar_product_de_v2', ['name' => 'ignored', 'fields' => []], 3);
+        $created = $this->createSubject($collections)
+            ->createCollection('rar_product_de_v2', ['name' => 'ignored', 'fields' => []], 3);
 
         self::assertSame(['name' => 'rar_product_de_v2'], $created);
     }
 
     public function test_lists_the_collections(): void
     {
-        $this->collections->method('retrieve')->willReturn([['name' => 'rar_product_de_v2']]);
+        $collections = $this->createStub(Collections::class);
+        $collections->method('retrieve')->willReturn([['name' => 'rar_product_de_v2']]);
 
-        self::assertSame([['name' => 'rar_product_de_v2']], $this->subject->listCollections(3));
+        self::assertSame([['name' => 'rar_product_de_v2']], $this->createSubject($collections)->listCollections(3));
     }
 
     public function test_reads_a_collection(): void
     {
-        $this->stubCollection('rar_product_de_v2')->method('retrieve')->willReturn(['num_documents' => 7]);
+        $collection = $this->createStub(Collection::class);
+        $collection->method('retrieve')->willReturn(['num_documents' => 7]);
+        $subject = $this->createSubject($this->collectionsWith('rar_product_de_v2', $collection));
 
-        self::assertSame(['num_documents' => 7], $this->subject->getCollection('rar_product_de_v2', 3));
+        self::assertSame(['num_documents' => 7], $subject->getCollection('rar_product_de_v2', 3));
     }
 
     public function test_deletes_a_collection(): void
     {
-        $collection = $this->stubCollection('rar_product_de_v1');
+        $collection = $this->createMock(Collection::class);
         $collection->expects(self::once())->method('delete')->willReturn(['name' => 'rar_product_de_v1']);
+        $subject = $this->createSubject($this->collectionsWith('rar_product_de_v1', $collection));
 
-        self::assertSame(['name' => 'rar_product_de_v1'], $this->subject->deleteCollection('rar_product_de_v1', 3));
+        self::assertSame(['name' => 'rar_product_de_v1'], $subject->deleteCollection('rar_product_de_v1', 3));
     }
 
     public function test_a_collection_that_typesense_does_not_know_does_not_exist(): void
     {
-        $this->stubCollection('rar_product_de_v9')->method('retrieve')
-            ->willThrowException(new ObjectNotFound('not found'));
+        $collection = $this->createStub(Collection::class);
+        $collection->method('retrieve')->willThrowException(new ObjectNotFound('not found'));
+        $subject = $this->createSubject($this->collectionsWith('rar_product_de_v9', $collection));
 
-        self::assertFalse($this->subject->collectionExists('rar_product_de_v9', 3));
+        self::assertFalse($subject->collectionExists('rar_product_de_v9', 3));
     }
 
-    private function stubCollection(string $name): Collection&MockObject
+    private function createSubject(Collections $collections): CollectionManager
     {
-        $collection = $this->createMock(Collection::class);
-        $this->collections->method('offsetGet')->with($name)->willReturn($collection);
+        $client = $this->createStub(Client::class);
+        $client->collections = $collections;
 
-        return $collection;
+        $clientFactory = $this->createMock(TypeSenseClientFactory::class);
+        $clientFactory->expects(self::once())->method('createForIndexing')->with(3)->willReturn($client);
+        $clientFactory->expects(self::never())->method('create');
+
+        return new CollectionManager($clientFactory, $this->createStub(LoggerInterface::class));
+    }
+
+    private function collectionsWith(string $name, Collection $collection): Collections
+    {
+        $collections = $this->createStub(Collections::class);
+        $collections->method('offsetGet')->willReturnMap([[$name, $collection]]);
+
+        return $collections;
     }
 }

@@ -79,6 +79,18 @@ final class DocumentDeleterTest extends TestCase
         self::assertSame(0, $this->createSubject($logger)->deleteByIds('rar_product_de', ['1'], 3));
     }
 
+    public function test_reads_the_ids_that_a_collection_holds(): void
+    {
+        $documents = $this->createMock(Documents::class);
+        $documents->expects(self::once())
+            ->method('export')
+            ->with(['include_fields' => 'id'])
+            ->willReturn("{\"id\":\"11\"}\n{\"id\":\"12\"}\n");
+        $this->stubCollection('rar_product_de', $documents);
+
+        self::assertSame([11 => true, 12 => true], $this->createSubject()->existingIds('rar_product_de', 3));
+    }
+
     private function stubCollection(string $name, Documents $documents): void
     {
         $collection = $this->createStub(Collection::class);
