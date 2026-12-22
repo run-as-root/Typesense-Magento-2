@@ -12,9 +12,8 @@ use Typesense\Client;
 
 class TypeSenseClientFactory implements TypeSenseClientFactoryInterface
 {
-    private const IMPORT_CONNECT_TIMEOUT_SECONDS = 5;
-    private const IMPORT_TIMEOUT_SECONDS = 120;
-    private const IMPORT_RETRIES = 1;
+    private const INDEXING_CONNECT_TIMEOUT_SECONDS = 5;
+    private const INDEXING_RETRIES = 1;
 
     public function __construct(
         private readonly TypeSenseConfigInterface $config,
@@ -28,25 +27,35 @@ class TypeSenseClientFactory implements TypeSenseClientFactoryInterface
     }
 
     /**
-     * Typesense answers an import only after it has indexed the whole batch, embeddings included. The SDK has no
-     * timeout option, and the HTTP client it discovers may follow PHP's default_socket_timeout, which a busy node
-     * exceeds. So imports bring their own HTTP client with a fixed timeout.
+     * Typesense answers an import only after it has indexed the whole batch, embeddings included, and while it does,
+     * its other requests (deleting documents, listing collections, switching an alias) can take as long. The SDK has
+     * no timeout option, and the HTTP client it discovers may follow PHP's default_socket_timeout, which a busy node
+     * exceeds. So indexing brings its own HTTP client with the configured timeout.
      *
-     * Typesense goes on indexing a request that ran into the timeout, so it is sent only once more: two attempts
-     * stay below the five minutes that other work waits for the lock of the store view.
+     * Typesense goes on with a request that ran into the timeout, so it is sent only once more: with the default
+     * timeout two attempts stay below the five minutes that other work waits for the lock of the store view.
      */
-    public function createForImport(?int $storeId = null): Client
+    public function createForIndexing(?int $storeId = null): Client
     {
         $settings = $this->settings($storeId);
-        $settings['num_retries'] = self::IMPORT_RETRIES;
+        $settings['num_retries'] = self::INDEXING_RETRIES;
         $settings['client'] = new GuzzleClient([
-            'connect_timeout' => self::IMPORT_CONNECT_TIMEOUT_SECONDS,
-            'timeout' => self::IMPORT_TIMEOUT_SECONDS,
+            'connect_timeout' => self::INDEXING_CONNECT_TIMEOUT_SECONDS,
+            'timeout' => $this->config->getIndexingRequestTimeout($storeId),
             // A batch can exceed the size from which Guzzle asks for a "100 Continue" first.
             'expect' => false,
         ]);
 
         return new Client($settings);
+    }
+
+    /**
+     * @deprecated 1.4.2 imports are one kind of indexing request
+     * @see TypeSenseClientFactory::createForIndexing()
+     */
+    public function createForImport(?int $storeId = null): Client
+    {
+        return $this->createForIndexing($storeId);
     }
 
     /**

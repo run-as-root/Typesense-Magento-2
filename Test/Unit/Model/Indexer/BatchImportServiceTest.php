@@ -77,7 +77,7 @@ final class BatchImportServiceTest extends TestCase
         self::assertCount(1, $result[2]);
     }
 
-    public function test_import_sends_the_batches_through_the_import_client(): void
+    public function test_import_sends_the_batches_through_the_indexing_client(): void
     {
         $importedBatchSizes = [];
         $documents = $this->createMock(Documents::class);
@@ -93,11 +93,11 @@ final class BatchImportServiceTest extends TestCase
         $collection->documents = $documents;
         $collections = $this->createStub(Collections::class);
         $collections->method('offsetGet')->willReturn($collection);
-        $importClient = $this->createStub(Client::class);
-        $importClient->collections = $collections;
+        $indexingClient = $this->createStub(Client::class);
+        $indexingClient->collections = $collections;
 
         $clientFactory = $this->createMock(TypeSenseClientFactory::class);
-        $clientFactory->expects(self::once())->method('createForImport')->with(3)->willReturn($importClient);
+        $clientFactory->expects(self::once())->method('createForIndexing')->with(3)->willReturn($indexingClient);
         $clientFactory->expects(self::never())->method('create');
         $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getBatchSize')->willReturn(2);

@@ -4,7 +4,7 @@
 
 Open **Stores → Configuration → TypeSense → TypeSense Search**. Use the scope switcher to change one store view. The tables use the English Admin labels from [system.xml](../etc/adminhtml/system.xml) and the [module defaults](../etc/config.xml). A dash means the setting starts empty.
 
-Use **Default Config** for logging, batch size, the suggestion check schedule, zero-downtime reindexing, cron settings, the message queue and conversation TTL. These settings apply to all stores.
+Use **Default Config** for logging, batch size, the indexing request timeout, the suggestion check schedule, zero-downtime reindexing, cron settings, the message queue and conversation TTL. These settings apply to all stores.
 
 - [Connection and keys](#general-settings)
 - [Indexing](#indexing) and [recommended sort](#recommended-sort)
@@ -84,6 +84,7 @@ Replace the prefix and store code with yours. The storefront searches the stable
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Batch Size | 200 | Maximum documents in an import batch. Product indexing also loads products and their children in batches. |
+| Indexing Request Timeout | 120 | Seconds a single indexing request to Typesense may take: the import of a batch, deleting documents, creating or deleting a collection, switching an alias. A request that takes longer is sent once more. A proxy in front of Typesense needs a read timeout above this value. See [full rebuilds](indexing.md#full-rebuilds). |
 | Enable Product Indexing | Yes | Index products for this store view. |
 | Enable Category Indexing | Yes | Index active categories under the store’s root. |
 | Enable CMS Page Indexing | Yes | Index pages assigned to this store view or all stores. |

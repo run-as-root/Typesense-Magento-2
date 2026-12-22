@@ -172,6 +172,45 @@ final class TypeSenseConfigTest extends TestCase
         self::assertSame(200, $this->createSubject($scopeConfig)->getBatchSize());
     }
 
+    public function test_get_indexing_request_timeout_reads_store_value(): void
+    {
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->method('getValue')
+            ->with('run_as_root_typesense/indexing/request_timeout', ScopeInterface::SCOPE_STORE, 3)
+            ->willReturn('300');
+
+        self::assertSame(300, $this->createSubject($scopeConfig)->getIndexingRequestTimeout(3));
+    }
+
+    public function test_indexing_request_timeout_ships_with_two_minutes(): void
+    {
+        $xml = simplexml_load_file(__DIR__ . '/../../../../etc/config.xml');
+        self::assertNotFalse($xml);
+        self::assertSame('120', (string) $xml->default->run_as_root_typesense->indexing->request_timeout);
+    }
+
+    /** @dataProvider unusableIndexingRequestTimeouts */
+    #[DataProvider('unusableIndexingRequestTimeouts')]
+    public function test_indexing_request_timeout_without_a_positive_value_is_two_minutes(mixed $configured): void
+    {
+        $scopeConfig = $this->createStub(ScopeConfigInterface::class);
+        $scopeConfig->method('getValue')->willReturn($configured);
+
+        self::assertSame(120, $this->createSubject($scopeConfig)->getIndexingRequestTimeout());
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function unusableIndexingRequestTimeouts(): array
+    {
+        return [
+            'not set' => [null],
+            'emptied field' => [''],
+            'zero, which the HTTP client reads as no limit' => ['0'],
+            'negative' => ['-5'],
+            'not a number' => ['two minutes'],
+        ];
+    }
+
     public function test_get_suggestion_limit_reads_store_value(): void
     {
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);

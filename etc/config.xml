@@ -15,6 +15,7 @@
             </general>
             <indexing>
                 <batch_size>200</batch_size>
+                <request_timeout>120</request_timeout>
                 <product_enabled>1</product_enabled>
                 <category_enabled>1</category_enabled>
                 <cms_page_enabled>1</cms_page_enabled>

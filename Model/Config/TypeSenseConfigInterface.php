@@ -32,6 +32,8 @@ interface TypeSenseConfigInterface
 
     public function getBatchSize(?int $storeId = null): int;
 
+    public function getIndexingRequestTimeout(?int $storeId = null): int;
+
     public function isProductIndexingEnabled(?int $storeId = null): bool;
 
     public function isCategoryIndexingEnabled(?int $storeId = null): bool;
