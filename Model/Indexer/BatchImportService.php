@@ -26,7 +26,7 @@ class BatchImportService
     public function import(string $collectionName, iterable $documents, ?int $storeId = null): array
     {
         $batchSize = $this->config->getBatchSize($storeId);
-        $client = $this->clientFactory->createForImport($storeId);
+        $client = $this->clientFactory->createForIndexing($storeId);
         $total = 0;
         $success = 0;
         $failed = 0;

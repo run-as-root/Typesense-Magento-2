@@ -15,6 +15,7 @@ class TypeSenseConfig implements TypeSenseConfigInterface
 {
     private const string CONFIG_PREFIX = 'run_as_root_typesense';
     private const string DEFAULT_LISTING_IMAGE_ID = 'category_page_grid';
+    private const int DEFAULT_INDEXING_REQUEST_TIMEOUT = 120;
     private const int DEFAULT_SUGGESTION_LIMIT = 1000;
     private const int DEFAULT_SUGGESTION_MIN_COUNT = 3;
     private const int DEFAULT_SUGGESTION_MAX_LENGTH = 60;
@@ -99,6 +100,14 @@ class TypeSenseConfig implements TypeSenseConfigInterface
     public function getBatchSize(?int $storeId = null): int
     {
         return (int) $this->getValue('indexing/batch_size', $storeId);
+    }
+
+    public function getIndexingRequestTimeout(?int $storeId = null): int
+    {
+        $seconds = (int) $this->getValue('indexing/request_timeout', $storeId);
+
+        // The HTTP client reads 0 as "no limit": a request that hangs would keep the lock of its store view.
+        return $seconds > 0 ? $seconds : self::DEFAULT_INDEXING_REQUEST_TIMEOUT;
     }
 
     public function isProductIndexingEnabled(?int $storeId = null): bool

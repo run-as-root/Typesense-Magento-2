@@ -20,7 +20,7 @@ class CollectionManager implements CollectionManagerInterface
     public function createCollection(string $name, array $schema, ?int $storeId = null): array
     {
         $schema['name'] = $name;
-        $result = $this->clientFactory->create($storeId)->collections->create($schema);
+        $result = $this->clientFactory->createForIndexing($storeId)->collections->create($schema);
         $this->logger->info("Created Typesense collection: {$name}");
 
         return $result;
@@ -28,7 +28,7 @@ class CollectionManager implements CollectionManagerInterface
 
     public function deleteCollection(string $name, ?int $storeId = null): array
     {
-        $result = $this->clientFactory->create($storeId)->collections[$name]->delete();
+        $result = $this->clientFactory->createForIndexing($storeId)->collections[$name]->delete();
         $this->logger->info("Deleted Typesense collection: {$name}");
 
         return $result;
@@ -36,12 +36,12 @@ class CollectionManager implements CollectionManagerInterface
 
     public function getCollection(string $name, ?int $storeId = null): array
     {
-        return $this->clientFactory->create($storeId)->collections[$name]->retrieve();
+        return $this->clientFactory->createForIndexing($storeId)->collections[$name]->retrieve();
     }
 
     public function listCollections(?int $storeId = null): array
     {
-        return $this->clientFactory->create($storeId)->collections->retrieve();
+        return $this->clientFactory->createForIndexing($storeId)->collections->retrieve();
     }
 
     public function collectionExists(string $name, ?int $storeId = null): bool

@@ -27,7 +27,8 @@ final class DocumentDeleterTest extends TestCase
 
         $client = $this->createStub(Client::class);
         $client->collections = $this->collections;
-        $this->clientFactory->method('create')->with(3)->willReturn($client);
+        $this->clientFactory->method('createForIndexing')->with(3)->willReturn($client);
+        $this->clientFactory->expects(self::never())->method('create');
     }
 
     private function createSubject(?LoggerInterface $logger = null): DocumentDeleter
@@ -76,6 +77,18 @@ final class DocumentDeleterTest extends TestCase
         $logger->expects(self::never())->method('error');
 
         self::assertSame(0, $this->createSubject($logger)->deleteByIds('rar_product_de', ['1'], 3));
+    }
+
+    public function test_reads_the_ids_that_a_collection_holds(): void
+    {
+        $documents = $this->createMock(Documents::class);
+        $documents->expects(self::once())
+            ->method('export')
+            ->with(['include_fields' => 'id'])
+            ->willReturn("{\"id\":\"11\"}\n{\"id\":\"12\"}\n");
+        $this->stubCollection('rar_product_de', $documents);
+
+        self::assertSame([11 => true, 12 => true], $this->createSubject()->existingIds('rar_product_de', 3));
     }
 
     private function stubCollection(string $name, Documents $documents): void

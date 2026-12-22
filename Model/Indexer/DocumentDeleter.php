@@ -27,7 +27,7 @@ class DocumentDeleter
             return 0;
         }
 
-        $client = $this->clientFactory->create($storeId);
+        $client = $this->clientFactory->createForIndexing($storeId);
         $deleted = 0;
 
         $chunks = array_chunk(array_values($ids), self::CHUNK_SIZE);
@@ -53,7 +53,7 @@ class DocumentDeleter
     /** @return array<int|string, true> */
     public function existingIds(string $collectionName, int $storeId): array
     {
-        $documents = $this->clientFactory->create($storeId)->collections[$collectionName]->documents;
+        $documents = $this->clientFactory->createForIndexing($storeId)->collections[$collectionName]->documents;
         $lines = $documents->export(['include_fields' => 'id']);
         $ids = [];
         foreach (explode("\n", $lines) as $line) {

@@ -19,7 +19,7 @@ class AliasManager implements AliasManagerInterface
 
     public function upsertAlias(string $aliasName, string $collectionName, ?int $storeId = null): array
     {
-        $result = $this->clientFactory->create($storeId)->aliases->upsert($aliasName, [
+        $result = $this->clientFactory->createForIndexing($storeId)->aliases->upsert($aliasName, [
             'collection_name' => $collectionName,
         ]);
         $this->logger->info("Upserted alias {$aliasName} → {$collectionName}");
@@ -29,12 +29,12 @@ class AliasManager implements AliasManagerInterface
 
     public function getAlias(string $aliasName, ?int $storeId = null): array
     {
-        return $this->clientFactory->create($storeId)->aliases[$aliasName]->retrieve();
+        return $this->clientFactory->createForIndexing($storeId)->aliases[$aliasName]->retrieve();
     }
 
     public function deleteAlias(string $aliasName, ?int $storeId = null): array
     {
-        $result = $this->clientFactory->create($storeId)->aliases[$aliasName]->delete();
+        $result = $this->clientFactory->createForIndexing($storeId)->aliases[$aliasName]->delete();
         $this->logger->info("Deleted alias: {$aliasName}");
 
         return $result;
@@ -42,7 +42,7 @@ class AliasManager implements AliasManagerInterface
 
     public function listAliases(?int $storeId = null): array
     {
-        return $this->clientFactory->create($storeId)->aliases->retrieve();
+        return $this->clientFactory->createForIndexing($storeId)->aliases->retrieve();
     }
 
     public function aliasExists(string $aliasName, ?int $storeId = null): bool
