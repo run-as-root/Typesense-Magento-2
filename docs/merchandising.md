@@ -68,7 +68,9 @@ bin/magento cache:clean full_page
 
 A synonym thesaurus becomes a multi-way synonym for each group of terms sharing a term ID. An expansion becomes a one-way synonym with the reference term as root. The importer skips inactive thesauri and single-term synonym groups.
 
-Each assigned store view gets product synonyms and, when category indexing is enabled, category synonyms. Store 0 covers all views. The importer identifies each record by its target alias and `es-thesaurus-<thesaurus_id>-<term_id>`. A saved synonym that could not be pushed to a missing collection is applied on the next versioned rebuild.
+Each group becomes one [shared synonym](indexing.md#shared-synonyms) for products and categories, identified by `es-thesaurus-<thesaurus_id>-<term_id>`. Store 0 becomes all store views, other assignments become single store views. With `--store`, only that store view is added.
+
+Repeating the import updates the words and adds missing store views. It overwrites words edited in the Admin, creates deleted synonyms again and never removes a store view. Synonyms that versions before 1.6.0 imported per collection are replaced by the shared one. A saved synonym that could not be pushed to a missing collection is applied on the next versioned rebuild.
 
 ### Optimizers
 

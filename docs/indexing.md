@@ -16,6 +16,7 @@ Run commands from the Magento root. The module indexes an entity for a store vie
 | `bin/magento typesense:suggestions:seed [--limit=N] [--store=CODE]` | Seed suggestions from Magento search history. |
 | `bin/magento typesense:suggestions:import --source=PATTERN [--store=CODE]` | Copy terms and counts from a Typesense collection. |
 | `bin/magento typesense:synonyms:import --source=PATTERN [--entity=product\|category] [--store=CODE] [--dry-run]` | Import stored synonyms into Magento. |
+| `bin/magento typesense:synonyms:merge [--dry-run]` | [Merge equal synonyms of single collections](#synonyms-of-a-single-collection) into shared ones. |
 | `bin/magento typesense:import:elasticsuite [--synonyms] [--boosts] [--positions] [--filters] [--dry-run] [--store=CODE]` | [Migrate from ElasticSuite](merchandising.md#migrating-from-elasticsuite). |
 | `bin/magento typesense:collection:delete NAME --force` | Permanently delete the named collection. Check the alias and rollback target first. |
 | `bin/magento typesense:collection:delete --entity=TYPE --force` | Purge each store view’s aliases and collections on its configured server. Disable indexing for that entity everywhere first. Also accepts the retired types `customer`, `order`, `store` and `system_config`. |
@@ -141,7 +142,35 @@ The consumers share one handler. It discards malformed messages and logs the err
 
 ## Synonyms
 
-Manage synonyms in **Stores → TypeSense → Synonyms**. To bring in another Typesense collection’s synonyms, start with a dry run.
+Manage synonyms in **Stores → TypeSense → Synonyms**. A synonym with a root is one-way: a search for the root also finds the other words, but not vice versa. The rest are multi-way.
+
+### Shared synonyms
+
+A shared synonym is entered once and applies to every collection in its scope:
+
+- **Applies to** takes all store views, whole websites, single store views or a mix. All store views and whole websites include store views that are added later.
+- **Search in** selects the entity types, by default products and categories. It lists every registered entity indexer whose collection the module rebuilds, custom ones included.
+
+Saving writes the synonym to the live collections of all indexed store views in scope and removes it from those that left the scope. If a collection can’t be updated, the Admin names it. Save the synonym again or run a full reindex. A rebuild with **Zero-Downtime Reindexing** applies the synonyms in scope to each new collection, so a new store view gets them with its first full reindex.
+
+Code can use [`SharedSynonymRepositoryInterface`](../Api/SharedSynonymRepositoryInterface.php) to store shared synonyms. The next full rebuild writes them to Typesense.
+
+### Synonyms of a single collection
+
+A synonym can also belong to one collection. These are below the shared synonyms, under **Synonyms of a single collection**. Magento stores them against the alias, so they survive a rebuild, but not a change of the index prefix or the store code. Where a collection has its own synonym with the same Typesense ID as a shared one, its own applies.
+
+To turn equal synonyms of several collections into one shared synonym, preview the result and then merge them:
+
+```bash
+bin/magento typesense:synonyms:merge --dry-run
+bin/magento typesense:synonyms:merge
+```
+
+A merged synonym covers the same collections as before. If it was in every indexed store view of a website or of the installation, its scope is that website or all store views. Synonyms of aliases that no indexed store view uses stay as they are, and so do those whose Typesense ID a shared synonym already has.
+
+### Import from another collection
+
+To bring in another Typesense collection’s synonyms, start with a dry run.
 
 ```bash
 bin/magento typesense:synonyms:import --source='shop_{store}-products' --entity=product --store=de --dry-run
@@ -149,7 +178,7 @@ bin/magento typesense:synonyms:import --source='shop_{store}-products' --entity=
 
 `{store}` expands to the store code. Omit `--store` to process every enabled view. The default entity is `product` and the other supported target is `category`. The import reads and pushes synonyms using the default connection. Check that the source and destination aliases are there before removing `--dry-run`.
 
-A synonym with a root is one-way. The rest are multi-way. Magento stores the synonym against the alias and reapplies it during versioned rebuilds. Repeating the import skips unchanged words and roots. Missing sources produce a warning. A failed store or synonym, or no matching source in any store, produces a nonzero exit code.
+The imported synonyms belong to the single collections. Merge them afterwards to share equal ones. Repeating the import skips unchanged words and roots, but creates merged synonyms again. Missing sources produce a warning. A failed store or synonym, or no matching source in any store, produces a nonzero exit code.
 
 ## Search suggestions
 
