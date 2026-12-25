@@ -7,6 +7,7 @@ namespace RunAsRoot\TypeSense\Controller\Adminhtml\SharedSynonym;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Framework\App\Action\HttpPostActionInterface;
+use Magento\Framework\App\Request\DataPersistorInterface;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -17,10 +18,14 @@ use RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Model\Synonym\SharedSynonymPublisher;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymFactory;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymTargetResolver;
+use RunAsRoot\TypeSense\Model\Synonym\WordList;
 
 class Save extends Action implements HttpPostActionInterface
 {
     public const ADMIN_RESOURCE = 'RunAsRoot_TypeSense::synonyms';
+    public const FORM_DATA = 'typesense_shared_synonym';
+
+    private const FIELDS = ['type', 'root', 'synonyms', 'entity_types', 'scopes'];
 
     public function __construct(
         Context $context,
@@ -29,6 +34,8 @@ class Save extends Action implements HttpPostActionInterface
         private readonly SynonymTargetResolver $targetResolver,
         private readonly SharedSynonymPublisher $publisher,
         private readonly StoreManagerInterface $storeManager,
+        private readonly WordList $wordList,
+        private readonly DataPersistorInterface $dataPersistor,
     ) {
         parent::__construct($context);
     }
@@ -47,19 +54,21 @@ class Save extends Action implements HttpPostActionInterface
             return $toList;
         }
 
-        // Read before the change: the synonym has to leave the collections that are out of scope afterwards.
-        $previousTargets = $id ? $this->targetResolver->resolve($synonym) : [];
-
         try {
             $this->fill($synonym);
             $this->repository->save($synonym);
         } catch (LocalizedException $e) {
             $this->messageManager->addErrorMessage($e->getMessage());
+            $this->dataPersistor->set(
+                self::FORM_DATA,
+                array_intersect_key((array) $this->getRequest()->getParams(), array_flip(self::FIELDS)),
+            );
 
             return $toForm;
         }
 
-        $failures = $this->publisher->publish($synonym, $previousTargets);
+        // Every collection, not only the former scope: an earlier save may have failed to remove the synonym.
+        $failures = $this->publisher->publish($synonym, $id ? $this->targetResolver->getAll() : []);
         if ($failures === []) {
             $this->messageManager->addSuccessMessage(__('The synonym has been saved.'));
 
@@ -88,7 +97,7 @@ class Save extends Action implements HttpPostActionInterface
     {
         $isOneWay = $this->getRequest()->getParam('type') === SynonymInterface::TYPE_ONE_WAY;
         $root = trim((string) $this->getRequest()->getParam('root', ''));
-        $words = $this->getWords();
+        $words = $this->wordList->parse((string) $this->getRequest()->getParam('synonyms', ''));
 
         if ($isOneWay && $root === '') {
             throw new LocalizedException(__('Root word is required for one-way synonyms.'));
@@ -118,16 +127,6 @@ class Save extends Action implements HttpPostActionInterface
         $synonym->setSynonyms($words);
         $synonym->setEntityTypes($entityTypes);
         $synonym->setScopes($scopes);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function getWords(): array
-    {
-        $words = array_map('trim', explode(',', (string) $this->getRequest()->getParam('synonyms', '')));
-
-        return array_values(array_unique(array_filter($words, static fn (string $word): bool => $word !== '')));
     }
 
     /**

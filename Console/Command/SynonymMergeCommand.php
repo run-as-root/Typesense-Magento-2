@@ -46,6 +46,7 @@ class SynonymMergeCommand extends Command
         }
 
         $total = 0;
+        $exitCode = Command::SUCCESS;
         foreach ($result['merged'] as $merged) {
             $total += $merged['count'];
             $output->writeln(sprintf(
@@ -56,6 +57,7 @@ class SynonymMergeCommand extends Command
                 implode(', ', $merged['synonym']->getEntityTypes()),
             ));
             foreach ($merged['failures'] as $alias => $message) {
+                $exitCode = Command::FAILURE;
                 $output->writeln(sprintf(
                     '<comment>  %s not updated (%s); the next full reindex applies it</comment>',
                     $alias,
@@ -77,7 +79,7 @@ class SynonymMergeCommand extends Command
             $dryRun ? ' (dry run)' : '',
         ));
 
-        return Command::SUCCESS;
+        return $exitCode;
     }
 
     private function describe(SharedSynonymInterface $synonym): string

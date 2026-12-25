@@ -2,6 +2,7 @@ import { type Page, type Locator } from '@playwright/test';
 
 export class SynonymsPage {
   readonly page: Page;
+  readonly collectionSection: Locator;
   readonly collectionSelector: Locator;
   readonly synonymRows: Locator;
   readonly typeSelector: Locator;
@@ -15,6 +16,7 @@ export class SynonymsPage {
 
   constructor(page: Page) {
     this.page = page;
+    this.collectionSection = page.locator('.ts-collection-summary');
     this.collectionSelector = page.locator('#collection-select');
     this.synonymRows = page.locator('.ts-synonym-row');
     this.typeSelector = page.locator('#synonym-type');

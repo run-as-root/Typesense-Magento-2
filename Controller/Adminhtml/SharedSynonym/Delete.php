@@ -33,10 +33,7 @@ class Delete extends Action implements HttpPostActionInterface
         try {
             $synonym = $this->repository->getById((int) $this->getRequest()->getParam('id'));
             // Typesense first: after a failure the synonym is still listed and the delete can be repeated.
-            $failures = $this->publisher->withdraw(
-                $synonym->getTypesenseId(),
-                $this->targetResolver->resolve($synonym),
-            );
+            $failures = $this->publisher->withdraw($synonym->getTypesenseId(), $this->targetResolver->getAll());
             if ($failures === []) {
                 $this->repository->delete($synonym);
                 $this->messageManager->addSuccessMessage(__('The synonym has been deleted.'));

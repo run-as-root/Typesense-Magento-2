@@ -35,24 +35,35 @@ class CollectionSynonymMerger
     public function merge(bool $dryRun): array
     {
         $targets = $this->targetResolver->getAll();
-        $result = ['merged' => [], 'skipped' => []];
+        $skipped = [];
         $usedIds = [];
+        $merges = [];
 
-        $groups = $this->getGroups($targets, $result['skipped']);
+        $groups = $this->getGroups($targets, $skipped);
         foreach ($groups as $group) {
             $parts = $this->split($group, $targets);
             foreach ($parts as $part) {
                 $synonym = $this->createShared($part, $targets, $usedIds);
                 $usedIds[] = $synonym->getTypesenseId();
-                $result['merged'][] = [
-                    'synonym' => $synonym,
-                    'count' => count($part),
-                    'failures' => $dryRun ? [] : $this->replace($part, $synonym),
-                ];
+                $merges[] = ['part' => $part, 'synonym' => $synonym];
             }
         }
 
-        return $result;
+        if (!$dryRun) {
+            // All are stored before any is published: a former ID can belong to another merged synonym now.
+            $this->store($merges);
+        }
+
+        $merged = [];
+        foreach ($merges as $merge) {
+            $merged[] = [
+                'synonym' => $merge['synonym'],
+                'count' => count($merge['part']),
+                'failures' => $dryRun ? [] : $this->publish($merge['part'], $merge['synonym']),
+            ];
+        }
+
+        return ['merged' => $merged, 'skipped' => $skipped];
     }
 
     /**
@@ -131,30 +142,39 @@ class CollectionSynonymMerger
     }
 
     /**
-     * @param list<array{synonym: SynonymInterface, target: SynonymTarget}> $part
-     * @return array<string, string> error message by alias
+     * @param list<array{part: list<array{synonym: SynonymInterface, target: SynonymTarget}>, synonym: SharedSynonymInterface}> $merges
      */
-    private function replace(array $part, SharedSynonymInterface $shared): array
+    private function store(array $merges): void
     {
         $connection = $this->resource->getConnection();
         $connection->beginTransaction();
         try {
-            foreach ($part as $item) {
-                $this->collectionSynonyms->delete($item['synonym']);
+            foreach ($merges as $merge) {
+                foreach ($merge['part'] as $item) {
+                    $this->collectionSynonyms->delete($item['synonym']);
+                }
+                $this->sharedSynonyms->save($merge['synonym']);
             }
-            $this->sharedSynonyms->save($shared);
             $connection->commit();
         } catch (\Throwable $e) {
             $connection->rollBack();
 
             throw $e;
         }
+    }
 
+    /**
+     * @param list<array{synonym: SynonymInterface, target: SynonymTarget}> $part
+     * @return array<string, string> error message by alias
+     */
+    private function publish(array $part, SharedSynonymInterface $shared): array
+    {
         $failures = $this->publisher->publish($shared);
         foreach ($part as $item) {
             $formerId = $item['synonym']->getTypesenseId();
-            if ($formerId !== $shared->getTypesenseId()) {
-                $failures += $this->publisher->withdraw($formerId, [$item['target']]);
+            // A collection that did not get the shared synonym keeps the former one until the next rebuild.
+            if ($formerId !== $shared->getTypesenseId() && !isset($failures[$item['target']->alias])) {
+                $failures += $this->publisher->restore($formerId, [$item['target']]);
             }
         }
 

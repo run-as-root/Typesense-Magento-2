@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface;
 use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
+use RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\Synonym\SharedSynonymPublisher;
@@ -52,6 +53,12 @@ final class SharedSynonymPublisherTest extends TestCase
         $repository->method('getByTypesenseId')->willReturnCallback(
             fn (string $alias): SynonymInterface => $this->own[$alias] ?? throw new NoSuchEntityException(),
         );
+        $sharedRepository = $this->createStub(SharedSynonymRepositoryInterface::class);
+        $sharedRepository->method('getByTypesenseId')->willReturnCallback(
+            fn (string $id): SharedSynonymInterface => $id === 'syn_1'
+                ? $this->synonym
+                : throw new NoSuchEntityException(),
+        );
         $config = $this->createStub(TypeSenseConfigInterface::class);
         $config->method('getHost')->willReturnCallback(static fn (int $id): string => $id === 9 ? 'remote' : 'main');
 
@@ -59,6 +66,7 @@ final class SharedSynonymPublisherTest extends TestCase
         $this->sut = new SharedSynonymPublisher(
             $resolver,
             $repository,
+            $sharedRepository,
             $this->pusher,
             $config,
             $this->createStub(LoggerInterface::class),
@@ -86,6 +94,21 @@ final class SharedSynonymPublisherTest extends TestCase
         $this->sut->publish($this->synonym, [$this->de]);
 
         self::assertSame(['push product_at own', 'push product_de own'], $this->calls);
+    }
+
+    public function test_restore_gives_the_id_back_to_the_stored_synonym(): void
+    {
+        $this->recordCalls();
+        $this->targets = [$this->at, $this->de];
+        $this->own = ['product_de' => $this->createStub(SynonymInterface::class)];
+
+        $this->sut->restore('syn_1', [$this->at, $this->de, $this->remote]);
+        $this->sut->restore('syn_unknown', [$this->at]);
+
+        self::assertSame(
+            ['push product_at shared', 'push product_de own', 'delete product_remote', 'delete product_at'],
+            $this->calls,
+        );
     }
 
     public function test_a_rejected_collection_does_not_stop_the_others(): void

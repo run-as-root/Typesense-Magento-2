@@ -16,10 +16,9 @@ $edited = $viewModel->getSynonym((int) $block->getRequest()->getParam('id', 0));
 $synonyms = $viewModel->getSynonyms($storeId);
 $websites = $viewModel->getWebsites();
 $entityTypes = $viewModel->getEntityTypes();
-$selectedScopes = $viewModel->getSelectedScopes($edited);
-$selectedEntityTypes = $viewModel->getSelectedEntityTypes($edited);
+$formData = $viewModel->getFormData($edited);
 $collectionCounts = $viewModel->getCollectionCounts();
-$isOneWay = $edited !== null && $edited->getType() === \RunAsRoot\TypeSense\Api\Data\SynonymInterface::TYPE_ONE_WAY;
+$isOneWay = $formData['type'] === \RunAsRoot\TypeSense\Api\Data\SynonymInterface::TYPE_ONE_WAY;
 $multiHint = __('All words are interchangeable: searching any word finds results for all.');
 $oneWayHint = __('Searching the root word also finds results for the synonyms, but not vice versa.');
 ?>
@@ -141,8 +140,8 @@ $oneWayHint = __('Searching the root word also finds results for the synonyms, b
 
                 <div class="ts-form-row" id="shared-synonym-root-row" <?= $isOneWay ? '' : 'hidden' ?>>
                     <label for="shared-synonym-root"><?= $block->escapeHtml(__('Root')) ?></label>
-                    <input type="text" id="shared-synonym-root" name="root"
-                           value="<?= $block->escapeHtmlAttr((string) $edited?->getRoot()) ?>"
+                    <input type="text" id="shared-synonym-root" name="root" <?= $isOneWay ? 'required' : '' ?>
+                           value="<?= $block->escapeHtmlAttr($formData['root']) ?>"
                            placeholder="<?= $block->escapeHtmlAttr(__('e.g., smartphone')) ?>"/>
                 </div>
 
@@ -150,9 +149,9 @@ $oneWayHint = __('Searching the root word also finds results for the synonyms, b
                     <label for="shared-synonym-words"><?= $block->escapeHtml(__('Synonyms')) ?></label>
                     <div style="flex:1;">
                         <input type="text" id="shared-synonym-words" name="synonyms" required
-                               value="<?= $block->escapeHtmlAttr(implode(', ', $edited?->getSynonyms() ?? [])) ?>"
+                               value="<?= $block->escapeHtmlAttr($formData['synonyms']) ?>"
                                placeholder="<?= $block->escapeHtmlAttr(__('e.g., phone, mobile, cell')) ?>"/>
-                        <div class="ts-form-hint"><?= $block->escapeHtml(__('Comma-separated list of synonym words.')) ?></div>
+                        <div class="ts-form-hint"><?= $block->escapeHtml(__('Comma-separated list of synonym words. Put a word that contains a comma in quotes.')) ?></div>
                     </div>
                 </div>
 
@@ -160,20 +159,20 @@ $oneWayHint = __('Searching the root word also finds results for the synonyms, b
                     <label for="shared-synonym-scopes"><?= $block->escapeHtml(__('Applies to')) ?></label>
                     <div style="flex:1;">
                         <select id="shared-synonym-scopes" name="scopes[]" multiple required size="10">
-                            <option value="default:0" <?= in_array('default:0', $selectedScopes, true) ? 'selected' : '' ?>>
+                            <option value="default:0" <?= in_array('default:0', $formData['scopes'], true) ? 'selected' : '' ?>>
                                 <?= $block->escapeHtml(__('All Store Views')) ?>
                             </option>
                             <?php foreach ($websites as $website): ?>
                                 <?php $value = 'websites:' . $website['id']; ?>
                                 <optgroup label="<?= $block->escapeHtmlAttr($website['name']) ?>">
                                     <option value="<?= $block->escapeHtmlAttr($value) ?>"
-                                        <?= in_array($value, $selectedScopes, true) ? 'selected' : '' ?>>
+                                        <?= in_array($value, $formData['scopes'], true) ? 'selected' : '' ?>>
                                         <?= $block->escapeHtml(__('Whole website: %1', $website['name'])) ?>
                                     </option>
                                     <?php foreach ($website['stores'] as $id => $name): ?>
                                         <?php $value = 'stores:' . $id; ?>
                                         <option value="<?= $block->escapeHtmlAttr($value) ?>"
-                                            <?= in_array($value, $selectedScopes, true) ? 'selected' : '' ?>>
+                                            <?= in_array($value, $formData['scopes'], true) ? 'selected' : '' ?>>
                                             <?= $block->escapeHtml($name) ?>
                                         </option>
                                     <?php endforeach; ?>
@@ -192,7 +191,7 @@ $oneWayHint = __('Searching the root word also finds results for the synonyms, b
                         <?php foreach ($entityTypes as $type => $label): ?>
                             <input type="checkbox" name="entity_types[]" id="shared-synonym-entity-<?= $block->escapeHtmlAttr($type) ?>"
                                    value="<?= $block->escapeHtmlAttr($type) ?>"
-                                <?= in_array($type, $selectedEntityTypes, true) ? 'checked' : '' ?>/>
+                                <?= in_array($type, $formData['entity_types'], true) ? 'checked' : '' ?>/>
                             <label for="shared-synonym-entity-<?= $block->escapeHtmlAttr($type) ?>"><?= $block->escapeHtml($label) ?></label>
                         <?php endforeach; ?>
                     </div>
@@ -220,6 +219,7 @@ $script = <<<JS
         type.addEventListener('change', function () {
             const isOneWay = type.value === 'one-way';
             root.hidden = !isOneWay;
+            root.querySelector('input').required = isOneWay;
             hint.textContent = isOneWay ? hint.dataset.oneWay : hint.dataset.multi;
         });
         document.querySelectorAll('.ts-shared-synonym-delete').forEach(function (form) {

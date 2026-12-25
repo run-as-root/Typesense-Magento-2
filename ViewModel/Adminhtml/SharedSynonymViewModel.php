@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace RunAsRoot\TypeSense\ViewModel\Adminhtml;
 
+use Magento\Framework\App\Request\DataPersistorInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface;
+use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
 use RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface;
+use RunAsRoot\TypeSense\Controller\Adminhtml\SharedSynonym\Save;
 use RunAsRoot\TypeSense\Model\ResourceModel\Synonym as SynonymResource;
 use RunAsRoot\TypeSense\Model\Synonym\ScopeLabels;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymTargetResolver;
+use RunAsRoot\TypeSense\Model\Synonym\WordList;
 
 class SharedSynonymViewModel implements ArgumentInterface
 {
@@ -23,6 +27,8 @@ class SharedSynonymViewModel implements ArgumentInterface
         private readonly ScopeLabels $scopeLabels,
         private readonly StoreManagerInterface $storeManager,
         private readonly SynonymResource $resource,
+        private readonly WordList $wordList,
+        private readonly DataPersistorInterface $dataPersistor,
     ) {
     }
 
@@ -75,17 +81,11 @@ class SharedSynonymViewModel implements ArgumentInterface
     }
 
     /**
-     * @return string[]
+     * What was posted when a save was rejected, otherwise the edited synonym or the defaults for a new one.
+     *
+     * @return array{type: string, root: string, synonyms: string, entity_types: string[], scopes: string[]}
      */
-    public function getSelectedEntityTypes(?SharedSynonymInterface $synonym): array
-    {
-        return $synonym === null ? self::DEFAULT_ENTITY_TYPES : $synonym->getEntityTypes();
-    }
-
-    /**
-     * @return list<string> as posted by the form, "<scope>:<ID>"
-     */
-    public function getSelectedScopes(?SharedSynonymInterface $synonym): array
+    public function getFormData(?SharedSynonymInterface $synonym): array
     {
         $scopes = $synonym === null ? [SharedSynonymInterface::SCOPE_DEFAULT => [0]] : $synonym->getScopes();
         $values = [];
@@ -94,8 +94,27 @@ class SharedSynonymViewModel implements ArgumentInterface
                 $values[] = $scope . ':' . $scopeId;
             }
         }
+        $stored = [
+            'type' => $synonym === null ? SynonymInterface::TYPE_MULTI : $synonym->getType(),
+            'root' => (string) $synonym?->getRoot(),
+            'synonyms' => $this->wordList->format($synonym === null ? [] : $synonym->getSynonyms()),
+            'entity_types' => $synonym === null ? self::DEFAULT_ENTITY_TYPES : $synonym->getEntityTypes(),
+            'scopes' => $values,
+        ];
 
-        return $values;
+        $posted = $this->dataPersistor->get(Save::FORM_DATA);
+        if (!is_array($posted)) {
+            return $stored;
+        }
+        $this->dataPersistor->clear(Save::FORM_DATA);
+
+        return [
+            'type' => (string) ($posted['type'] ?? $stored['type']),
+            'root' => (string) ($posted['root'] ?? ''),
+            'synonyms' => (string) ($posted['synonyms'] ?? ''),
+            'entity_types' => (array) ($posted['entity_types'] ?? []),
+            'scopes' => (array) ($posted['scopes'] ?? []),
+        ];
     }
 
     /**

@@ -26,7 +26,7 @@ All notable changes to this project are documented in this file.
 - Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:upgrade`, and `bin/magento setup:di:compile` in production mode. The upgrade adds a column to `run_as_root_typesense_synonym` and the table `run_as_root_typesense_synonym_scope`. No reindex is required.
 - Existing synonyms stay with their collections and keep working. Run `bin/magento typesense:synonyms:merge --dry-run` to see which ones can be shared.
 - `SynonymRepositoryInterface::getByCollection()` returns only the synonyms of that collection, not the shared ones that apply to it.
-- The constructors of `SynonymApplier` and of the ElasticSuite `SynonymImporter` changed.
+- The constructors of `SynonymApplier`, the ElasticSuite `SynonymImporter` and the Admin's `Synonym\Delete` controller changed.
 
 ## [1.5.0] - 2026-12-22
 

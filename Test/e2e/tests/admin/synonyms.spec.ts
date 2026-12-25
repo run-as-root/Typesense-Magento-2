@@ -7,6 +7,7 @@ test.describe('Admin Synonyms', () => {
   test('synonym page loads with collection selector', async ({ page }) => {
     synonyms = new SynonymsPage(page);
     await synonyms.goto();
+    await synonyms.collectionSection.click();
     await expect(synonyms.collectionSelector).toBeVisible();
   });
 

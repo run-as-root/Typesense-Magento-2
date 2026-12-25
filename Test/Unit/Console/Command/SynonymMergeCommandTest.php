@@ -28,7 +28,7 @@ final class SynonymMergeCommandTest extends TestCase
         ]);
         $tester = $this->tester($merger);
 
-        self::assertSame(Command::SUCCESS, $tester->execute([]));
+        self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString(
             'strudel → apfelstrudel: 20 merged (All Store Views; product, category)',
             $tester->getDisplay(),
@@ -36,6 +36,14 @@ final class SynonymMergeCommandTest extends TestCase
         self::assertStringContainsString('product_de not updated (Not Found)', $tester->getDisplay());
         self::assertStringContainsString('syn_9 skipped', $tester->getDisplay());
         self::assertStringContainsString('20 collection synonyms, 1 shared synonyms', $tester->getDisplay());
+    }
+
+    public function test_nothing_to_merge_is_a_success(): void
+    {
+        $merger = $this->createStub(CollectionSynonymMerger::class);
+        $merger->method('merge')->willReturn(['merged' => [], 'skipped' => []]);
+
+        self::assertSame(Command::SUCCESS, $this->tester($merger)->execute([]));
     }
 
     public function test_an_error_fails_the_command(): void

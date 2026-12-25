@@ -7,16 +7,19 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\Synonym;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use ReflectionClass;
 use RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface;
 use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
 use RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
+use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\ResourceModel\Synonym as SynonymResource;
 use RunAsRoot\TypeSense\Model\Synonym\CollectionSynonymMerger;
 use RunAsRoot\TypeSense\Model\Synonym\SharedSynonymPublisher;
 use RunAsRoot\TypeSense\Model\Synonym\Synonym;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymFactory;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymPusher;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymTarget;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymTargetResolver;
 
@@ -35,8 +38,11 @@ final class CollectionSynonymMergerTest extends TestCase
     /** @var list<SharedSynonymInterface> */
     private array $saved = [];
 
-    /** @var list<string> */
-    private array $withdrawn = [];
+    /** @var array<string, array<string, string>> words by alias and Typesense ID, as the live collections have them */
+    private array $live = [];
+
+    /** @var list<string> aliases that reject new synonyms */
+    private array $failing = [];
 
     private int $deleted = 0;
 
@@ -63,7 +69,7 @@ final class CollectionSynonymMergerTest extends TestCase
         self::assertSame(['product', 'category'], $this->saved[0]->getEntityTypes());
         self::assertSame(8, $result['merged'][0]['count']);
         self::assertSame(8, $this->deleted);
-        self::assertSame([], $this->withdrawn);
+        self::assertSame(['es-1' => 'a,b'], $this->live['product_at']);
     }
 
     public function test_covered_websites_and_single_store_views_are_told_apart(): void
@@ -97,7 +103,7 @@ final class CollectionSynonymMergerTest extends TestCase
             ),
         );
         self::assertNotSame('es-1', $this->saved[1]->getTypesenseId());
-        self::assertSame(['es-1 category_de'], $this->withdrawn);
+        self::assertSame([$this->saved[1]->getTypesenseId() => 'a,b'], $this->live['category_de']);
     }
 
     public function test_equal_synonyms_with_different_ids_are_merged_and_the_former_ids_removed(): void
@@ -109,7 +115,32 @@ final class CollectionSynonymMergerTest extends TestCase
 
         self::assertCount(1, $this->saved);
         self::assertSame('syn_a', $this->saved[0]->getTypesenseId());
-        self::assertSame(['syn_b product_de'], $this->withdrawn);
+        self::assertSame(['syn_a' => 'a,b'], $this->live['product_de']);
+    }
+
+    public function test_ids_with_other_words_in_another_collection_keep_every_synonym_live(): void
+    {
+        $this->store('product_at', '1', ['a', 'b']);
+        $this->store('product_at', '2', ['c', 'd']);
+        $this->store('product_de', '1', ['c', 'd']);
+        $this->store('product_de', '2', ['a', 'b']);
+
+        $this->merge();
+
+        self::assertEqualsCanonicalizing(['a,b', 'c,d'], array_values($this->live['product_at']));
+        self::assertEqualsCanonicalizing(['a,b', 'c,d'], array_values($this->live['product_de']));
+    }
+
+    public function test_a_collection_that_rejects_the_shared_synonym_keeps_its_former_one(): void
+    {
+        $this->store('product_at', 'syn_a', ['a', 'b']);
+        $this->store('product_de', 'syn_b', ['a', 'b']);
+        $this->failing = ['product_de'];
+
+        $result = $this->merge();
+
+        self::assertSame(['product_de' => 'rejected'], $result['merged'][0]['failures']);
+        self::assertSame(['syn_b' => 'a,b'], $this->live['product_de']);
     }
 
     public function test_an_id_that_a_shared_synonym_uses_is_skipped(): void
@@ -145,6 +176,7 @@ final class CollectionSynonymMergerTest extends TestCase
             ->setTypesenseId($typesenseId)
             ->setType(SynonymInterface::TYPE_MULTI)
             ->setSynonyms($words);
+        $this->live[$alias][$typesenseId] = implode(',', $words);
     }
 
     /**
@@ -168,26 +200,45 @@ final class CollectionSynonymMergerTest extends TestCase
         $collectionSynonyms->method('getByCollection')->willReturnCallback(
             fn (string $alias): array => $this->stored[$alias] ?? [],
         );
+        $collectionSynonyms->method('getByTypesenseId')->willThrowException(new NoSuchEntityException());
         $collectionSynonyms->method('delete')->willReturnCallback(function (): void {
             $this->deleted++;
         });
         $sharedSynonyms = $this->createStub(SharedSynonymRepositoryInterface::class);
         $sharedSynonyms->method('getByTypesenseId')->willReturnCallback(
-            fn (string $id): SharedSynonymInterface => in_array($id, $this->sharedIds, true)
-                ? $this->synonym()
-                : throw new NoSuchEntityException(),
+            function (string $id): SharedSynonymInterface {
+                foreach ($this->saved as $synonym) {
+                    if ($synonym->getTypesenseId() === $id) {
+                        return $synonym;
+                    }
+                }
+
+                return in_array($id, $this->sharedIds, true) ? $this->synonym() : throw new NoSuchEntityException();
+            },
         );
         $sharedSynonyms->method('save')->willReturnCallback(
             fn (SharedSynonymInterface $synonym): SharedSynonymInterface => $this->saved[] = $synonym,
         );
         $factory = $this->createStub(SynonymFactory::class);
         $factory->method('create')->willReturnCallback(fn (): Synonym => $this->synonym());
-        $publisher = $this->createStub(SharedSynonymPublisher::class);
-        $publisher->method('withdraw')->willReturnCallback(function (string $id, array $targets): array {
-            $this->withdrawn[] = $id . ' ' . $targets[0]->alias;
-
-            return [];
+        $pusher = $this->createStub(SynonymPusher::class);
+        $pusher->method('push')->willReturnCallback(function (SynonymInterface $synonym, string $alias): void {
+            if (in_array($alias, $this->failing, true)) {
+                throw new \RuntimeException('rejected');
+            }
+            $this->live[$alias][$synonym->getTypesenseId()] = implode(',', $synonym->getSynonyms());
         });
+        $pusher->method('delete')->willReturnCallback(function (string $id, string $alias): void {
+            unset($this->live[$alias][$id]);
+        });
+        $publisher = new SharedSynonymPublisher(
+            $resolver,
+            $collectionSynonyms,
+            $sharedSynonyms,
+            $pusher,
+            $this->createStub(TypeSenseConfigInterface::class),
+            $this->createStub(LoggerInterface::class),
+        );
         $resource = $this->createStub(SynonymResource::class);
         $resource->method('getConnection')->willReturn($this->createStub(AdapterInterface::class));
 
