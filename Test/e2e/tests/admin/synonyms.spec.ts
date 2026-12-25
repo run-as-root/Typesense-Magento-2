@@ -62,4 +62,24 @@ test.describe('Admin Synonyms', () => {
     await synonyms.goto(productCollection);
     await expect(rows).toHaveCount(0);
   });
+
+  test('a shared synonym can be added, edited and deleted', async ({ page }) => {
+    synonyms = new SynonymsPage(page);
+    const word = `shared${Date.now()}`;
+    const row = synonyms.sharedRows.filter({ hasText: word });
+
+    await synonyms.goto();
+    await synonyms.saveSharedSynonym(`${word}, pullover`, ['default:0']);
+    await expect(row).toContainText('All Store Views');
+
+    await row.getByRole('link', { name: 'Edit' }).click();
+    await expect(synonyms.sharedWordsInput).toHaveValue(`${word}, pullover`);
+    await synonyms.saveSharedSynonym(`${word}, sweater`, ['websites:1']);
+    await expect(row).toContainText('sweater');
+    await expect(row).toContainText('Website:');
+
+    page.on('dialog', dialog => dialog.accept());
+    await row.locator('.ts-synonym-delete').click();
+    await expect(row).toHaveCount(0);
+  });
 });
