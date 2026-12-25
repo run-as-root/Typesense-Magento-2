@@ -68,7 +68,8 @@
             "root": true,
             "synonyms": true,
             "created_at": true,
-            "updated_at": true
+            "updated_at": true,
+            "entity_types": true
         },
         "constraint": {
             "PRIMARY": true,
@@ -128,6 +129,20 @@
             "PRIMARY": true,
             "FK_TS_PENDING_UPDATE_STORE": true,
             "RUN_AS_ROOT_TYPESENSE_PENDING_UPDATE_STORE_ID_STORE_STORE_ID": true
+        }
+    },
+    "run_as_root_typesense_synonym_scope": {
+        "column": {
+            "synonym_id": true,
+            "scope": true,
+            "scope_id": true
+        },
+        "index": {
+            "RUN_AS_ROOT_TYPESENSE_SYNONYM_SCOPE_SCOPE_SCOPE_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_61D4FEC26D76661A60102287338EE65E": true
         }
     }
 }

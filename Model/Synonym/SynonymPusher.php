@@ -6,6 +6,7 @@ namespace RunAsRoot\TypeSense\Model\Synonym;
 
 use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
+use Typesense\Exceptions\ObjectNotFound;
 
 class SynonymPusher
 {
@@ -25,5 +26,15 @@ class SynonymPusher
 
         $client = $this->clientFactory->create($storeId);
         $client->collections[$collectionName]->synonyms->upsert($synonym->getTypesenseId(), $payload);
+    }
+
+    public function delete(string $typesenseId, string $collectionName, ?int $storeId = null): void
+    {
+        $client = $this->clientFactory->create($storeId);
+        try {
+            $client->collections[$collectionName]->synonyms[$typesenseId]->delete();
+        } catch (ObjectNotFound) {
+            // The synonym or its collection is already gone, which is the state we want.
+        }
     }
 }

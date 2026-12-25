@@ -123,6 +123,12 @@
     <preference for="RunAsRoot\TypeSense\Api\SynonymRepositoryInterface"
                 type="RunAsRoot\TypeSense\Model\Synonym\SynonymRepository"/>
 
+    <preference for="RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface"
+                type="RunAsRoot\TypeSense\Model\Synonym\Synonym"/>
+
+    <preference for="RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface"
+                type="RunAsRoot\TypeSense\Model\Synonym\SharedSynonymRepository"/>
+
     <!-- Re-create collection-level state on each new versioned collection before the alias swap -->
     <type name="RunAsRoot\TypeSense\Model\Collection\ZeroDowntimeService">
         <arguments>
@@ -178,6 +184,7 @@
                 <item name="typesense_suggestions_seed" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SuggestionSeedCommand</item>
                 <item name="typesense_suggestions_import" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SuggestionImportCommand</item>
                 <item name="typesense_synonyms_import" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SynonymImportCommand</item>
+                <item name="typesense_synonyms_merge" xsi:type="object">RunAsRoot\TypeSense\Console\Command\SynonymMergeCommand</item>
             </argument>
         </arguments>
     </type>
@@ -210,6 +217,12 @@
     <type name="RunAsRoot\TypeSense\Console\Command\SynonymImportCommand">
         <arguments>
             <argument name="importer" xsi:type="object">RunAsRoot\TypeSense\Model\Synonym\CollectionSynonymImporter\Proxy</argument>
+        </arguments>
+    </type>
+
+    <type name="RunAsRoot\TypeSense\Console\Command\SynonymMergeCommand">
+        <arguments>
+            <argument name="merger" xsi:type="object">RunAsRoot\TypeSense\Model\Synonym\CollectionSynonymMerger\Proxy</argument>
         </arguments>
     </type>
 
