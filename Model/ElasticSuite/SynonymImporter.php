@@ -102,17 +102,22 @@ class SynonymImporter
         } catch (NoSuchEntityException) {
             $synonym = $this->synonymFactory->create()
                 ->setTypesenseId($definition['typesense_id'])
-                ->setEntityTypes(self::ENTITY_TYPES)
+                ->setEntityTypes([])
                 ->setScopes([]);
             $isNew = true;
         }
 
         $previousScopes = $synonym->getScopes();
+        $previousEntityTypes = $synonym->getEntityTypes();
         $isSameContent = $synonym->getType() === $definition['type']
             && $synonym->getRoot() === $definition['root']
             && $synonym->getSynonyms() === $definition['synonyms'];
         $synonym->setScopes($this->extendScopes($previousScopes, $stores));
-        $isUnchanged = !$isNew && $isSameContent && $synonym->getScopes() === $previousScopes;
+        $synonym->setEntityTypes(array_values(array_unique([...$previousEntityTypes, ...self::ENTITY_TYPES])));
+        $isUnchanged = !$isNew
+            && $isSameContent
+            && $synonym->getScopes() === $previousScopes
+            && $synonym->getEntityTypes() === $previousEntityTypes;
 
         if ($isNew) {
             $report->created(ImportReport::SYNONYMS);
@@ -138,7 +143,7 @@ class SynonymImporter
         $failures = $this->publisher->publish($synonym);
         foreach ($failures as $alias => $message) {
             $report->note(ImportReport::SYNONYMS, sprintf(
-                '%s saved for %s but not pushed (%s); it is applied with the next reindex',
+                '%s saved for %s but not pushed (%s); run the import again',
                 $definition['typesense_id'],
                 $alias,
                 $message,

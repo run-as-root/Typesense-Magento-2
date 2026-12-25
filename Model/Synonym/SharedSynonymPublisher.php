@@ -52,6 +52,22 @@ class SharedSynonymPublisher
     }
 
     /**
+     * @return list<string> aliases in scope whose own synonym with the same Typesense ID applies instead
+     */
+    public function getOverridingAliases(SharedSynonymInterface $synonym): array
+    {
+        $overriding = [];
+        $targets = $this->targetResolver->resolve($synonym);
+        foreach ($targets as $target) {
+            if ($this->getOwnSynonym($target, $synonym->getTypesenseId()) !== null) {
+                $overriding[] = $target->alias;
+            }
+        }
+
+        return $overriding;
+    }
+
+    /**
      * Removes a shared synonym from the collections.
      *
      * @param list<SynonymTarget> $targets

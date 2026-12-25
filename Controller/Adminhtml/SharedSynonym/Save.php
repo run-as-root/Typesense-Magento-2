@@ -69,18 +69,36 @@ class Save extends Action implements HttpPostActionInterface
 
         // Every collection, not only the former scope: an earlier save may have failed to remove the synonym.
         $failures = $this->publisher->publish($synonym, $id ? $this->targetResolver->getAll() : []);
-        if ($failures === []) {
+        $failuresInScope = $this->targetResolver->filterInScope($synonym, $failures);
+        if ($failuresInScope === []) {
             $this->messageManager->addSuccessMessage(__('The synonym has been saved.'));
-
-            return $toList;
+        } else {
+            $this->messageManager->addWarningMessage(__(
+                'The synonym was saved, but these collections could not be updated: %1.'
+                . ' Save it again once Typesense responds. (%2)',
+                implode(', ', array_keys($failuresInScope)),
+                implode('; ', array_unique($failuresInScope)),
+            ));
         }
 
-        $this->messageManager->addWarningMessage(__(
-            'The synonym was saved, but these collections could not be updated: %1.'
-            . ' Save it again, or run a full reindex. (%2)',
-            implode(', ', array_keys($failures)),
-            implode('; ', array_unique($failures)),
-        ));
+        $failuresOutOfScope = array_diff_key($failures, $failuresInScope);
+        if ($failuresOutOfScope !== []) {
+            $this->messageManager->addWarningMessage(__(
+                'These collections are not in the scope and could not be checked for the synonym: %1.'
+                . ' If it applied there before, save it again once Typesense responds. (%2)',
+                implode(', ', array_keys($failuresOutOfScope)),
+                implode('; ', array_unique($failuresOutOfScope)),
+            ));
+        }
+
+        $overriding = $this->publisher->getOverridingAliases($synonym);
+        if ($overriding !== []) {
+            $this->messageManager->addWarningMessage(__(
+                'These collections have their own synonym with the ID %1, which applies there until you delete it: %2.',
+                $synonym->getTypesenseId(),
+                implode(', ', $overriding),
+            ));
+        }
 
         return $toList;
     }

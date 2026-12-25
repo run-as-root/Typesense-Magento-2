@@ -24,6 +24,7 @@ final class SynonymMergeCommandTest extends TestCase
         $merger = $this->createMock(CollectionSynonymMerger::class);
         $merger->expects(self::once())->method('merge')->with(false)->willReturn([
             'merged' => [['synonym' => $synonym, 'count' => 20, 'failures' => ['product_de' => 'Not Found']]],
+            'covered' => 2,
             'skipped' => ['syn_9'],
         ]);
         $tester = $this->tester($merger);
@@ -35,13 +36,17 @@ final class SynonymMergeCommandTest extends TestCase
         );
         self::assertStringContainsString('product_de not updated (Not Found)', $tester->getDisplay());
         self::assertStringContainsString('syn_9 skipped', $tester->getDisplay());
-        self::assertStringContainsString('20 collection synonyms, 1 shared synonyms', $tester->getDisplay());
+        self::assertStringContainsString('2 merged into existing shared synonyms', $tester->getDisplay());
+        self::assertStringContainsString(
+            '22 collection synonyms merged, 1 shared synonyms created',
+            $tester->getDisplay(),
+        );
     }
 
     public function test_nothing_to_merge_is_a_success(): void
     {
         $merger = $this->createStub(CollectionSynonymMerger::class);
-        $merger->method('merge')->willReturn(['merged' => [], 'skipped' => []]);
+        $merger->method('merge')->willReturn(['merged' => [], 'covered' => 0, 'skipped' => []]);
 
         self::assertSame(Command::SUCCESS, $this->tester($merger)->execute([]));
     }

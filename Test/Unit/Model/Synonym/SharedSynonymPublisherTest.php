@@ -96,6 +96,14 @@ final class SharedSynonymPublisherTest extends TestCase
         self::assertSame(['push product_at own', 'push product_de own'], $this->calls);
     }
 
+    public function test_names_the_collections_whose_own_synonym_applies(): void
+    {
+        $this->targets = [$this->at, $this->de];
+        $this->own = ['product_de' => $this->createStub(SynonymInterface::class)];
+
+        self::assertSame(['product_de'], $this->sut->getOverridingAliases($this->synonym));
+    }
+
     public function test_restore_gives_the_id_back_to_the_stored_synonym(): void
     {
         $this->recordCalls();

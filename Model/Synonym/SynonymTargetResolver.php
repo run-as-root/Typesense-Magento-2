@@ -59,6 +59,18 @@ class SynonymTargetResolver
     }
 
     /**
+     * @param array<string, string> $failures error message by alias
+     * @return array<string, string> only those of collections in the synonym's scope
+     */
+    public function filterInScope(SharedSynonymInterface $synonym, array $failures): array
+    {
+        $targets = $this->resolve($synonym);
+        $aliases = array_map(static fn (SynonymTarget $target): string => $target->alias, $targets);
+
+        return array_intersect_key($failures, array_flip($aliases));
+    }
+
+    /**
      * @param list<string> $entityTypes
      * @return list<SynonymTarget>
      */

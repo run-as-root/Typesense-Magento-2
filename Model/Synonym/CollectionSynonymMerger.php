@@ -16,6 +16,8 @@ use RunAsRoot\TypeSense\Model\ResourceModel\Synonym as SynonymResource;
  */
 class CollectionSynonymMerger
 {
+    private const IMPORT_ID_PREFIX = 'es-thesaurus-';
+
     public function __construct(
         private readonly SynonymTargetResolver $targetResolver,
         private readonly SynonymRepositoryInterface $collectionSynonyms,
@@ -29,30 +31,37 @@ class CollectionSynonymMerger
     /**
      * @return array{
      *     merged: list<array{synonym: SharedSynonymInterface, count: int, failures: array<string, string>}>,
+     *     covered: int,
      *     skipped: list<string>,
-     * } skipped are the Typesense IDs that a shared synonym already uses
+     * } covered counts the ones an existing shared synonym makes redundant, skipped are the Typesense IDs that
+     *   an existing shared synonym uses for something else
      */
     public function merge(bool $dryRun): array
     {
         $targets = $this->targetResolver->getAll();
+        $covered = [];
         $skipped = [];
         $usedIds = [];
         $merges = [];
 
-        $groups = $this->getGroups($targets, $skipped);
+        $groups = $this->getGroups($targets, $covered, $skipped);
         foreach ($groups as $group) {
             $parts = $this->split($group, $targets);
             foreach ($parts as $part) {
                 $synonym = $this->createShared($part, $targets, $usedIds);
-                $usedIds[] = $synonym->getTypesenseId();
+                // The unique key in the database ignores case.
+                $usedIds[] = strtolower($synonym->getTypesenseId());
                 $merges[] = ['part' => $part, 'synonym' => $synonym];
             }
         }
 
         if (!$dryRun) {
             // All are stored before any is published: a former ID can belong to another merged synonym now.
-            $this->store($merges);
+            $this->store($merges, $covered);
         }
+
+        // New IDs replace nothing. Pushing them first keeps the words live when a former ID gets other words.
+        usort($merges, fn (array $a, array $b): int => $this->hasNewId($b) <=> $this->hasNewId($a));
 
         $merged = [];
         foreach ($merges as $merge) {
@@ -63,29 +72,35 @@ class CollectionSynonymMerger
             ];
         }
 
-        return ['merged' => $merged, 'skipped' => $skipped];
+        return ['merged' => $merged, 'covered' => count($covered), 'skipped' => $skipped];
     }
 
     /**
      * @param list<SynonymTarget> $targets
+     * @param list<SynonymInterface> $covered
      * @param list<string> $skipped
      * @return list<list<array{synonym: SynonymInterface, target: SynonymTarget}>> grouped by type, root and words
      */
-    private function getGroups(array $targets, array &$skipped): array
+    private function getGroups(array $targets, array &$covered, array &$skipped): array
     {
         $groups = [];
         foreach ($targets as $target) {
             $synonyms = $this->collectionSynonyms->getByCollection($target->alias);
             foreach ($synonyms as $synonym) {
-                if ($this->isShared($synonym->getTypesenseId())) {
-                    $skipped[] = $synonym->getTypesenseId();
+                $typesenseId = $synonym->getTypesenseId();
+                $shared = $this->getSharedSynonym($typesenseId);
+                if ($shared !== null && $this->covers($shared, $synonym, $target)) {
+                    $covered[] = $synonym;
+                    continue;
+                }
+                if ($shared !== null) {
+                    $skipped[] = $typesenseId;
                     continue;
                 }
 
-                $words = $synonym->getSynonyms();
-                sort($words);
-                $key = json_encode([$synonym->getType(), $synonym->getRoot(), $words], JSON_THROW_ON_ERROR);
-                $groups[$key][] = ['synonym' => $synonym, 'target' => $target];
+                // The ElasticSuite import finds its synonyms by ID, so they only merge among themselves.
+                $importId = str_starts_with($typesenseId, self::IMPORT_ID_PREFIX) ? $typesenseId : '';
+                $groups[$importId . $this->getContent($synonym)][] = ['synonym' => $synonym, 'target' => $target];
             }
         }
         $skipped = array_values(array_unique($skipped));
@@ -128,7 +143,7 @@ class CollectionSynonymMerger
     {
         $source = $part[0]['synonym'];
         $typesenseId = $source->getTypesenseId();
-        if (in_array($typesenseId, $usedIds, true)) {
+        if (in_array(strtolower($typesenseId), $usedIds, true)) {
             $typesenseId = 'syn_' . bin2hex(random_bytes(6));
         }
 
@@ -143,12 +158,16 @@ class CollectionSynonymMerger
 
     /**
      * @param list<array{part: list<array{synonym: SynonymInterface, target: SynonymTarget}>, synonym: SharedSynonymInterface}> $merges
+     * @param list<SynonymInterface> $covered
      */
-    private function store(array $merges): void
+    private function store(array $merges, array $covered): void
     {
         $connection = $this->resource->getConnection();
         $connection->beginTransaction();
         try {
+            foreach ($covered as $synonym) {
+                $this->collectionSynonyms->delete($synonym);
+            }
             foreach ($merges as $merge) {
                 foreach ($merge['part'] as $item) {
                     $this->collectionSynonyms->delete($item['synonym']);
@@ -245,14 +264,35 @@ class CollectionSynonymMerger
         return $aliases;
     }
 
-    private function isShared(string $typesenseId): bool
+    /**
+     * @param array{part: list<array{synonym: SynonymInterface, target: SynonymTarget}>, synonym: SharedSynonymInterface} $merge
+     */
+    private function hasNewId(array $merge): bool
+    {
+        return $merge['synonym']->getTypesenseId() !== $merge['part'][0]['synonym']->getTypesenseId();
+    }
+
+    private function covers(SharedSynonymInterface $shared, SynonymInterface $synonym, SynonymTarget $target): bool
+    {
+        return $shared->getTypesenseId() === $synonym->getTypesenseId()
+            && $this->getContent($shared) === $this->getContent($synonym)
+            && in_array($target->alias, $this->getAliases($this->targetResolver->resolve($shared)), true);
+    }
+
+    private function getContent(SynonymInterface $synonym): string
+    {
+        $words = $synonym->getSynonyms();
+        sort($words);
+
+        return json_encode([$synonym->getType(), $synonym->getRoot(), $words], JSON_THROW_ON_ERROR);
+    }
+
+    private function getSharedSynonym(string $typesenseId): ?SharedSynonymInterface
     {
         try {
-            $this->sharedSynonyms->getByTypesenseId($typesenseId);
-
-            return true;
+            return $this->sharedSynonyms->getByTypesenseId($typesenseId);
         } catch (NoSuchEntityException) {
-            return false;
+            return null;
         }
     }
 }

@@ -23,7 +23,7 @@ final class DeleteTest extends TestCase
         $messages = $this->createMock(ManagerInterface::class);
         $messages->expects(self::once())->method('addSuccessMessage');
 
-        $this->delete([], 1, $messages);
+        $this->delete([], [], 1, $messages);
     }
 
     public function test_keeps_the_synonym_when_a_collection_could_not_be_updated(): void
@@ -31,13 +31,24 @@ final class DeleteTest extends TestCase
         $messages = $this->createMock(ManagerInterface::class);
         $messages->expects(self::once())->method('addErrorMessage');
 
-        $this->delete(['product_de' => 'timed out'], 0, $messages);
+        $failures = ['product_de' => 'timed out'];
+        $this->delete($failures, $failures, 0, $messages);
+    }
+
+    public function test_a_failure_outside_the_scope_does_not_prevent_deleting(): void
+    {
+        $messages = $this->createMock(ManagerInterface::class);
+        $messages->expects(self::once())->method('addSuccessMessage');
+        $messages->expects(self::once())->method('addWarningMessage');
+
+        $this->delete(['product_loewen' => 'timed out'], [], 1, $messages);
     }
 
     /**
      * @param array<string, string> $failures
+     * @param array<string, string> $failuresInScope
      */
-    private function delete(array $failures, int $deletions, ManagerInterface $messages): void
+    private function delete(array $failures, array $failuresInScope, int $deletions, ManagerInterface $messages): void
     {
         $request = $this->createStub(RequestInterface::class);
         $request->method('getParam')->willReturn('7');
@@ -57,6 +68,9 @@ final class DeleteTest extends TestCase
         $publisher = $this->createStub(SharedSynonymPublisher::class);
         $publisher->method('withdraw')->willReturn($failures);
 
-        (new Delete($context, $repository, $this->createStub(SynonymTargetResolver::class), $publisher))->execute();
+        $resolver = $this->createStub(SynonymTargetResolver::class);
+        $resolver->method('filterInScope')->willReturn($failuresInScope);
+
+        (new Delete($context, $repository, $resolver, $publisher))->execute();
     }
 }

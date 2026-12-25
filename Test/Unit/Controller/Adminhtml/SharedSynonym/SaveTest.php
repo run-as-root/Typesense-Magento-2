@@ -45,6 +45,12 @@ final class SaveTest extends TestCase
     /** @var array<string, string> */
     private array $failures = [];
 
+    /** @var array<string, string> */
+    private array $failuresInScope = [];
+
+    /** @var list<string> */
+    private array $overriding = [];
+
     /** @var array<string, mixed>|null */
     private ?array $persisted = null;
 
@@ -102,7 +108,7 @@ final class SaveTest extends TestCase
 
     public function test_collections_that_were_not_updated_are_reported(): void
     {
-        $this->failures = ['product_de' => 'timed out'];
+        $this->failures = $this->failuresInScope = ['product_de' => 'timed out'];
         $messages = $this->createMock(ManagerInterface::class);
         $messages->expects(self::never())->method('addSuccessMessage');
         $messages->expects(self::once())->method('addWarningMessage');
@@ -110,6 +116,26 @@ final class SaveTest extends TestCase
         $this->save(self::VALID, $messages);
 
         self::assertCount(1, $this->saved);
+    }
+
+    public function test_a_failure_outside_the_scope_is_only_a_warning(): void
+    {
+        $this->failures = ['product_loewen' => 'timed out'];
+        $messages = $this->createMock(ManagerInterface::class);
+        $messages->expects(self::once())->method('addSuccessMessage');
+        $messages->expects(self::once())->method('addWarningMessage');
+
+        $this->save(self::VALID, $messages);
+    }
+
+    public function test_collections_that_keep_their_own_synonym_are_named(): void
+    {
+        $this->overriding = ['product_de'];
+        $messages = $this->createMock(ManagerInterface::class);
+        $messages->expects(self::once())->method('addSuccessMessage');
+        $messages->expects(self::once())->method('addWarningMessage');
+
+        $this->save(self::VALID, $messages);
     }
 
     /**
@@ -141,6 +167,7 @@ final class SaveTest extends TestCase
         $resolver = $this->createStub(SynonymTargetResolver::class);
         $resolver->method('getEntityTypes')->willReturn(['product', 'category']);
         $resolver->method('getAll')->willReturn([new SynonymTarget('product', 1, 1, 'product_any')]);
+        $resolver->method('filterInScope')->willReturn($this->failuresInScope);
         $publisher = $this->createStub(SharedSynonymPublisher::class);
         $publisher->method('publish')->willReturnCallback(
             function (SharedSynonymInterface $synonym, array $formerTargets): array {
@@ -149,6 +176,7 @@ final class SaveTest extends TestCase
                 return $this->failures;
             },
         );
+        $publisher->method('getOverridingAliases')->willReturn($this->overriding);
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getWebsites')->willReturn([1 => $this->createStub(Website::class)]);
         $storeManager->method('getStores')->willReturn([3 => $this->createStub(Store::class)]);

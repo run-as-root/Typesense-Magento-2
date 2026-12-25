@@ -35,6 +35,8 @@ final class CollectionSynonymMergerTest extends TestCase
     /** @var list<string> Typesense IDs of existing shared synonyms */
     private array $sharedIds = [];
 
+    private ?SharedSynonymInterface $shared = null;
+
     /** @var list<SharedSynonymInterface> */
     private array $saved = [];
 
@@ -43,6 +45,9 @@ final class CollectionSynonymMergerTest extends TestCase
 
     /** @var list<string> aliases that reject new synonyms */
     private array $failing = [];
+
+    /** @var list<string> */
+    private array $pushed = [];
 
     private int $deleted = 0;
 
@@ -151,8 +156,66 @@ final class CollectionSynonymMergerTest extends TestCase
 
         $result = $this->merge();
 
-        self::assertSame(['merged' => [], 'skipped' => ['es-1']], $result);
+        self::assertSame(['merged' => [], 'covered' => 0, 'skipped' => ['es-1']], $result);
         self::assertSame(0, $this->deleted);
+    }
+
+    public function test_only_what_an_existing_shared_synonym_covers_is_merged_into_it(): void
+    {
+        $this->shared = $this->synonym()
+            ->setTypesenseId('es-1')
+            ->setType(SynonymInterface::TYPE_MULTI)
+            ->setSynonyms(['b', 'a'])
+            ->setEntityTypes(['product'])
+            ->setScopes(['websites' => [1]]);
+        $this->store('product_at', 'es-1', ['a', 'b']);
+        $this->store('product_de', 'es-1', ['a', 'c']);
+        $this->store('product_loewen', 'es-1', ['a', 'b']);
+
+        $result = $this->merge();
+
+        self::assertSame(['merged' => [], 'covered' => 1, 'skipped' => ['es-1']], $result);
+        self::assertSame(1, $this->deleted);
+    }
+
+    public function test_imported_synonyms_merge_only_with_the_same_import_id(): void
+    {
+        $this->store('product_at', 'syn_a', ['a', 'b']);
+        $this->store('product_de', 'es-thesaurus-3-1', ['a', 'b']);
+        $this->store('product_loewen', 'es-thesaurus-3-1', ['a', 'b']);
+
+        $this->merge();
+
+        self::assertSame(
+            [['syn_a', ['stores' => [1]]], ['es-thesaurus-3-1', ['stores' => [2, 3]]]],
+            array_map(
+                static fn (SharedSynonymInterface $synonym): array
+                    => [$synonym->getTypesenseId(), array_filter($synonym->getScopes())],
+                $this->saved,
+            ),
+        );
+    }
+
+    public function test_ids_that_differ_only_in_case_are_not_used_twice(): void
+    {
+        $this->store('product_at', 'Syn_A', ['a', 'b']);
+        $this->store('product_at', 'syn_a', ['c', 'd']);
+
+        $this->merge();
+
+        self::assertSame('Syn_A', $this->saved[0]->getTypesenseId());
+        self::assertNotSame('syn_a', strtolower($this->saved[1]->getTypesenseId()));
+    }
+
+    public function test_a_synonym_is_pushed_under_its_new_id_before_its_former_id_gets_other_words(): void
+    {
+        $this->store('product_at', '1', ['a', 'b']);
+        $this->store('product_de', '2', ['a', 'b']);
+        $this->store('product_de', '1', ['c', 'd']);
+
+        $this->merge();
+
+        self::assertSame('product_de c,d', $this->pushed[0]);
     }
 
     public function test_dry_run_reports_without_writing(): void
@@ -180,7 +243,7 @@ final class CollectionSynonymMergerTest extends TestCase
     }
 
     /**
-     * @return array{merged: list<array<string, mixed>>, skipped: list<string>}
+     * @return array{merged: list<array<string, mixed>>, covered: int, skipped: list<string>}
      */
     private function merge(bool $dryRun = false): array
     {
@@ -207,6 +270,9 @@ final class CollectionSynonymMergerTest extends TestCase
         $sharedSynonyms = $this->createStub(SharedSynonymRepositoryInterface::class);
         $sharedSynonyms->method('getByTypesenseId')->willReturnCallback(
             function (string $id): SharedSynonymInterface {
+                if ($this->shared?->getTypesenseId() === $id) {
+                    return $this->shared;
+                }
                 foreach ($this->saved as $synonym) {
                     if ($synonym->getTypesenseId() === $id) {
                         return $synonym;
@@ -226,7 +292,9 @@ final class CollectionSynonymMergerTest extends TestCase
             if (in_array($alias, $this->failing, true)) {
                 throw new \RuntimeException('rejected');
             }
-            $this->live[$alias][$synonym->getTypesenseId()] = implode(',', $synonym->getSynonyms());
+            $words = implode(',', $synonym->getSynonyms());
+            $this->pushed[] = $alias . ' ' . $words;
+            $this->live[$alias][$synonym->getTypesenseId()] = $words;
         });
         $pusher->method('delete')->willReturnCallback(function (string $id, string $alias): void {
             unset($this->live[$alias][$id]);

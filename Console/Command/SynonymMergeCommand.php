@@ -59,7 +59,7 @@ class SynonymMergeCommand extends Command
             foreach ($merged['failures'] as $alias => $message) {
                 $exitCode = Command::FAILURE;
                 $output->writeln(sprintf(
-                    '<comment>  %s not updated (%s); the next full reindex applies it</comment>',
+                    '<comment>  %s not updated (%s); save the shared synonym in the Admin to try again</comment>',
                     $alias,
                     $message,
                 ));
@@ -67,14 +67,20 @@ class SynonymMergeCommand extends Command
         }
         foreach ($result['skipped'] as $typesenseId) {
             $output->writeln(sprintf(
-                '<comment>%s skipped: a shared synonym with this ID exists</comment>',
+                '<comment>%s skipped: a shared synonym with this ID has other words or another scope</comment>',
                 $typesenseId,
+            ));
+        }
+        if ($result['covered'] > 0) {
+            $output->writeln(sprintf(
+                '%d merged into existing shared synonyms with the same ID and words',
+                $result['covered'],
             ));
         }
 
         $output->writeln(sprintf(
-            '<info>%d collection synonyms, %d shared synonyms%s</info>',
-            $total,
+            '<info>%d collection synonyms merged, %d shared synonyms created%s</info>',
+            $total + $result['covered'],
             count($result['merged']),
             $dryRun ? ' (dry run)' : '',
         ));

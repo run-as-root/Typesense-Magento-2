@@ -55,12 +55,15 @@ class SynonymApplier implements PostSwapApplierInterface
     {
         $aliasName = $this->nameResolver->resolve($entityType, $storeCode, $storeId);
         $ownSynonyms = $this->repository->getByCollection($aliasName);
-        $ownIds = array_map(static fn (SynonymInterface $synonym): string => $synonym->getTypesenseId(), $ownSynonyms);
+        $ownIds = array_map(
+            static fn (SynonymInterface $synonym): string => strtolower($synonym->getTypesenseId()),
+            $ownSynonyms,
+        );
 
         $sharedSynonyms = array_filter(
             $this->sharedRepository->getByStore($storeId),
             static fn (SharedSynonymInterface $synonym): bool => in_array($entityType, $synonym->getEntityTypes(), true)
-                && !in_array($synonym->getTypesenseId(), $ownIds, true),
+                && !in_array(strtolower($synonym->getTypesenseId()), $ownIds, true),
         );
 
         return array_merge(array_values($sharedSynonyms), array_values($ownSynonyms));

@@ -151,13 +151,13 @@ A shared synonym is entered once and applies to every collection in its scope:
 - **Applies to** takes all store views, whole websites, single store views or a mix. All store views and whole websites include store views that are added later.
 - **Search in** selects the entity types, by default products and categories. It lists every registered entity indexer whose collection the module rebuilds, custom ones included.
 
-Saving writes the synonym to the live collections of all indexed store views in scope and removes it from those that left the scope. If a collection can’t be updated, the Admin names it. Save the synonym again or run a full reindex. A rebuild with **Zero-Downtime Reindexing** applies the synonyms in scope to each new collection, so a new store view gets them with its first full reindex.
+Saving writes the synonym to the live collections of all indexed store views in scope and removes it from those that left the scope. If a collection can’t be updated, the Admin names it. Save the synonym again once Typesense responds. A rebuild with **Zero-Downtime Reindexing** applies the synonyms in scope to each new collection, so a new store view gets them with its first full reindex. Without that setting, a rebuild leaves the synonyms of a collection as they are.
 
-Code can use [`SharedSynonymRepositoryInterface`](../Api/SharedSynonymRepositoryInterface.php) to store shared synonyms. The next full rebuild writes them to Typesense.
+Code can use [`SharedSynonymRepositoryInterface`](../Api/SharedSynonymRepositoryInterface.php) to store shared synonyms. The next full rebuild with **Zero-Downtime Reindexing** writes them to Typesense.
 
 ### Synonyms of a single collection
 
-A synonym can also belong to one collection. These are below the shared synonyms, under **Synonyms of a single collection**. Magento stores them against the alias, so they survive a rebuild, but not a change of the index prefix or the store code. Where a collection has its own synonym with the same Typesense ID as a shared one, its own applies until you delete it.
+A synonym can also belong to one collection. These are below the shared synonyms, under **Synonyms of a single collection**. Magento stores them against the alias, so they survive a rebuild, but not a change of the index prefix or the store code. Where a collection has its own synonym with the same Typesense ID as a shared one, its own applies until you delete it. Saving the shared one names these collections.
 
 To turn equal synonyms of several collections into one shared synonym, preview the result and then merge them:
 
@@ -166,7 +166,7 @@ bin/magento typesense:synonyms:merge --dry-run
 bin/magento typesense:synonyms:merge
 ```
 
-A merged synonym covers the same collections as before. If it was in every indexed store view of a website or of the installation, its scope is that website or all store views. Synonyms of aliases that no indexed store view uses stay as they are, and so do those whose Typesense ID a shared synonym already has. A collection that couldn’t be updated produces a nonzero exit code; the next full rebuild applies the synonyms to it.
+A merged synonym covers the same collections as before. If it was in every indexed store view of a website or of the installation, its scope is that website or all store views. Synonyms of aliases that no indexed store view uses stay as they are, and so do those whose Typesense ID belongs to a shared synonym with other words or another scope. If the shared synonym with that ID has the same words and covers the collection, the collection’s own one is removed. A collection that couldn’t be updated produces a nonzero exit code. Save the shared synonym in the Admin to try again.
 
 ### Import from another collection
 

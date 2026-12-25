@@ -112,6 +112,14 @@ final class SynonymImporterTest extends TestCase
         self::assertSame([], $this->saved);
     }
 
+    public function test_the_import_adds_missing_entity_types(): void
+    {
+        $this->existing = $this->existingSynonym(['zwetschge'], ['default' => [0]])->setEntityTypes(['page', 'product']);
+
+        self::assertSame(1, $this->import()['updated']);
+        self::assertSame(['page', 'product', 'category'], $this->saved[0]->getEntityTypes());
+    }
+
     public function test_synonyms_an_earlier_version_wrote_per_collection_are_replaced(): void
     {
         $former = $this->createStub(SynonymInterface::class);
@@ -156,7 +164,7 @@ final class SynonymImporterTest extends TestCase
 
         self::assertCount(1, $this->saved);
         self::assertSame(
-            ['es-thesaurus-3-1 saved for product_at but not pushed (Not found); it is applied with the next reindex'],
+            ['es-thesaurus-3-1 saved for product_at but not pushed (Not found); run the import again'],
             $section['notes'],
         );
     }
@@ -245,6 +253,7 @@ final class SynonymImporterTest extends TestCase
             ->setType(SynonymInterface::TYPE_ONE_WAY)
             ->setRoot('zwetschke')
             ->setSynonyms($words)
+            ->setEntityTypes(['product', 'category'])
             ->setScopes($scopes);
     }
 

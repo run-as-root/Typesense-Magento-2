@@ -70,7 +70,7 @@ A synonym thesaurus becomes a multi-way synonym for each group of terms sharing 
 
 Each group becomes one [shared synonym](indexing.md#shared-synonyms) for products and categories, identified by `es-thesaurus-<thesaurus_id>-<term_id>`. Store 0 becomes all store views, other assignments become single store views. With `--store`, only that store view is added.
 
-Repeating the import updates the words and adds missing store views. It overwrites words edited in the Admin, creates deleted synonyms again and never removes a store view. Synonyms that versions before 1.6.0 imported per collection are replaced by the shared one. A saved synonym that could not be pushed to a missing collection is applied on the next versioned rebuild.
+Repeating the import updates the words and adds missing store views and content types. It overwrites words edited in the Admin, creates deleted synonyms again and never removes a store view or content type. Synonyms that versions before 1.6.0 imported per collection are replaced by the shared one. If a saved synonym could not be pushed to a collection, run the import again. A rebuild with **Zero-Downtime Reindexing** applies it too.
 
 ### Optimizers
 
