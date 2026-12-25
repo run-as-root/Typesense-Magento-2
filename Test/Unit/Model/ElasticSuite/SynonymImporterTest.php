@@ -6,46 +6,179 @@ namespace RunAsRoot\TypeSense\Test\Unit\Model\ElasticSuite;
 
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Store\Model\Store;
-use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
-use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
+use RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface;
 use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
+use RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
-use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
 use RunAsRoot\TypeSense\Model\ElasticSuite\ElasticSuiteReader;
 use RunAsRoot\TypeSense\Model\ElasticSuite\ImportReport;
 use RunAsRoot\TypeSense\Model\ElasticSuite\StoreScope;
 use RunAsRoot\TypeSense\Model\ElasticSuite\SynonymImporter;
 use RunAsRoot\TypeSense\Model\ElasticSuite\ThesaurusMapper;
+use RunAsRoot\TypeSense\Model\Synonym\SharedSynonymPublisher;
 use RunAsRoot\TypeSense\Model\Synonym\Synonym;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymFactory;
-use RunAsRoot\TypeSense\Model\Synonym\SynonymPusher;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymTarget;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymTargetResolver;
 
 final class SynonymImporterTest extends TestCase
 {
-    private StoreScope&Stub $storeScope;
-    private TypeSenseConfigInterface&Stub $config;
-    private SynonymRepositoryInterface&Stub $repository;
-    private SynonymFactory&Stub $factory;
-    private SynonymPusher&Stub $pusher;
-    /** @var array<string, SynonymInterface> existing synonyms by "<collection>|<typesense id>" */
-    private array $existing = [];
-    /** @var list<SynonymInterface> */
-    private array $saved = [];
-    private ImportReport $report;
-    private SynonymImporter $sut;
+    /** @var list<int> */
+    private array $thesaurusStoreIds = [0];
 
-    private function setUpFixture(
-        (SynonymRepositoryInterface&Stub)|null $repository = null,
-        (SynonymPusher&Stub)|null $pusher = null,
-    ): void {
+    private bool $hasTables = true;
+    private ?SharedSynonymInterface $existing = null;
+
+    /** @var array<string, SynonymInterface> synonyms of single collections by alias */
+    private array $collectionSynonyms = [];
+
+    /** @var array<string, string> */
+    private array $publishFailures = [];
+
+    /** @var list<SharedSynonymInterface> */
+    private array $saved = [];
+
+    /** @var list<SynonymInterface> */
+    private array $deleted = [];
+
+    private int $published = 0;
+
+    public function test_a_thesaurus_for_all_store_views_becomes_one_synonym_in_the_default_scope(): void
+    {
+        $section = $this->import();
+
+        self::assertCount(1, $this->saved);
+        self::assertSame('es-thesaurus-3-1', $this->saved[0]->getTypesenseId());
+        self::assertSame(SynonymInterface::TYPE_ONE_WAY, $this->saved[0]->getType());
+        self::assertSame('zwetschke', $this->saved[0]->getRoot());
+        self::assertSame(['zwetschge'], $this->saved[0]->getSynonyms());
+        self::assertSame(['product', 'category'], $this->saved[0]->getEntityTypes());
+        self::assertSame(['default' => [0]], $this->saved[0]->getScopes());
+        self::assertSame(1, $this->published);
+        self::assertSame(1, $section['created']);
+    }
+
+    public function test_assigned_store_views_become_the_scope(): void
+    {
+        $this->thesaurusStoreIds = [3, 7];
+
+        $this->import();
+
+        self::assertSame(['stores' => [3]], $this->saved[0]->getScopes());
+    }
+
+    public function test_the_store_option_limits_the_scope(): void
+    {
+        $this->import(storeCode: 'de');
+
+        self::assertSame(['stores' => [3]], $this->saved[0]->getScopes());
+    }
+
+    public function test_an_unchanged_synonym_is_published_but_not_saved(): void
+    {
+        $this->existing = $this->existingSynonym(['zwetschge'], ['default' => [0]]);
+
+        $section = $this->import();
+
+        self::assertSame(1, $section['unchanged']);
+        self::assertSame([], $this->saved);
+        self::assertSame(1, $this->published);
+    }
+
+    public function test_changed_words_are_updated(): void
+    {
+        $this->existing = $this->existingSynonym(['old'], ['default' => [0]]);
+
+        $section = $this->import();
+
+        self::assertSame(1, $section['updated']);
+        self::assertSame(['zwetschge'], $this->saved[0]->getSynonyms());
+    }
+
+    public function test_the_import_widens_a_scope_and_never_narrows_it(): void
+    {
+        $this->existing = $this->existingSynonym(['zwetschge'], ['stores' => [2]]);
+        $this->import(storeCode: 'de');
+        self::assertSame(['stores' => [2, 3]], $this->saved[0]->getScopes());
+
+        $this->saved = [];
+        $this->existing = $this->existingSynonym(['zwetschge'], ['websites' => [1]]);
+        self::assertSame(1, $this->import(storeCode: 'de')['unchanged']);
+
+        $this->existing = $this->existingSynonym(['zwetschge'], ['default' => [0]]);
+        self::assertSame(1, $this->import(storeCode: 'de')['unchanged']);
+        self::assertSame([], $this->saved);
+    }
+
+    public function test_synonyms_an_earlier_version_wrote_per_collection_are_replaced(): void
+    {
+        $former = $this->createStub(SynonymInterface::class);
+        $this->collectionSynonyms = ['product_at' => $former];
+
+        $this->import();
+
+        self::assertCount(1, $this->saved);
+        self::assertSame([$former], $this->deleted);
+    }
+
+    public function test_dry_run_writes_nothing(): void
+    {
+        $this->collectionSynonyms = ['product_at' => $this->createStub(SynonymInterface::class)];
+
+        $section = $this->import(dryRun: true);
+
+        self::assertSame(1, $section['created']);
+        self::assertSame([], $this->saved);
+        self::assertSame([], $this->deleted);
+        self::assertSame(0, $this->published);
+    }
+
+    public function test_a_thesaurus_outside_the_indexed_store_views_is_skipped(): void
+    {
+        $this->thesaurusStoreIds = [7];
+
+        $section = $this->import();
+
+        self::assertSame(
+            ['store view(s) 7 not in scope' => ['thesaurus #3 "Zwetschke" group 1']],
+            $section['skipped'],
+        );
+        self::assertSame([], $this->saved);
+    }
+
+    public function test_push_failure_is_reported_and_the_synonym_stays_saved(): void
+    {
+        $this->publishFailures = ['product_at' => 'Not found'];
+
+        $section = $this->import();
+
+        self::assertCount(1, $this->saved);
+        self::assertSame(
+            ['es-thesaurus-3-1 saved for product_at but not pushed (Not found); it is applied with the next reindex'],
+            $section['notes'],
+        );
+    }
+
+    public function test_missing_tables_skip_the_import_with_a_note(): void
+    {
+        $this->hasTables = false;
+
+        self::assertSame(['ElasticSuite thesaurus tables not found, nothing to import'], $this->import()['notes']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function import(bool $dryRun = false, ?string $storeCode = null): array
+    {
         $reader = $this->createStub(ElasticSuiteReader::class);
-        $reader->method('hasTables')->willReturn(true);
+        $reader->method('hasTables')->willReturn($this->hasTables);
         $reader->method('getThesauri')->willReturn([
             ['thesaurus_id' => 3, 'name' => 'Zwetschke', 'type' => 'expansion', 'is_active' => true],
         ]);
-        $reader->method('getThesaurusStoreIds')->willReturn([3 => [0]]);
+        $reader->method('getThesaurusStoreIds')->willReturn([3 => $this->thesaurusStoreIds]);
         $reader->method('getExpandedTerms')->willReturn([
             ['thesaurus_id' => 3, 'term_id' => 1, 'term' => 'zwetschge'],
         ]);
@@ -53,204 +186,79 @@ final class SynonymImporterTest extends TestCase
             ['thesaurus_id' => 3, 'term_id' => 1, 'term' => 'zwetschke'],
         ]);
 
-        $this->storeScope = $this->createStub(StoreScope::class);
-        $this->storeScope->method('getStores')->willReturn([$this->store(2, 'at'), $this->store(3, 'de')]);
-        $nameResolver = $this->createStub(CollectionNameResolverInterface::class);
-        $nameResolver->method('resolve')->willReturnCallback(
-            static fn (string $entity, string $code): string => sprintf('rar_%s_%s', $entity, $code),
+        $storeScope = $this->createStub(StoreScope::class);
+        $storeScope->method('getStores')->willReturnCallback(
+            fn (?string $code): array => $code === 'de' ? [$this->store(3)] : [$this->store(2), $this->store(3)],
         );
-        $this->config = $this->createStub(TypeSenseConfigInterface::class);
-
-        $this->repository = $repository ?? $this->createStub(SynonymRepositoryInterface::class);
-        $this->repository->method('getByTypesenseId')->willReturnCallback(
-            function (string $collection, string $typesenseId): SynonymInterface {
-                return $this->existing[$collection . '|' . $typesenseId]
-                    ?? throw new NoSuchEntityException(__('missing'));
-            },
+        $repository = $this->createStub(SharedSynonymRepositoryInterface::class);
+        $repository->method('getByTypesenseId')->willReturnCallback(
+            fn (): SharedSynonymInterface => $this->existing ?? throw new NoSuchEntityException(),
         );
-        $this->repository->method('save')->willReturnCallback(function (SynonymInterface $synonym): SynonymInterface {
-            $this->saved[] = $synonym;
-
-            return $synonym;
+        $repository->method('save')->willReturnCallback(
+            fn (SharedSynonymInterface $synonym): SharedSynonymInterface => $this->saved[] = $synonym,
+        );
+        $collectionSynonyms = $this->createStub(SynonymRepositoryInterface::class);
+        $collectionSynonyms->method('getByTypesenseId')->willReturnCallback(
+            fn (string $alias): SynonymInterface => $this->collectionSynonyms[$alias]
+                ?? throw new NoSuchEntityException(),
+        );
+        $collectionSynonyms->method('delete')->willReturnCallback(function (SynonymInterface $synonym): void {
+            $this->deleted[] = $synonym;
         });
-        $this->factory = $this->createStub(SynonymFactory::class);
-        $this->factory->method('create')->willReturnCallback(fn (): Synonym => $this->synonym());
-        $this->pusher = $pusher ?? $this->createStub(SynonymPusher::class);
-        $this->report = new ImportReport();
-
-        $this->sut = new SynonymImporter(
-            $reader,
-            new ThesaurusMapper(),
-            $this->storeScope,
-            $nameResolver,
-            $this->config,
-            $this->repository,
-            $this->factory,
-            $this->pusher,
-        );
-    }
-
-    public function test_creates_and_pushes_the_synonym_for_the_product_collection_of_every_store_view(): void
-    {
-        $this->setUpFixture();
-
-        $pushed = [];
-        $this->pusher->method('push')->willReturnCallback(
-            static function (SynonymInterface $synonym, string $collection) use (&$pushed): void {
-                $pushed[] = $collection . ':' . $synonym->getTypesenseId();
-            },
-        );
-
-        $this->sut->import($this->report, false, null);
-
-        self::assertSame(
-            ['rar_product_at:es-thesaurus-3-1', 'rar_product_de:es-thesaurus-3-1'],
-            $pushed,
-        );
-        self::assertCount(2, $this->saved);
-        self::assertSame('rar_product_at', $this->saved[0]->getCollectionName());
-        self::assertSame(SynonymInterface::TYPE_ONE_WAY, $this->saved[0]->getType());
-        self::assertSame('zwetschke', $this->saved[0]->getRoot());
-        self::assertSame(['zwetschge'], $this->saved[0]->getSynonyms());
-        self::assertSame(2, $this->report->getSections()[ImportReport::SYNONYMS]['created']);
-    }
-
-    public function test_category_collections_get_the_synonyms_where_categories_are_indexed(): void
-    {
-        $this->setUpFixture();
-
-        $this->config->method('isCategoryIndexingEnabled')->willReturnMap([[2, true], [3, false]]);
-
-        $this->sut->import($this->report, false, null);
-
-        self::assertSame(
-            ['rar_product_at', 'rar_category_at', 'rar_product_de'],
-            array_map(static fn (SynonymInterface $synonym): string => $synonym->getCollectionName(), $this->saved),
-        );
-    }
-
-    public function test_identical_existing_synonym_is_unchanged_and_a_changed_one_is_updated(): void
-    {
-        $pusher = $this->createMock(SynonymPusher::class);
-        $this->setUpFixture(pusher: $pusher);
-
-        $this->existing['rar_product_at|es-thesaurus-3-1'] = $this->synonym(1)
-            ->setCollectionName('rar_product_at')->setTypesenseId('es-thesaurus-3-1')
-            ->setType(SynonymInterface::TYPE_ONE_WAY)->setRoot('zwetschke')->setSynonyms(['zwetschge']);
-        $this->existing['rar_product_de|es-thesaurus-3-1'] = $this->synonym(2)
-            ->setCollectionName('rar_product_de')->setTypesenseId('es-thesaurus-3-1')
-            ->setType(SynonymInterface::TYPE_ONE_WAY)->setRoot('zwetschke')->setSynonyms(['old']);
-        $pusher->expects(self::exactly(2))->method('push');
-
-        $this->sut->import($this->report, false, null);
-
-        $section = $this->report->getSections()[ImportReport::SYNONYMS];
-        self::assertSame([0, 1, 1], [$section['created'], $section['updated'], $section['unchanged']]);
-        self::assertCount(1, $this->saved);
-        self::assertSame(['zwetschge'], $this->saved[0]->getSynonyms());
-    }
-
-    public function test_dry_run_neither_saves_nor_pushes(): void
-    {
-        $repository = $this->createMock(SynonymRepositoryInterface::class);
-        $pusher = $this->createMock(SynonymPusher::class);
-        $this->setUpFixture(repository: $repository, pusher: $pusher);
-
-        $repository->expects(self::never())->method('save');
-        $pusher->expects(self::never())->method('push');
-
-        $this->sut->import($this->report, true, null);
-
-        self::assertSame(2, $this->report->getSections()[ImportReport::SYNONYMS]['created']);
-    }
-
-    public function test_store_specific_thesaurus_outside_the_scope_is_skipped(): void
-    {
-        $repository = $this->createMock(SynonymRepositoryInterface::class);
-        $this->setUpFixture(repository: $repository);
-
-        $reader = $this->createStub(ElasticSuiteReader::class);
-        $reader->method('hasTables')->willReturn(true);
-        $reader->method('getThesauri')->willReturn([
-            ['thesaurus_id' => 2, 'name' => 'Birnerla', 'type' => 'expansion', 'is_active' => true],
+        $factory = $this->createStub(SynonymFactory::class);
+        $factory->method('create')->willReturn($this->synonym());
+        $resolver = $this->createStub(SynonymTargetResolver::class);
+        $resolver->method('resolve')->willReturn([
+            new SynonymTarget('product', 2, 1, 'product_at'),
+            new SynonymTarget('product', 3, 1, 'product_de'),
         ]);
-        $reader->method('getThesaurusStoreIds')->willReturn([2 => [7]]);
-        $reader->method('getExpandedTerms')->willReturn([['thesaurus_id' => 2, 'term_id' => 1, 'term' => 'birnerla']]);
-        $reader->method('getReferenceTerms')->willReturn([['thesaurus_id' => 2, 'term_id' => 1, 'term' => 'williams']]);
-        $repository->expects(self::never())->method('save');
+        $publisher = $this->createStub(SharedSynonymPublisher::class);
+        $publisher->method('publish')->willReturnCallback(function (): array {
+            $this->published++;
 
-        $this->importerWith($reader)->import($this->report, false, null);
+            return $this->publishFailures;
+        });
 
-        self::assertSame(
-            ['store view(s) 7 not in scope' => ['thesaurus #2 "Birnerla" group 1']],
-            $this->report->getSections()[ImportReport::SYNONYMS]['skipped'],
-        );
-    }
-
-    public function test_push_failure_is_reported_and_the_synonym_stays_saved(): void
-    {
-        $this->setUpFixture();
-
-        $this->pusher->method('push')->willThrowException(new \RuntimeException('Not found'));
-
-        $this->sut->import($this->report, false, null);
-
-        self::assertCount(2, $this->saved);
-        self::assertContains(
-            'es-thesaurus-3-1 saved for rar_product_at but not pushed (Not found); it is applied with the next reindex',
-            $this->report->getSections()[ImportReport::SYNONYMS]['notes'],
-        );
-    }
-
-    public function test_missing_tables_skip_the_import_with_a_note(): void
-    {
-        $this->setUpFixture();
-
-        $reader = $this->createMock(ElasticSuiteReader::class);
-        $reader->method('hasTables')->willReturn(false);
-        $reader->expects(self::never())->method('getThesauri');
-
-        $this->importerWith($reader)->import($this->report, false, null);
-
-        self::assertSame(
-            ['ElasticSuite thesaurus tables not found, nothing to import'],
-            $this->report->getSections()[ImportReport::SYNONYMS]['notes'],
-        );
-    }
-
-    private function importerWith(ElasticSuiteReader $reader): SynonymImporter
-    {
-        $nameResolver = $this->createStub(CollectionNameResolverInterface::class);
-        $nameResolver->method('resolve')->willReturnCallback(
-            static fn (string $entity, string $code): string => sprintf('rar_%s_%s', $entity, $code),
-        );
-
-        return new SynonymImporter(
+        $report = new ImportReport();
+        (new SynonymImporter(
             $reader,
             new ThesaurusMapper(),
-            $this->storeScope,
-            $nameResolver,
-            $this->config,
-            $this->repository,
-            $this->factory,
-            $this->pusher,
-        );
+            $storeScope,
+            $repository,
+            $collectionSynonyms,
+            $factory,
+            $resolver,
+            $publisher,
+        ))->import($report, $dryRun, $storeCode);
+
+        return $report->getSections()[ImportReport::SYNONYMS];
     }
 
-    private function store(int $id, string $code): Store&Stub
+    /**
+     * @param list<string> $words
+     * @param array<string, int[]> $scopes
+     */
+    private function existingSynonym(array $words, array $scopes): Synonym
+    {
+        return $this->synonym()
+            ->setTypesenseId('es-thesaurus-3-1')
+            ->setType(SynonymInterface::TYPE_ONE_WAY)
+            ->setRoot('zwetschke')
+            ->setSynonyms($words)
+            ->setScopes($scopes);
+    }
+
+    private function store(int $id): Store
     {
         $store = $this->createStub(Store::class);
         $store->method('getId')->willReturn($id);
-        $store->method('getCode')->willReturn($code);
+        $store->method('getWebsiteId')->willReturn(1);
 
         return $store;
     }
 
-    private function synonym(?int $id = null): Synonym
+    private function synonym(): Synonym
     {
-        $synonym = (new ReflectionClass(Synonym::class))->newInstanceWithoutConstructor();
-        $synonym->setData('synonym_id', $id);
-
-        return $synonym;
+        return (new ReflectionClass(Synonym::class))->newInstanceWithoutConstructor();
     }
 }

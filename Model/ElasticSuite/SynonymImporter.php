@@ -6,29 +6,31 @@ namespace RunAsRoot\TypeSense\Model\ElasticSuite;
 
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Store\Model\Store;
-use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
-use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
+use RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface;
+use RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
-use RunAsRoot\TypeSense\Model\Config\TypeSenseConfigInterface;
+use RunAsRoot\TypeSense\Model\Synonym\SharedSynonymPublisher;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymFactory;
-use RunAsRoot\TypeSense\Model\Synonym\SynonymPusher;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymTargetResolver;
 
 /**
  * ElasticSuite applies its thesaurus to every full-text container, product search and the category autocomplete
- * alike, so the synonyms go to the product and (where categories are indexed) the category collection of each
- * store view. They are keyed by alias like the admin's, so they survive zero-downtime swaps.
+ * alike, so each group of terms becomes one shared synonym for products and categories. It keeps the thesaurus'
+ * scope: all store views, or the assigned ones.
  */
 class SynonymImporter
 {
+    private const array ENTITY_TYPES = ['product', 'category'];
+
     public function __construct(
         private readonly ElasticSuiteReader $reader,
         private readonly ThesaurusMapper $mapper,
         private readonly StoreScope $storeScope,
-        private readonly CollectionNameResolverInterface $nameResolver,
-        private readonly TypeSenseConfigInterface $config,
-        private readonly SynonymRepositoryInterface $repository,
+        private readonly SharedSynonymRepositoryInterface $repository,
+        private readonly SynonymRepositoryInterface $collectionSynonyms,
         private readonly SynonymFactory $synonymFactory,
-        private readonly SynonymPusher $pusher,
+        private readonly SynonymTargetResolver $targetResolver,
+        private readonly SharedSynonymPublisher $publisher,
     ) {
     }
 
@@ -66,12 +68,8 @@ class SynonymImporter
                 continue;
             }
 
-            foreach ($targets as $store) {
-                $collections = $this->getCollections($store);
-                foreach ($collections as $collection) {
-                    $this->upsert($definition, $collection, $report, $dryRun);
-                }
-            }
+            $allStores = $storeCode === null && in_array(0, $definition['store_ids'], true);
+            $this->upsert($definition, $allStores ? null : $targets, $report, $dryRun);
         }
     }
 
@@ -93,39 +91,28 @@ class SynonymImporter
     }
 
     /**
-     * @return list<string>
-     */
-    private function getCollections(Store $store): array
-    {
-        $storeId = (int) $store->getId();
-        $code = (string) $store->getCode();
-        $collections = [$this->nameResolver->resolve('product', $code, $storeId)];
-        if ($this->config->isCategoryIndexingEnabled($storeId)) {
-            $collections[] = $this->nameResolver->resolve('category', $code, $storeId);
-        }
-
-        return $collections;
-    }
-
-    /**
      * @param array{typesense_id: string, type: string, root: string|null, synonyms: list<string>} $definition
+     * @param list<Store>|null $stores null meaning all store views
      */
-    private function upsert(array $definition, string $collection, ImportReport $report, bool $dryRun): void
+    private function upsert(array $definition, ?array $stores, ImportReport $report, bool $dryRun): void
     {
         try {
-            $synonym = $this->repository->getByTypesenseId($collection, $definition['typesense_id']);
+            $synonym = $this->repository->getByTypesenseId($definition['typesense_id']);
             $isNew = false;
         } catch (NoSuchEntityException) {
             $synonym = $this->synonymFactory->create()
-                ->setCollectionName($collection)
-                ->setTypesenseId($definition['typesense_id']);
+                ->setTypesenseId($definition['typesense_id'])
+                ->setEntityTypes(self::ENTITY_TYPES)
+                ->setScopes([]);
             $isNew = true;
         }
 
-        $isUnchanged = !$isNew
-            && $synonym->getType() === $definition['type']
+        $previousScopes = $synonym->getScopes();
+        $isSameContent = $synonym->getType() === $definition['type']
             && $synonym->getRoot() === $definition['root']
             && $synonym->getSynonyms() === $definition['synonyms'];
+        $synonym->setScopes($this->extendScopes($previousScopes, $stores));
+        $isUnchanged = !$isNew && $isSameContent && $synonym->getScopes() === $previousScopes;
 
         if ($isNew) {
             $report->created(ImportReport::SYNONYMS);
@@ -145,17 +132,57 @@ class SynonymImporter
                 ->setSynonyms($definition['synonyms']);
             $this->repository->save($synonym);
         }
+        $this->deleteCollectionSynonyms($synonym);
 
-        // Pushed even when unchanged, so a synonym whose earlier push failed reaches Typesense.
-        try {
-            $this->pusher->push($synonym, $collection);
-        } catch (\Throwable $e) {
+        // Published even when unchanged, so a synonym whose earlier push failed reaches Typesense.
+        $failures = $this->publisher->publish($synonym);
+        foreach ($failures as $alias => $message) {
             $report->note(ImportReport::SYNONYMS, sprintf(
                 '%s saved for %s but not pushed (%s); it is applied with the next reindex',
                 $definition['typesense_id'],
-                $collection,
-                $e->getMessage(),
+                $alias,
+                $message,
             ));
+        }
+    }
+
+    /**
+     * Only adds: the scope can have been widened in the Admin, or by an earlier run for another store view.
+     *
+     * @param array<string, int[]> $scopes
+     * @param list<Store>|null $stores null meaning all store views
+     * @return array<string, int[]>
+     */
+    private function extendScopes(array $scopes, ?array $stores): array
+    {
+        if ($stores === null) {
+            return [SharedSynonymInterface::SCOPE_DEFAULT => [0]];
+        }
+
+        foreach ($stores as $store) {
+            $websiteIds = $scopes[SharedSynonymInterface::SCOPE_WEBSITES] ?? [];
+            if (!in_array((int) $store->getWebsiteId(), $websiteIds, true)) {
+                $scopes[SharedSynonymInterface::SCOPE_STORES][] = (int) $store->getId();
+            }
+        }
+
+        return $scopes;
+    }
+
+    /**
+     * Before 1.6.0 the import wrote one synonym per collection. Those would take precedence over the shared one.
+     */
+    private function deleteCollectionSynonyms(SharedSynonymInterface $synonym): void
+    {
+        $targets = $this->targetResolver->resolve($synonym);
+        foreach ($targets as $target) {
+            try {
+                $this->collectionSynonyms->delete(
+                    $this->collectionSynonyms->getByTypesenseId($target->alias, $synonym->getTypesenseId()),
+                );
+            } catch (NoSuchEntityException) {
+                continue;
+            }
         }
     }
 }
