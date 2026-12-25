@@ -76,6 +76,7 @@ final class SaveTest extends TestCase
 
     /**
      * @param array<string, mixed> $change
+     * @dataProvider invalidInput
      */
     #[DataProvider('invalidInput')]
     public function test_incomplete_input_is_not_saved(array $change): void

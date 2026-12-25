@@ -45,6 +45,7 @@ final class SynonymTargetResolverTest extends TestCase
      * @param array<string, int[]> $scopes
      * @param list<string> $entityTypes
      * @param list<string> $expected
+     * @dataProvider scopes
      */
     #[DataProvider('scopes')]
     public function test_resolves_the_collections_in_scope(array $scopes, array $entityTypes, array $expected): void
