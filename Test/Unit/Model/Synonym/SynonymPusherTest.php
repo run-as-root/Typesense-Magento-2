@@ -13,6 +13,8 @@ use RunAsRoot\TypeSense\Model\Synonym\SynonymPusher;
 use Typesense\Client;
 use Typesense\Collection;
 use Typesense\Collections;
+use Typesense\Exceptions\ObjectNotFound;
+use Typesense\Synonym as RemoteSynonym;
 use Typesense\Synonyms;
 
 final class SynonymPusherTest extends TestCase
@@ -63,6 +65,15 @@ final class SynonymPusherTest extends TestCase
             ],
             $upserts,
         );
+    }
+
+    public function test_delete_accepts_a_synonym_that_is_already_gone(): void
+    {
+        $remote = $this->createMock(RemoteSynonym::class);
+        $remote->expects(self::once())->method('delete')->willThrowException(new ObjectNotFound('not found'));
+        $this->synonyms->expects(self::once())->method('offsetGet')->with('syn_1')->willReturn($remote);
+
+        $this->sut->delete('syn_1', 'rar_product_de_v2');
     }
 
     private function synonym(string $id, string $type, ?string $root, array $words): SynonymInterface&Stub

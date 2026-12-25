@@ -1,0 +1,235 @@
+<?php
+/** @var \Magento\Framework\View\Element\Template $block */
+/** @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer */
+/** @var \RunAsRoot\TypeSense\ViewModel\Adminhtml\SharedSynonymViewModel $viewModel */
+
+declare(strict_types=1);
+
+// The page then shows the synonyms of that single collection.
+if ((string) $block->getRequest()->getParam('collection', '') !== '') {
+    return;
+}
+
+$viewModel = $block->getData('view_model');
+$storeId = (int) $block->getRequest()->getParam('store_view', 0);
+$edited = $viewModel->getSynonym((int) $block->getRequest()->getParam('id', 0));
+$synonyms = $viewModel->getSynonyms($storeId);
+$websites = $viewModel->getWebsites();
+$entityTypes = $viewModel->getEntityTypes();
+$formData = $viewModel->getFormData($edited);
+$collectionCounts = $viewModel->getCollectionCounts();
+$isOneWay = $formData['type'] === \RunAsRoot\TypeSense\Api\Data\SynonymInterface::TYPE_ONE_WAY;
+$multiHint = __('All words are interchangeable: searching any word finds results for all.');
+$oneWayHint = __('Searching the root word also finds results for the synonyms, but not vice versa.');
+?>
+<div class="ts-synonyms ts-shared-synonyms">
+    <form method="get" action="<?= $block->escapeUrl($block->getUrl('*/*/index')) ?>">
+        <div class="ts-collection-bar">
+            <label for="shared-synonym-store"><?= $block->escapeHtml(__('Show synonyms for:')) ?></label>
+            <select id="shared-synonym-store" name="store_view">
+                <option value="0"><?= $block->escapeHtml(__('All websites and store views')) ?></option>
+                <?php foreach ($websites as $website): ?>
+                    <optgroup label="<?= $block->escapeHtmlAttr($website['name']) ?>">
+                        <?php foreach ($website['stores'] as $id => $name): ?>
+                            <option value="<?= (int) $id ?>" <?= $id === $storeId ? 'selected' : '' ?>>
+                                <?= $block->escapeHtml($name) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                <?php endforeach; ?>
+            </select>
+            <button type="submit"><?= $block->escapeHtml(__('Show')) ?></button>
+        </div>
+    </form>
+
+    <?php if ($collectionCounts !== []): ?>
+        <div class="message message-notice notice">
+            <?= $block->escapeHtml(__(
+                '%1 more synonyms belong to single collections. Open a collection to see them, or merge equal ones into'
+                . ' shared synonyms with "bin/magento typesense:synonyms:merge".',
+                array_sum($collectionCounts),
+            )) ?>
+            <details>
+                <summary><?= $block->escapeHtml(__('Collections')) ?></summary>
+                <?php foreach ($collectionCounts as $alias => $count): ?>
+                    <div>
+                        <a href="<?= $block->escapeUrl($block->getUrl('*/*/index', ['_query' => ['collection' => $alias]])) ?>">
+                            <?= $block->escapeHtml($alias) ?></a> (<?= (int) $count ?>)
+                    </div>
+                <?php endforeach; ?>
+            </details>
+        </div>
+    <?php endif; ?>
+
+    <div class="ts-card">
+        <div class="ts-card-header">
+            <?= $block->escapeHtml(__('Shared Synonyms')) ?>
+            <span class="ts-count">(<?= count($synonyms) ?>)</span>
+        </div>
+        <?php if ($synonyms === []): ?>
+            <div class="ts-card-body">
+                <div class="ts-empty">
+                    <div class="ts-empty-text"><?= $block->escapeHtml(__('No synonyms defined yet')) ?></div>
+                    <div class="ts-empty-hint"><?= $block->escapeHtml(__('Use the form below to add your first synonym rule')) ?></div>
+                </div>
+            </div>
+        <?php endif; ?>
+        <?php foreach ($synonyms as $synonym): ?>
+            <?php
+            $rowIsOneWay = $synonym->getType() === \RunAsRoot\TypeSense\Api\Data\SynonymInterface::TYPE_ONE_WAY;
+            $words = $synonym->getSynonyms();
+            $scopeLabels = $viewModel->getScopeLabels($synonym);
+            $rowEntityTypes = $synonym->getEntityTypes();
+            ?>
+            <div class="ts-synonym-row">
+                <span class="ts-synonym-type <?= $rowIsOneWay ? 'ts-type-oneway' : 'ts-type-multi' ?>">
+                    <?= $block->escapeHtml($rowIsOneWay ? __('one-way') : __('multi')) ?>
+                </span>
+                <div class="ts-synonym-words">
+                    <?php if ($rowIsOneWay): ?>
+                        <span class="ts-synonym-root"><?= $block->escapeHtml((string) $synonym->getRoot()) ?></span>
+                        <span class="ts-synonym-arrow">→</span>
+                    <?php endif; ?>
+                    <?php foreach ($words as $word): ?>
+                        <span class="ts-synonym-word"><?= $block->escapeHtml($word) ?></span>
+                    <?php endforeach; ?>
+                    <div class="ts-form-hint">
+                        <?= $block->escapeHtml($scopeLabels === [] ? __('Nowhere') : implode(', ', $scopeLabels)) ?>
+                        · <?= $block->escapeHtml(implode(', ', array_map(
+                            static fn (string $type): string => $entityTypes[$type] ?? $type,
+                            $rowEntityTypes,
+                        ))) ?>
+                    </div>
+                </div>
+                <a href="<?= $block->escapeUrl($block->getUrl('*/*/index', ['id' => $synonym->getId()])) ?>#shared-synonym-form">
+                    <?= $block->escapeHtml(__('Edit')) ?></a>
+                <form method="post" class="ts-shared-synonym-delete"
+                      action="<?= $block->escapeUrl($block->getUrl('*/sharedsynonym/delete')) ?>">
+                    <?= $block->getBlockHtml('formkey') ?>
+                    <input type="hidden" name="id" value="<?= (int) $synonym->getId() ?>"/>
+                    <button type="submit" class="ts-synonym-delete">✕ <?= $block->escapeHtml(__('Delete')) ?></button>
+                </form>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="ts-card">
+        <div class="ts-card-header"><?= $block->escapeHtml($edited === null ? __('Add Synonym') : __('Edit Synonym')) ?></div>
+        <div class="ts-card-body">
+            <form method="post" id="shared-synonym-form"
+                  action="<?= $block->escapeUrl($block->getUrl('*/sharedsynonym/save')) ?>">
+                <?= $block->getBlockHtml('formkey') ?>
+                <?php if ($edited !== null): ?>
+                    <input type="hidden" name="id" value="<?= (int) $edited->getId() ?>"/>
+                <?php endif; ?>
+
+                <div class="ts-form-row">
+                    <label for="shared-synonym-type"><?= $block->escapeHtml(__('Type')) ?></label>
+                    <div style="flex:1;">
+                        <select id="shared-synonym-type" name="type">
+                            <option value="multi"><?= $block->escapeHtml(__('Multi-way')) ?></option>
+                            <option value="one-way" <?= $isOneWay ? 'selected' : '' ?>><?= $block->escapeHtml(__('One-way')) ?></option>
+                        </select>
+                        <div class="ts-form-hint" id="shared-synonym-type-hint"
+                             data-multi="<?= $block->escapeHtmlAttr($multiHint) ?>"
+                             data-one-way="<?= $block->escapeHtmlAttr($oneWayHint) ?>">
+                            <?= $block->escapeHtml($isOneWay ? $oneWayHint : $multiHint) ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ts-form-row" id="shared-synonym-root-row" <?= $isOneWay ? '' : 'hidden' ?>>
+                    <label for="shared-synonym-root"><?= $block->escapeHtml(__('Root')) ?></label>
+                    <input type="text" id="shared-synonym-root" name="root" <?= $isOneWay ? 'required' : '' ?>
+                           value="<?= $block->escapeHtmlAttr($formData['root']) ?>"
+                           placeholder="<?= $block->escapeHtmlAttr(__('e.g., smartphone')) ?>"/>
+                </div>
+
+                <div class="ts-form-row">
+                    <label for="shared-synonym-words"><?= $block->escapeHtml(__('Synonyms')) ?></label>
+                    <div style="flex:1;">
+                        <input type="text" id="shared-synonym-words" name="synonyms" required
+                               value="<?= $block->escapeHtmlAttr($formData['synonyms']) ?>"
+                               placeholder="<?= $block->escapeHtmlAttr(__('e.g., phone, mobile, cell')) ?>"/>
+                        <div class="ts-form-hint"><?= $block->escapeHtml(__('Comma-separated list of synonym words. Put a word that contains a comma in quotes.')) ?></div>
+                    </div>
+                </div>
+
+                <div class="ts-form-row">
+                    <label for="shared-synonym-scopes"><?= $block->escapeHtml(__('Applies to')) ?></label>
+                    <div style="flex:1;">
+                        <select id="shared-synonym-scopes" name="scopes[]" multiple required size="10">
+                            <option value="default:0" <?= in_array('default:0', $formData['scopes'], true) ? 'selected' : '' ?>>
+                                <?= $block->escapeHtml(__('All Store Views')) ?>
+                            </option>
+                            <?php foreach ($websites as $website): ?>
+                                <?php $value = 'websites:' . $website['id']; ?>
+                                <optgroup label="<?= $block->escapeHtmlAttr($website['name']) ?>">
+                                    <option value="<?= $block->escapeHtmlAttr($value) ?>"
+                                        <?= in_array($value, $formData['scopes'], true) ? 'selected' : '' ?>>
+                                        <?= $block->escapeHtml(__('Whole website: %1', $website['name'])) ?>
+                                    </option>
+                                    <?php foreach ($website['stores'] as $id => $name): ?>
+                                        <?php $value = 'stores:' . $id; ?>
+                                        <option value="<?= $block->escapeHtmlAttr($value) ?>"
+                                            <?= in_array($value, $formData['scopes'], true) ? 'selected' : '' ?>>
+                                            <?= $block->escapeHtml($name) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
+                        <div class="ts-form-hint">
+                            <?= $block->escapeHtml(__('Hold Ctrl or Cmd to select several. A whole website includes store views added to it later.')) ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ts-form-row">
+                    <label><?= $block->escapeHtml(__('Search in')) ?></label>
+                    <div class="ts-shared-synonym-entities">
+                        <?php foreach ($entityTypes as $type => $label): ?>
+                            <input type="checkbox" name="entity_types[]" id="shared-synonym-entity-<?= $block->escapeHtmlAttr($type) ?>"
+                                   value="<?= $block->escapeHtmlAttr($type) ?>"
+                                <?= in_array($type, $formData['entity_types'], true) ? 'checked' : '' ?>/>
+                            <label for="shared-synonym-entity-<?= $block->escapeHtmlAttr($type) ?>"><?= $block->escapeHtml($label) ?></label>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <div class="ts-form-actions">
+                    <button type="submit" class="ts-btn-primary">
+                        <?= $block->escapeHtml($edited === null ? __('Add Synonym') : __('Save Synonym')) ?>
+                    </button>
+                    <?php if ($edited !== null): ?>
+                        <a href="<?= $block->escapeUrl($block->getUrl('*/*/index')) ?>"><?= $block->escapeHtml(__('Cancel')) ?></a>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php
+$deleteQuestion = $block->escapeJs(__('Delete this synonym everywhere it applies?'));
+$script = <<<JS
+    (function () {
+        const type = document.getElementById('shared-synonym-type');
+        const root = document.getElementById('shared-synonym-root-row');
+        const hint = document.getElementById('shared-synonym-type-hint');
+        type.addEventListener('change', function () {
+            const isOneWay = type.value === 'one-way';
+            root.hidden = !isOneWay;
+            root.querySelector('input').required = isOneWay;
+            hint.textContent = isOneWay ? hint.dataset.oneWay : hint.dataset.multi;
+        });
+        document.querySelectorAll('.ts-shared-synonym-delete').forEach(function (form) {
+            form.addEventListener('submit', function (event) {
+                if (!window.confirm('{$deleteQuestion}')) {
+                    event.preventDefault();
+                }
+            });
+        });
+    })();
+JS;
+?>
+<?= /* @noEscape */ $secureRenderer->renderTag('script', [], $script, false) ?>

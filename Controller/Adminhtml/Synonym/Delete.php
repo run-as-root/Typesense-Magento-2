@@ -12,6 +12,9 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
+use RunAsRoot\TypeSense\Model\Synonym\SharedSynonymPublisher;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymTarget;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymTargetResolver;
 use Typesense\Exceptions\ObjectNotFound;
 
 class Delete extends Action implements HttpPostActionInterface
@@ -23,6 +26,8 @@ class Delete extends Action implements HttpPostActionInterface
         private readonly SynonymRepositoryInterface $repository,
         private readonly TypeSenseClientFactoryInterface $clientFactory,
         private readonly LoggerInterface $logger,
+        private readonly SynonymTargetResolver $targetResolver,
+        private readonly SharedSynonymPublisher $sharedSynonymPublisher,
     ) {
         parent::__construct($context);
     }
@@ -53,6 +58,7 @@ class Delete extends Action implements HttpPostActionInterface
             // Remote first: a Typesense failure then leaves both copies intact and the delete can be retried.
             $this->deleteRemote($aliasName, $synonymId);
             $this->deleteStored($aliasName, $synonymId);
+            $this->restoreShared($aliasName, $synonymId);
             $this->messageManager->addSuccessMessage(__('Synonym "%1" has been deleted.', $synonymId));
         } catch (\Exception $e) {
             $this->logger->error(
@@ -67,6 +73,25 @@ class Delete extends Action implements HttpPostActionInterface
         }
 
         return $redirect;
+    }
+
+    /**
+     * The collection's own synonym took precedence over a shared one with the same ID, which applies again now.
+     */
+    private function restoreShared(string $aliasName, string $synonymId): void
+    {
+        $targets = array_values(array_filter(
+            $this->targetResolver->getAll(),
+            static fn (SynonymTarget $target): bool => $target->alias === $aliasName,
+        ));
+        $failures = $this->sharedSynonymPublisher->restore($synonymId, $targets);
+        foreach ($failures as $message) {
+            $this->messageManager->addWarningMessage(__(
+                'The shared synonym "%1" could not be restored in this collection: %2. Save it again.',
+                $synonymId,
+                $message,
+            ));
+        }
     }
 
     private function deleteStored(string $aliasName, string $synonymId): void

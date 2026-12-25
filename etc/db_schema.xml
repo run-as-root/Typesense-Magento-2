@@ -95,11 +95,14 @@
     <table name="run_as_root_typesense_synonym" resource="default" engine="innodb"
            comment="TypeSense Synonyms">
         <column xsi:type="int" name="synonym_id" unsigned="true" nullable="false" identity="true" comment="Synonym ID"/>
-        <column xsi:type="varchar" name="collection" nullable="false" length="255" comment="Collection Alias Name"/>
+        <column xsi:type="varchar" name="collection" nullable="false" length="255"
+                comment="Collection Alias Name (empty for a shared synonym)"/>
         <column xsi:type="varchar" name="typesense_id" nullable="false" length="128" comment="Typesense Synonym ID"/>
         <column xsi:type="varchar" name="type" nullable="false" length="10" default="multi" comment="Type (multi or one-way)"/>
         <column xsi:type="varchar" name="root" nullable="true" length="255" comment="Root Word (one-way only)"/>
         <column xsi:type="text" name="synonyms" nullable="false" comment="Synonym Words JSON"/>
+        <column xsi:type="varchar" name="entity_types" nullable="true" length="255"
+                comment="Comma-Separated Entity Types (shared synonyms only)"/>
         <column xsi:type="timestamp" name="created_at" nullable="false" default="CURRENT_TIMESTAMP" comment="Created At"/>
         <column xsi:type="timestamp" name="updated_at" nullable="false" default="CURRENT_TIMESTAMP" on_update="true" comment="Updated At"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
@@ -109,6 +112,26 @@
             <column name="collection"/>
             <column name="typesense_id"/>
         </constraint>
+    </table>
+
+    <!-- Where a shared synonym applies: all store views, websites or store views -->
+    <table name="run_as_root_typesense_synonym_scope" resource="default" engine="innodb"
+           comment="TypeSense Shared Synonym Scopes">
+        <column xsi:type="int" name="synonym_id" unsigned="true" nullable="false" comment="Synonym ID"/>
+        <column xsi:type="varchar" name="scope" nullable="false" length="8" comment="Scope (default, websites or stores)"/>
+        <column xsi:type="smallint" name="scope_id" unsigned="true" nullable="false" comment="Scope ID"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="synonym_id"/>
+            <column name="scope"/>
+            <column name="scope_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="FK_TS_SYNONYM_SCOPE_SYNONYM"
+                    table="run_as_root_typesense_synonym_scope" column="synonym_id"
+                    referenceTable="run_as_root_typesense_synonym" referenceColumn="synonym_id" onDelete="CASCADE"/>
+        <index referenceId="IDX_TS_SYNONYM_SCOPE_SCOPE" indexType="btree">
+            <column name="scope"/>
+            <column name="scope_id"/>
+        </index>
     </table>
 
     <!-- Boosting rules: products matching the conditions rank above equally relevant ones -->

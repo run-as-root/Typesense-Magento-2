@@ -36,7 +36,7 @@ docker exec -e TYPESENSE_CI_WITHOUT_MSI "$name-php" bash -euc '
         mage-os/project-community-edition:4.1.0 store
     cd store
     # Mage-OS 4 requires Predis 2. Limit these exceptions to this disposable, Redis-free fixture.
-    composer2 config --json policy.advisories.ignore-id "[\"PKSA-f9j7-4qg7-xnh7\",\"PKSA-b567-hr8h-6y87\"]"
+    composer2 config --json policy.advisories.ignore-id "[\"PKSA-f9j7-4qg7-xnh7\",\"PKSA-b567-hr8h-6y87\",\"PKSA-9dc3-9gw5-3ypy\",\"PKSA-hqv4-17sz-1xjt\"]"
     composer2 config repositories.typesense path /module
     composer2 require --no-interaction --no-progress run-as-root/magento2-typesense:@dev
     if [[ "${TYPESENSE_CI_WITHOUT_MSI:-}" == 1 ]]; then

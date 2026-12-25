@@ -18,6 +18,9 @@ use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Api\TypeSenseClientFactoryInterface;
 use RunAsRoot\TypeSense\Controller\Adminhtml\Synonym\Delete;
+use RunAsRoot\TypeSense\Model\Synonym\SharedSynonymPublisher;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymTarget;
+use RunAsRoot\TypeSense\Model\Synonym\SynonymTargetResolver;
 use Typesense\Client;
 use Typesense\Collection;
 use Typesense\Collections;
@@ -29,11 +32,13 @@ final class DeleteTest extends TestCase
 {
     private SynonymRepositoryInterface&MockObject $repository;
     private Synonym&Stub $remoteSynonym;
+    private SharedSynonymPublisher&Stub $publisher;
     private Delete $sut;
 
     private function setUpFixture(
         ?ManagerInterface $messageManager = null,
         (Synonym&Stub)|null $remoteSynonym = null,
+        (SharedSynonymPublisher&Stub)|null $publisher = null,
     ): void {
         $request = $this->createStub(RequestInterface::class);
         $params = ['collection' => 'rar_product_de_v4', 'synonym_id' => 'syn_1'];
@@ -65,13 +70,39 @@ final class DeleteTest extends TestCase
         $clientFactory->method('create')->willReturn($client);
 
         $this->repository = $this->createMock(SynonymRepositoryInterface::class);
+        $targetResolver = $this->createStub(SynonymTargetResolver::class);
+        $targetResolver->method('getAll')->willReturn([
+            new SynonymTarget('product', 2, 1, 'rar_product_at'),
+            new SynonymTarget('product', 3, 1, 'rar_product_de'),
+        ]);
+        $this->publisher = $publisher ?? $this->createStub(SharedSynonymPublisher::class);
 
         $this->sut = new Delete(
             $context,
             $this->repository,
             $clientFactory,
             $this->createStub(LoggerInterface::class),
+            $targetResolver,
+            $this->publisher,
         );
+    }
+
+    public function test_a_shared_synonym_with_the_id_applies_again(): void
+    {
+        $publisher = $this->createMock(SharedSynonymPublisher::class);
+        $this->setUpFixture(publisher: $publisher);
+        $this->repository->expects(self::once())
+            ->method('getByTypesenseId')
+            ->willReturn($this->createStub(SynonymInterface::class));
+
+        $publisher->expects(self::once())
+            ->method('restore')
+            ->with('syn_1', self::callback(
+                static fn (array $targets): bool => count($targets) === 1 && $targets[0]->alias === 'rar_product_de',
+            ))
+            ->willReturn([]);
+
+        $this->sut->execute();
     }
 
     public function test_removes_row_and_typesense_synonym_on_the_alias(): void

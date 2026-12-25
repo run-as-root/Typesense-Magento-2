@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace RunAsRoot\TypeSense\Model\Synonym;
 
 use Magento\Framework\Model\AbstractModel;
-use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
+use RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface;
 use RunAsRoot\TypeSense\Model\ResourceModel\Synonym as SynonymResource;
 
-class Synonym extends AbstractModel implements SynonymInterface
+class Synonym extends AbstractModel implements SharedSynonymInterface
 {
     protected function _construct(): void
     {
@@ -71,6 +71,39 @@ class Synonym extends AbstractModel implements SynonymInterface
     public function setSynonyms(array $synonyms): self
     {
         return $this->setData('synonyms', json_encode(array_values($synonyms), JSON_THROW_ON_ERROR));
+    }
+
+    public function getEntityTypes(): array
+    {
+        return array_values(array_filter(explode(',', (string) $this->getData('entity_types'))));
+    }
+
+    public function setEntityTypes(array $entityTypes): self
+    {
+        return $this->setData('entity_types', implode(',', array_unique($entityTypes)));
+    }
+
+    public function getScopes(): array
+    {
+        return (array) $this->getData('scopes');
+    }
+
+    public function setScopes(array $scopes): self
+    {
+        if (isset($scopes[self::SCOPE_DEFAULT])) {
+            return $this->setData('scopes', [self::SCOPE_DEFAULT => [0]]);
+        }
+
+        $normalized = [];
+        foreach ([self::SCOPE_WEBSITES, self::SCOPE_STORES] as $scope) {
+            $ids = array_values(array_unique(array_map('intval', $scopes[$scope] ?? [])));
+            sort($ids);
+            if ($ids !== []) {
+                $normalized[$scope] = $ids;
+            }
+        }
+
+        return $this->setData('scopes', $normalized);
     }
 
     public function getCreatedAt(): ?string

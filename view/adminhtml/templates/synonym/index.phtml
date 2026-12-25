@@ -24,6 +24,8 @@ $synonyms    = $collection !== '' ? $viewModel->getSynonyms($collection) : [];
     .ts-card-header .ts-count { font-weight: 400; color: #aaa; }
     .ts-card-body { padding: 20px; }
 
+    .ts-collection-summary { margin-bottom: 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+
     /* Collection selector */
     .ts-collection-bar {
         display: flex; align-items: center; gap: 12px; margin-bottom: 24px;
@@ -87,6 +89,12 @@ $synonyms    = $collection !== '' ? $viewModel->getSynonyms($collection) : [];
         flex: 1; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px;
     }
     .ts-form-row input:focus, .ts-form-row select:focus { border-color: #1979c3; outline: none; box-shadow: 0 0 0 2px rgba(25,121,195,0.1); }
+    .ts-form-row[hidden] { display: none; }
+    #shared-synonym-words, #shared-synonym-scopes { width: 100%; }
+    .ts-synonyms summary { display: list-item; }
+    .ts-shared-synonym-entities { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 8px; }
+    .ts-shared-synonym-entities input { flex: none; }
+    .ts-shared-synonym-entities label { width: auto; margin-right: 12px; padding-top: 0; }
     .ts-form-hint { font-size: 11px; color: #aaa; margin-top: 4px; }
     .ts-form-actions { display: flex; gap: 10px; margin-top: 16px; padding-left: 92px; }
     .ts-btn-primary {
@@ -97,6 +105,13 @@ $synonyms    = $collection !== '' ? $viewModel->getSynonyms($collection) : [];
 </style>
 
 <div class="ts-synonyms">
+
+    <?php if ($collection !== ''): ?>
+        <p><a href="<?= $block->escapeUrl($block->getUrl('*/*/index')) ?>">← <?= $block->escapeHtml(__('Shared synonyms')) ?></a></p>
+    <?php endif; ?>
+
+    <details <?= $collection !== '' ? 'open' : '' ?>>
+    <summary class="ts-collection-summary"><?= $block->escapeHtml(__('Synonyms of a single collection')) ?></summary>
 
     <!-- Collection selector bar -->
     <form method="get" action="<?= $block->escapeUrl($block->getUrl('*/*/index')) ?>">
@@ -202,7 +217,7 @@ $synonyms    = $collection !== '' ? $viewModel->getSynonyms($collection) : [];
                         <label for="synonym-root"><?= $block->escapeHtml(__('Root')) ?></label>
                         <div style="flex:1;">
                             <input type="text" id="synonym-root" name="root" placeholder="<?= $block->escapeHtmlAttr(__('e.g., smartphone')) ?>"/>
-                            <div class="ts-form-hint"><?= $block->escapeHtml(__('The primary word. Searching synonyms will also match this root word.')) ?></div>
+                            <div class="ts-form-hint"><?= $block->escapeHtml(__('The word shoppers search for.')) ?></div>
                         </div>
                     </div>
 
@@ -231,11 +246,12 @@ $synonyms    = $collection !== '' ? $viewModel->getSynonyms($collection) : [];
                 }
                 if (hint) {
                     hint.textContent = type === 'one-way'
-                        ? '<?= $block->escapeJs(__('Searching any synonym will also return results for the root word, but not vice versa.')) ?>'
+                        ? '<?= $block->escapeJs(__('Searching the root word also finds results for the synonyms, but not vice versa.')) ?>'
                         : '<?= $block->escapeJs(__('All words are interchangeable: searching any word finds results for all.')) ?>';
                 }
             }
         </script>
 
     <?php endif; ?>
+    </details>
 </div>

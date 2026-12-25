@@ -2,6 +2,7 @@ import { type Page, type Locator } from '@playwright/test';
 
 export class SynonymsPage {
   readonly page: Page;
+  readonly collectionSection: Locator;
   readonly collectionSelector: Locator;
   readonly synonymRows: Locator;
   readonly typeSelector: Locator;
@@ -9,16 +10,23 @@ export class SynonymsPage {
   readonly rootInput: Locator;
   readonly submitButton: Locator;
   readonly emptyState: Locator;
+  readonly sharedRows: Locator;
+  readonly sharedWordsInput: Locator;
+  readonly sharedForm: Locator;
 
   constructor(page: Page) {
     this.page = page;
+    this.collectionSection = page.locator('.ts-collection-summary');
     this.collectionSelector = page.locator('#collection-select');
     this.synonymRows = page.locator('.ts-synonym-row');
-    this.typeSelector = page.locator('#synonym-type, [name="type"]');
-    this.synonymsInput = page.locator('#synonym-words, [name="synonyms"]');
-    this.rootInput = page.locator('#synonym-root, [name="root"]');
+    this.typeSelector = page.locator('#synonym-type');
+    this.synonymsInput = page.locator('#synonym-words');
+    this.rootInput = page.locator('#synonym-root');
     this.submitButton = page.locator('#add-synonym-form button[type="submit"]');
     this.emptyState = page.locator('.ts-empty');
+    this.sharedRows = page.locator('.ts-shared-synonyms .ts-synonym-row');
+    this.sharedWordsInput = page.locator('#shared-synonym-words');
+    this.sharedForm = page.locator('#shared-synonym-form');
   }
 
   async goto(collection?: string) {
@@ -54,5 +62,12 @@ export class SynonymsPage {
     const row = this.synonymRows.nth(index);
     await row.locator('button:has-text("Delete")').click();
     await this.page.waitForTimeout(1000);
+  }
+
+  async saveSharedSynonym(words: string, scopes: string[]) {
+    await this.sharedWordsInput.fill(words);
+    await this.sharedForm.locator('#shared-synonym-scopes').selectOption(scopes);
+    await this.sharedForm.locator('button[type="submit"]').click();
+    await this.page.waitForLoadState('domcontentloaded');
   }
 }

@@ -8,7 +8,9 @@ use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RunAsRoot\TypeSense\Api\CollectionNameResolverInterface;
+use RunAsRoot\TypeSense\Api\Data\SharedSynonymInterface;
 use RunAsRoot\TypeSense\Api\Data\SynonymInterface;
+use RunAsRoot\TypeSense\Api\SharedSynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Api\SynonymRepositoryInterface;
 use RunAsRoot\TypeSense\Model\Collection\Applier\SynonymApplier;
 use RunAsRoot\TypeSense\Model\Synonym\SynonymPusher;
@@ -30,12 +32,14 @@ final class SynonymApplierTest extends TestCase
         SynonymRepositoryInterface $repository,
         SynonymPusher $pusher,
         ?LoggerInterface $logger = null,
+        ?SharedSynonymRepositoryInterface $sharedRepository = null,
     ): SynonymApplier {
         return new SynonymApplier(
             $repository,
             $pusher,
             $this->nameResolver,
             $logger ?? $this->createStub(LoggerInterface::class),
+            $sharedRepository ?? $this->createStub(SharedSynonymRepositoryInterface::class),
         );
     }
 
@@ -122,5 +126,45 @@ final class SynonymApplierTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $sut = $this->createSubject($repository, $pusher, $logger);
         $sut->apply('product', 3, 'de', 'rar_product_de_v2');
+    }
+
+    public function test_shared_synonyms_of_the_entity_type_are_pushed_and_own_ones_take_precedence(): void
+    {
+        $shared = $this->sharedSynonym('syn_shared', ['product', 'category']);
+        $otherEntity = $this->sharedSynonym('syn_category', ['category']);
+        $overridden = $this->sharedSynonym('syn_own', ['product']);
+        $own = $this->createStub(SynonymInterface::class);
+        $own->method('getTypesenseId')->willReturn('syn_own');
+
+        $repository = $this->createStub(SynonymRepositoryInterface::class);
+        $repository->method('getByCollection')->willReturn([$own]);
+        $sharedRepository = $this->createMock(SharedSynonymRepositoryInterface::class);
+        $sharedRepository->expects(self::once())
+            ->method('getByStore')
+            ->with(3)
+            ->willReturn([$shared, $otherEntity, $overridden]);
+
+        $pushed = [];
+        $pusher = $this->createStub(SynonymPusher::class);
+        $pusher->method('push')->willReturnCallback(static function (SynonymInterface $synonym) use (&$pushed): void {
+            $pushed[] = $synonym;
+        });
+
+        $this->createSubject($repository, $pusher, sharedRepository: $sharedRepository)
+            ->apply('product', 3, 'de', 'rar_product_de_v2');
+
+        self::assertSame([$shared, $own], $pushed);
+    }
+
+    /**
+     * @param list<string> $entityTypes
+     */
+    private function sharedSynonym(string $typesenseId, array $entityTypes): SharedSynonymInterface
+    {
+        $synonym = $this->createStub(SharedSynonymInterface::class);
+        $synonym->method('getTypesenseId')->willReturn($typesenseId);
+        $synonym->method('getEntityTypes')->willReturn($entityTypes);
+
+        return $synonym;
     }
 }

@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-25
+
+### Added
+
+- **Shared synonyms** (Stores > TypeSense > Synonyms): a synonym is entered once and applies to all store views, whole websites, single store views or a mix, for the selected entity types. Before, it had to be entered for every collection. Shared synonyms can be edited, and the list can be limited to those that apply to a store view.
+- `bin/magento typesense:synonyms:merge [--dry-run]` turns equal synonyms of single collections into one shared synonym that covers the same collections.
+- `SharedSynonymInterface` and `SharedSynonymRepositoryInterface`.
+
+### Changed
+
+- `bin/magento typesense:import:elasticsuite` writes one shared synonym per thesaurus group instead of one per collection, and counts them that way. It replaces the ones an earlier run wrote per collection.
+- The Synonyms page opens with the shared synonyms. Synonyms of a single collection work as before and moved below them. The page lists the collections that have any.
+
+### Fixed
+
+- The hints for one-way synonyms on the Synonyms page described the wrong direction: a search for the root finds the synonyms, not vice versa.
+
+### Upgrading
+
+- Run `composer update run-as-root/magento2-typesense`, then `bin/magento setup:upgrade`, and `bin/magento setup:di:compile` in production mode. The upgrade adds a column to `run_as_root_typesense_synonym` and the table `run_as_root_typesense_synonym_scope`. No reindex is required.
+- Existing synonyms stay with their collections and keep working. Run `bin/magento typesense:synonyms:merge --dry-run` to see which ones can be shared.
+- `SynonymRepositoryInterface::getByCollection()` returns only the synonyms of that collection, not the shared ones that apply to it.
+- The constructors of `SynonymApplier`, the ElasticSuite `SynonymImporter` and the Admin's `Synonym\Delete` controller changed.
+
 ## [1.5.0] - 2026-12-22
 
 ### Added
