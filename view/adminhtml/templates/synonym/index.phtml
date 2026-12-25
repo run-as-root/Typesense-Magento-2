@@ -90,6 +90,8 @@ $synonyms    = $collection !== '' ? $viewModel->getSynonyms($collection) : [];
     }
     .ts-form-row input:focus, .ts-form-row select:focus { border-color: #1979c3; outline: none; box-shadow: 0 0 0 2px rgba(25,121,195,0.1); }
     .ts-form-row[hidden] { display: none; }
+    #shared-synonym-words, #shared-synonym-scopes { width: 100%; }
+    .ts-synonyms summary { display: list-item; }
     .ts-shared-synonym-entities { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 8px; }
     .ts-shared-synonym-entities input { flex: none; }
     .ts-shared-synonym-entities label { width: auto; margin-right: 12px; padding-top: 0; }

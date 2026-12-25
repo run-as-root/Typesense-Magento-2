@@ -7,13 +7,13 @@ namespace RunAsRoot\TypeSense\Model\Synonym;
 /**
  * The live collection of one entity type in one store view.
  */
-readonly class SynonymTarget
+class SynonymTarget
 {
     public function __construct(
-        public string $entityType,
-        public int $storeId,
-        public int $websiteId,
-        public string $alias,
+        public readonly string $entityType,
+        public readonly int $storeId,
+        public readonly int $websiteId,
+        public readonly string $alias,
     ) {
     }
 }
